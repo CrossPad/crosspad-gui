@@ -172,7 +172,7 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 | **ui_text_prompt** | Full-screen text entry (touch keyboard, encoder walk, password mode) |
 | **ui_tile_grid** | Virtual grid of tiles: LVGL objects only for the rows in view |
 | **ui_wifi_bars** | Four-bar WiFi level indicator |
-| **file_explorer** | Filesystem browser with type filters and preview |
+| **file_explorer** | The file picker every app uses: two panes (folders, what the highlighted one holds), sorted by name, 40 rows a page, the folder each app left it in (`rememberAs`), type filters and preview |
 | **markdown_view** | Renders headings, bullets, tables and text into a flex column |
 | **scope_view** | Oscilloscope of a live audio stream (crosspad::ScopeTap), with an RMS history mode |
 | **vu_meter** | Stereo levels with logarithmic scaling and peak hold |

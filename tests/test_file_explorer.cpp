@@ -7,6 +7,7 @@
 #include "crosspad/platform/PosixFileSystem.hpp"
 #include "gui_test_platform.h"
 
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -16,9 +17,11 @@ namespace {
 class CardFs final : public crosspad::PosixFileSystem {
 public:
     std::vector<std::string> listed;
+    bool kitAGone = false;   ///< the card changed: kits/A is not there any more
 
     bool list(const char* dir, EntryFn each, void* ctx) override {
         listed.emplace_back(dir);
+        if (kitAGone && std::string(dir) == "/card/crosspad/kits/A") return false;
         if (std::string(dir) != "/card/crosspad/kits") return true;
         each(ctx, "A", true);
         each(ctx, ".fx", true);
@@ -28,6 +31,55 @@ public:
 };
 
 void on_load(lv_event_t*) {}
+
+/// A card whose folder @p dir holds @p count entries named "<prefix>NNN",
+/// handed out last first -- the order a card's directory is in is not the
+/// order anyone reads it in.
+class BigFolderFs final : public crosspad::PosixFileSystem {
+public:
+    std::string dir;
+    std::string prefix;
+    std::string ext;
+    bool folders = false;
+    int count = 0;
+
+    bool list(const char* d, EntryFn each, void* ctx) override {
+        if (std::string(d) != dir) return true;
+        for (int i = count - 1; i >= 0; --i) {
+            char name[32];
+            std::snprintf(name, sizeof(name), "%s%03d%s", prefix.c_str(), i, ext.c_str());
+            each(ctx, name, folders);
+        }
+        return true;
+    }
+};
+
+/// The explorer's two panes, left then right: its lv_list children.
+std::vector<lv_obj_t*> panes(lv_obj_t* explorer) {
+    std::vector<lv_obj_t*> out;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(explorer); ++i) {
+        lv_obj_t* c = lv_obj_get_child(explorer, (int32_t)i);
+        if (lv_obj_check_type(c, &lv_list_class)) out.push_back(c);
+    }
+    return out;
+}
+
+/// What row @p i of @p list says.
+std::string row_text(lv_obj_t* list, uint32_t i) {
+    lv_obj_t* row = lv_obj_get_child(list, (int32_t)i);
+    lv_obj_t* label = row ? lv_obj_get_child(row, -1) : nullptr;
+    return label ? lv_label_get_text(label) : std::string();
+}
+
+/// Long enough, in small steps, for every row of a page to have gone up: the
+/// rows are built a chunk per timer tick.
+void settle(guitest::GuiFixture& f) {
+    for (int i = 0; i < 100; ++i) f.advance(20);
+}
+
+void click(lv_obj_t* list, uint32_t i) {
+    lv_obj_send_event(lv_obj_get_child(list, (int32_t)i), LV_EVENT_CLICKED, nullptr);
+}
 
 } // namespace
 
@@ -57,6 +109,143 @@ TEST_CASE("file explorer: lists the platform's storage path, rows keep the card 
     CHECK(card.listed[1] == "/card/crosspad/kits/A");
     for (const std::string& dir : card.listed) CHECK(dir.find(".fx") == std::string::npos);
 
+    lv_obj_delete(explorer);
+    f.advance(10);
+}
+
+TEST_CASE("file explorer: a big folder is listed by name, forty rows a page", "[file_explorer]") {
+    guitest::GuiFixture f;
+    initStyles();
+    BigFolderFs card;
+    card.dir = "/card/crosspad/recordings";
+    card.prefix = "rec_";
+    card.ext = ".wav";
+    card.count = 100;
+    crosspad::getPlatformServices().setFileSystem(&card);
+    f.gui.storageRoot = "/card";
+
+    lv_obj_t* explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/recordings", on_load);
+    REQUIRE(explorer);
+    settle(f);
+    const std::vector<lv_obj_t*> p = panes(explorer);
+    REQUIRE(p.size() == 2);
+    lv_obj_t* left = p[0];
+
+    /* A leaf: the takes on the left, by name, the way back above them and
+     * the rest of the folder below. */
+    REQUIRE(lv_obj_get_child_count(left) == 1 + 40 + 1);
+    CHECK(row_text(left, 1) == "rec_000.wav");
+    CHECK(row_text(left, 40) == "rec_039.wav");
+    CHECK(row_text(left, 41) == "60 more");
+
+    click(left, 41);
+    settle(f);
+    REQUIRE(lv_obj_get_child_count(left) == 1 + 1 + 40 + 1);
+    CHECK(row_text(left, 1) == "earlier");
+    CHECK(row_text(left, 2) == "rec_040.wav");
+    CHECK(row_text(left, 42) == "20 more");
+
+    click(left, 42);
+    settle(f);
+    REQUIRE(lv_obj_get_child_count(left) == 1 + 1 + 20);
+    CHECK(row_text(left, 2) == "rec_080.wav");
+
+    /* A take on the last page is the one picked, by its card path. */
+    click(left, 2);
+    CHECK(GetCurrentFile().path == "/crosspad/recordings/rec_080.wav");
+
+    click(left, 1);
+    settle(f);
+    CHECK(row_text(left, 2) == "rec_040.wav");
+
+    lv_obj_delete(explorer);
+    f.advance(10);
+}
+
+TEST_CASE("file explorer: back out of a folder lands on its row, on its page", "[file_explorer]") {
+    guitest::GuiFixture f;
+    initStyles();
+    BigFolderFs card;
+    card.dir = "/card/crosspad/kits";
+    card.prefix = "KIT";
+    card.folders = true;
+    card.count = 50;
+    crosspad::getPlatformServices().setFileSystem(&card);
+    f.gui.storageRoot = "/card";
+
+    lv_obj_t* explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/kits", on_load);
+    REQUIRE(explorer);
+    settle(f);
+    lv_obj_t* left = panes(explorer)[0];
+    REQUIRE(row_text(left, 41) == "10 more");
+    click(left, 41);
+    settle(f);
+    REQUIRE(row_text(left, 7) == "KIT045");
+
+    /* Into KIT045 (a long press enters a folder on the left), then back. */
+    lv_obj_send_event(lv_obj_get_child(left, 7), LV_EVENT_LONG_PRESSED, nullptr);
+    settle(f);
+    CHECK(GetCurrentFolder().path == "/crosspad/kits/KIT045");
+    click(left, 0);
+    settle(f);
+
+    CHECK(GetCurrentFolder().path == "/crosspad/kits");
+    CHECK(row_text(left, 1) == "earlier");
+    lv_group_t* group = lv_indev_get_group(f.gui.encoder);
+    lv_obj_t* focused = lv_group_get_focused(group);
+    REQUIRE(focused);
+    CHECK(lv_obj_get_parent(focused) == left);
+    CHECK(lv_obj_get_index(focused) == 7);
+
+    lv_obj_delete(explorer);
+    f.advance(10);
+}
+
+TEST_CASE("file explorer: each app opens it where it left it", "[file_explorer]") {
+    guitest::GuiFixture f;
+    initStyles();
+    CardFs card;
+    crosspad::getPlatformServices().setFileSystem(&card);
+    f.gui.storageRoot = "/card";
+
+    lv_obj_t* explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/kits", on_load, nullptr, "appA");
+    REQUIRE(explorer);
+    settle(f);
+    lv_obj_t* left = panes(explorer)[0];
+    REQUIRE(row_text(left, 1) == "A");
+    lv_obj_send_event(lv_obj_get_child(left, 1), LV_EVENT_LONG_PRESSED, nullptr);   // into A
+    settle(f);
+    REQUIRE(GetCurrentFolder().path == "/crosspad/kits/A");
+    lv_obj_delete(explorer);
+    f.advance(10);
+
+    /* The same app: back in A. */
+    explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/kits", on_load, nullptr, "appA");
+    REQUIRE(explorer);
+    settle(f);
+    CHECK(GetCurrentFolder().path == "/crosspad/kits/A");
+    lv_obj_delete(explorer);
+    f.advance(10);
+
+    /* Another app, and a caller that remembers nothing: where they ask. */
+    explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/kits", on_load, nullptr, "appB");
+    REQUIRE(explorer);
+    CHECK(GetCurrentFolder().path == "/crosspad/kits");
+    lv_obj_delete(explorer);
+    f.advance(10);
+    explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/kits", on_load);
+    REQUIRE(explorer);
+    CHECK(GetCurrentFolder().path == "/crosspad/kits");
+    lv_obj_delete(explorer);
+    f.advance(10);
+
+    /* A folder that is gone: where the app asks, not an empty listing. */
+    card.kitAGone = true;
+    explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/kits", on_load, nullptr, "appA");
+    REQUIRE(explorer);
+    settle(f);
+    CHECK(GetCurrentFolder().path == "/crosspad/kits");
+    CHECK(row_text(panes(explorer)[0], 1) == "A");
     lv_obj_delete(explorer);
     f.advance(10);
 }
