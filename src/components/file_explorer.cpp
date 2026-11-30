@@ -811,8 +811,23 @@ static void UpdateFileList() {
     StartBuild(1, PaneOrder(subEntries, false));
 }
 
-/// The left pane: the folders here, or the files when there are no folders --
-/// a kit's own directory is a leaf and has nothing but samples in it.
+/// Empty the right pane: a file highlighted on the left is not a folder to
+/// look into.
+static void ClearContentsPane() {
+    s_subWanted[0] = '\0';
+    if (s_subTimer) lv_timer_pause(s_subTimer);
+    s_buildRun[1] = false;
+    s_buildOrder[1].clear();
+    subEntries.clear();
+    subFolderPath.clear();
+    if (fileList) lv_list_cleanup(fileList);
+}
+
+/// The left pane: the folders here, then the filter's files. Folders alone
+/// used to be listed once there was one: a sample pack copied into the
+/// recordings hid every take beside it, and a WAV at the card root was in no
+/// row at all (the right pane lists a folder's contents, never the current
+/// folder's own files).
 static void UpdateEntriesList(const std::string & landOn) {
     if (!itemList) return;
     s_landRow = 0;
@@ -825,11 +840,8 @@ static void UpdateEntriesList(const std::string & landOn) {
     lv_obj_t * back = lv_list_add_button(itemList, LV_SYMBOL_LEFT, "Go back...");
     AttachRow(back, 0, kBackRow);
 
-    bool anyFolder = false;
-    for (size_t i = 0; i < entries.size() && !anyFolder; ++i) anyFolder = entries.isFolder(i);
-
     /* Back up a level: the page that holds the folder it came out of. */
-    std::vector<uint16_t> order = PaneOrder(entries, anyFolder);
+    std::vector<uint16_t> order = PaneOrder(entries, false);
     const size_t landAt = OrderIndexOf(order, entries, landOn);
     FocusPane(0);
     StartBuild(0, std::move(order), landAt == std::string::npos ? 0 : landAt / kPageRows);
@@ -955,6 +967,9 @@ static void ItemSelected_cb(lv_event_t * e) {
             if (pane == 0) ScheduleSubScan(item->path);
             break;
         }
+        /* A file on the left has no contents: the right pane drops the
+         * folder the highlight came from, and a scan still pending for it. */
+        if (pane == 0) ClearContentsPane();
         // Folders never become the selection, or focusing one on the way to
         // Load leaves the button silently doing nothing.
         if (!currentFilePinned) currentFile = *item;
