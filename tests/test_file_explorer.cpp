@@ -30,6 +30,31 @@ public:
     }
 };
 
+/// A card root with the crosspad folder and a WAV dropped there from a
+/// computer; /crosspad/recordings holds two takes and a sample-pack folder the
+/// user copied in beside them.
+class LooseFs final : public crosspad::PosixFileSystem {
+public:
+    bool list(const char* dir, EntryFn each, void* ctx) override {
+        const std::string d(dir);
+        if (d == "/card" || d == "/card/") {
+            each(ctx, "crosspad", true);
+            each(ctx, "loop.wav", false);
+        } else if (d == "/card/crosspad") {
+            each(ctx, "recordings", true);
+            each(ctx, "kits", true);
+        } else if (d == "/card/crosspad/recordings") {
+            each(ctx, "rec_002.wav", false);
+            each(ctx, "pack", true);
+            each(ctx, "notes.txt", false);
+            each(ctx, "rec_001.wav", false);
+        } else if (d == "/card/crosspad/recordings/pack") {
+            each(ctx, "snare.wav", false);
+        }
+        return true;
+    }
+};
+
 void on_load(lv_event_t*) {}
 
 /// A card whose folder @p dir holds @p count entries named "<prefix>NNN",
@@ -101,7 +126,8 @@ TEST_CASE("file explorer: lists the platform's storage path, rows keep the card 
     /* A folder highlighted on the left is listed on the right: by the row's
      * path, which is the card path the explorer was opened on plus the name. */
     lv_group_t* group = lv_indev_get_group(f.gui.encoder);
-    for (int i = 0; i < 4 && card.listed.size() < 2; ++i) {
+    /* A, kick.wav, the footer, "Go back..." and round to A again. */
+    for (int i = 0; i < 8 && card.listed.size() < 2; ++i) {
         lv_group_focus_next(group);
         f.advance(300);
     }
@@ -246,6 +272,62 @@ TEST_CASE("file explorer: each app opens it where it left it", "[file_explorer]"
     settle(f);
     CHECK(GetCurrentFolder().path == "/crosspad/kits");
     CHECK(row_text(panes(explorer)[0], 1) == "A");
+    lv_obj_delete(explorer);
+    f.advance(10);
+}
+
+TEST_CASE("file explorer: files beside a folder are listed after it", "[file_explorer]") {
+    guitest::GuiFixture f;
+    initStyles();
+    LooseFs card;
+    crosspad::getPlatformServices().setFileSystem(&card);
+    f.gui.storageRoot = "/card";
+
+    lv_obj_t* explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/recordings", on_load);
+    REQUIRE(explorer);
+    settle(f);
+    const std::vector<lv_obj_t*> p = panes(explorer);
+    REQUIRE(p.size() == 2);
+    lv_obj_t* left = p[0];
+    lv_obj_t* right = p[1];
+
+    /* The takes stay on the left beside the pack folder: folders first, then
+     * the filter's files, each by name; notes.txt is not audio. */
+    REQUIRE(lv_obj_get_child_count(left) == 1 + 3);
+    CHECK(row_text(left, 0) == "Go back...");
+    CHECK(row_text(left, 1) == "pack");
+    CHECK(row_text(left, 2) == "rec_001.wav");
+    CHECK(row_text(left, 3) == "rec_002.wav");
+    /* Opened on the folder, its contents on the right. */
+    CHECK(row_text(right, 1) == "snare.wav");
+
+    /* A take on the left is picked by its card path, and the right pane no
+     * longer shows the folder the highlight left. */
+    lv_group_focus_obj(lv_obj_get_child(left, 2));
+    settle(f);
+    CHECK(GetCurrentFile().path == "/crosspad/recordings/rec_001.wav");
+    CHECK(lv_obj_get_child_count(right) == 0);
+    click(left, 3);
+    CHECK(GetCurrentFile().path == "/crosspad/recordings/rec_002.wav");
+
+    /* Back on the folder: its contents come back on the right. */
+    lv_group_focus_obj(lv_obj_get_child(left, 1));
+    settle(f);
+    REQUIRE(lv_obj_get_child_count(right) == 2);
+    CHECK(row_text(right, 1) == "snare.wav");
+
+    /* Up to the card root: a WAV dropped there is a row of its own. */
+    click(left, 0);
+    settle(f);
+    click(left, 0);
+    settle(f);
+    REQUIRE(GetCurrentFolder().path == "/");
+    REQUIRE(lv_obj_get_child_count(left) == 1 + 2);
+    CHECK(row_text(left, 1) == "crosspad");
+    CHECK(row_text(left, 2) == "loop.wav");
+    click(left, 2);
+    CHECK(GetCurrentFile().path == "/loop.wav");
+
     lv_obj_delete(explorer);
     f.advance(10);
 }
