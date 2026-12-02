@@ -36,6 +36,7 @@ static void lcd_brightness_hw_cb(lv_event_t * e) {
 /* The home screen's style through the dropdown's uint8_t. */
 static uint8_t s_launcherStyleIdx = 0;
 static uint8_t s_touchSensIdx = 0;
+static uint8_t s_encoderAccelIdx = 0;
 
 void settings_detail::cat_build_display(lv_obj_t * parent, lv_group_t * group) {
     auto* s = get_settings();
@@ -80,6 +81,14 @@ void settings_detail::cat_build_display(lv_obj_t * parent, lv_group_t * group) {
                               get_settings()->touchSensitivity = (crosspad::TouchSensitivity)s_touchSensIdx;
                               save_settings();
                               crosspad_gui::getGuiPlatform().setTouchSensitivity(get_settings()->touchSensitivity);
+                          });
+
+    /* In crosspad::EncoderAccel's order. */
+    s_encoderAccelIdx = (uint8_t)s->encoderAccel;
+    settings_row_dropdown(parent, group, "Encoder speed-up", "Never\nWhen editing\nEverywhere",
+                          &s_encoderAccelIdx,
+                          [](lv_event_t *) {
+                              get_settings()->encoderAccel = (crosspad::EncoderAccel)s_encoderAccelIdx;
                           });
 
     settings_row_switch(parent, group, "Quick Settings Drawer",
