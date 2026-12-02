@@ -85,7 +85,7 @@ void settings_detail::cat_build_display(lv_obj_t * parent, lv_group_t * group) {
 
     /* In crosspad::EncoderAccel's order. */
     s_encoderAccelIdx = (uint8_t)s->encoderAccel;
-    settings_row_dropdown(parent, group, "Encoder speed-up", "Never\nWhen editing\nEverywhere",
+    settings_row_dropdown(parent, group, "Encoder speed-up", "Off\nEditing\nAlways",
                           &s_encoderAccelIdx,
                           [](lv_event_t *) {
                               get_settings()->encoderAccel = (crosspad::EncoderAccel)s_encoderAccelIdx;

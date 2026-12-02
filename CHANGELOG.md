@@ -11,8 +11,8 @@ are described in their commits.
 - Encoder speed-up (`components/encoder_accel.h`): a fast turn of the
   navigation encoder steps x2, x4 or x8 by its detent rate (averaged over
   ~200 ms; a reversal or the first detent after 0.5 s is one unit).
-  Settings → Display → "Encoder speed-up": Never, When editing (default) or
-  Everywhere (the focus walk too), `CrosspadSettings::encoderAccel`. A control
+  Settings → Display → "Encoder speed-up": Off, Editing (default) or Always
+  (the focus walk too), `CrosspadSettings::encoderAccel`. A control
   with its own FINE or FAST sets `kOwnEncoderSteps` (`LV_OBJ_FLAG_USER_3`)
   and is never multiplied while edited. The platform's encoder read calls
   `encoder_accel_steps()`. Requires core 2.49.0.
