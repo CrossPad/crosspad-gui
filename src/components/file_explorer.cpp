@@ -12,8 +12,10 @@
 
 #include <vector>
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <new>
+#include <utility>
 
 #include "crosspad-gui/platform/IGuiPlatform.h"
 
@@ -27,8 +29,19 @@ static lv_obj_t * fileList = NULL;      // right: what the highlighted folder ho
 static lv_obj_t * loadButton = NULL;
 static lv_obj_t * closeButton = NULL;
 
-/// Rows carry (pane << 16 | index); this index means "the row that goes back".
-static constexpr size_t kBackRow = 0xFFFF;
+/// Rows carry (pane << 16 | index); these indices are the rows that are not
+/// entries: the one that goes back, and the two that turn the page.
+static constexpr size_t kBackRow    = 0xFFFF;
+static constexpr size_t kEarlierRow = 0xFFFE;
+static constexpr size_t kMoreRow    = 0xFFFD;
+
+/* A pane shows a page of its listing at a time. A row costs a few kB of PSRAM
+ * and a stop for the encoder: the recordings folder grows a take at a time
+ * and a card of kits runs to eighty, and every row of them at once is what
+ * ran the board out of PSRAM (see kBuildPsramFloor). Forty a page, as the
+ * Recorder's own list had before it used this one. */
+static constexpr size_t kPageRows = 40;
+static size_t s_page[2] = {0, 0};
 static int s_activePane = 0;            // which pane the encoder is walking
 
 #define MAX_PATH_LEN 128
@@ -40,8 +53,33 @@ static crosspad_gui::FileItem currentFile;
 static bool currentFilePinned = false;
 static crosspad_gui::FileItem currentFolder;
 static lv_subject_t Folder;
-static std::vector<crosspad_gui::FileItem> entries;      // the left pane's listing
-static std::vector<crosspad_gui::FileItem> subEntries;   // the right pane's listing
+
+/* A directory as a pane holds it: every name in one block and a table of where
+ * each starts, not a string a row. Allocations up to 64 B come from the
+ * board's internal RAM, and a folder of a few hundred takes listed a string
+ * each would empty it -- the same reason the sample tools' CardFolder is laid
+ * out this way. */
+namespace {
+struct Listing {
+    std::string           dir;      // the folder listed, as the explorer was given it
+    std::string           names;    // every name, each ended by '\0'
+    std::vector<uint32_t> offsets;  // where each name starts in names
+    std::vector<bool>     folder;
+
+    size_t      size() const { return offsets.size(); }
+    bool        empty() const { return offsets.empty(); }
+    const char* name(size_t i) const { return names.c_str() + offsets[i]; }
+    bool        isFolder(size_t i) const { return folder[i]; }
+    std::string path(size_t i) const {
+        return !dir.empty() && dir.back() == '/' ? dir + name(i) : dir + "/" + name(i);
+    }
+    crosspad_gui::FileItem item(size_t i) const { return {path(i), name(i), isFolder(i)}; }
+    void clear() { dir.clear(); names.clear(); offsets.clear(); folder.clear(); }
+};
+} // namespace
+
+static Listing entries;      // the left pane's listing
+static Listing subEntries;   // the right pane's listing
 static std::string subFolderPath;                        // what the right pane shows
 
 static bool alreadyOpened = false;
@@ -49,6 +87,24 @@ static bool alreadyOpened = false;
 // subfolders down to it, and closes the explorer once there.
 static std::string s_rootPath;
 static uint32_t s_backToken = 0;
+
+/* Where each caller left the explorer, by the name it opened it under, so the
+ * next open goes back there: an app's own folder, not the last one any app
+ * looked in. A handful of entries, kept while the board runs. */
+static std::vector<std::pair<std::string, std::string>> s_lastFolders;
+static std::string s_rememberAs;          // this open's name, "" = remember nothing
+
+static const std::string * LastFolderOf(const std::string & who) {
+    for (const auto & e : s_lastFolders) if (e.first == who) return &e.second;
+    return nullptr;
+}
+
+static void RememberFolder(const std::string & who, const std::string & folder) {
+    for (auto & e : s_lastFolders) {
+        if (e.first == who) { e.second = folder; return; }
+    }
+    s_lastFolders.emplace_back(who, folder);
+}
 static FileFilter _fileFilter;
 static lv_group_t * s_prevEncoderGroup = nullptr;
 static lv_indev_t * s_prevEncoderIndev = nullptr;
@@ -91,20 +147,21 @@ static void FocusPane(int pane);
  * name: the platform's storagePath() is where the listing is read, never what
  * a row says. Out of memory halfway it is an empty listing, so the directory
  * is closed and nothing unwinds into LVGL. False when it cannot be read. */
-static bool ListDirectory(const std::string & path, std::vector<crosspad_gui::FileItem> & out) {
-    const bool slash = !path.empty() && path.back() == '/';
+static bool ListDirectory(const std::string & path, Listing & out) {
+    out.clear();
+    out.dir = path;
     try {
         return crosspad::getFileSystem().forEach(
             crosspad_gui::getGuiPlatform().storagePath(path), [&](const char * name, bool isDir) {
                 if (name[0] == '.') return;
-                crosspad_gui::FileItem item;
-                item.name = name;
-                item.path = slash ? path + name : path + "/" + name;
-                item.isFolder = isDir;
-                out.push_back(std::move(item));
+                out.offsets.push_back((uint32_t)out.names.size());
+                out.names.append(name);
+                out.names.push_back('\0');
+                out.folder.push_back(isDir);
             });
     } catch (const std::bad_alloc &) {
         out.clear();
+        out.dir = path;
         return false;
     }
 }
@@ -262,14 +319,18 @@ static bool explorerBack_cb(void *) {
 
 lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
                                   const std::string & startPath,
-                                  lv_event_cb_t cb, void * user_data)
+                                  lv_event_cb_t cb, void * user_data,
+                                  const char * rememberAs)
 {
     if (alreadyOpened) return NULL;
     alreadyOpened = true;
     _fileFilter = fileFilter;
     currentFile = {"", "", false};
     currentFilePinned = false;
-    currentFolder = {startPath, "", true};
+    s_rememberAs = rememberAs ? rememberAs : "";
+    const std::string * last = s_rememberAs.empty() ? nullptr : LastFolderOf(s_rememberAs);
+    currentFolder = {last ? *last : startPath, "", true};
+    /* The back gesture still climbs to where the caller asked, then closes. */
     s_rootPath = startPath;
 
     // Remember the previous binding, to restore it on close.
@@ -331,6 +392,8 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
         s_buildNext[0] = s_buildNext[1] = 0;
         s_buildOrder[0].clear();
         s_buildOrder[1].clear();
+        if (!s_rememberAs.empty()) RememberFolder(s_rememberAs, currentFolder.path);
+        s_rememberAs.clear();
         crosspad_gui::ui_back_remove(s_backToken);
         s_backToken = 0;
         if (s_prevEncoderIndev) {
@@ -345,7 +408,7 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
     // Subject for folder title
     static char buf1[MAX_PATH_LEN];
     static char buf2[MAX_PATH_LEN];
-    lv_subject_init_string(&Folder, buf1, buf2, MAX_PATH_LEN, startPath.c_str());
+    lv_subject_init_string(&Folder, buf1, buf2, MAX_PATH_LEN, currentFolder.path.c_str());
 
     /* The list stops above the footer, so a long listing cannot displace the
      * buttons -- but how much room that leaves is measured, not assumed. A
@@ -413,7 +476,13 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
 
     s_backToken = crosspad_gui::ui_back_push(explorerBack_cb, nullptr);
 
-    IndexDirectory(startPath);
+    /* A folder remembered from before that cannot be read now -- another card,
+     * a folder deleted -- is not where to open: where the caller asked is. */
+    if (!IndexDirectory(currentFolder.path) && currentFolder.path != startPath) {
+        currentFolder = {startPath, "", true};
+        SetFolderTitle(startPath);
+        IndexDirectory(startPath);
+    }
     lv_async_call([](void *) {
         UpdateEntriesList();
     }, NULL);
@@ -478,15 +547,30 @@ static void AttachRow(lv_obj_t * btn, int pane, size_t idx) {
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICK_FOCUSABLE);
 }
 
-/// Where the folder at @p path goes in the left pane -- its row, counting
-/// "Go back..." as row 0 -- built yet or not; 0 when it is not listed there.
-static uint32_t LeftRowOf(const std::string & path) {
-    if (path.empty()) return 0;
-    const std::vector<uint16_t> & order = s_buildOrder[0];
+/// Where @p path is in a pane's @p order, or npos.
+static size_t OrderIndexOf(const std::vector<uint16_t> & order, const Listing & vec,
+                           const std::string & path) {
+    if (path.empty()) return std::string::npos;
     for (size_t k = 0; k < order.size(); ++k) {
-        if (order[k] < entries.size() && entries[order[k]].path == path) return (uint32_t)(k + 1);
+        if (order[k] < vec.size() && vec.path(order[k]) == path) return k;
     }
-    return 0;
+    return std::string::npos;
+}
+
+static size_t PageBegin(int pane) { return s_page[pane] * kPageRows; }
+static size_t PageEnd(int pane) {
+    return std::min(s_buildOrder[pane].size(), PageBegin(pane) + kPageRows);
+}
+/// Rows above a page's first entry: the way back, and "earlier" past page one.
+static uint32_t RowsAbove(int pane) { return s_page[pane] ? 2 : 1; }
+
+/// Where the folder at @p path goes in the left pane -- its row, counting
+/// "Go back..." as row 0 -- built yet or not; 0 when it is not on the page
+/// shown.
+static uint32_t LeftRowOf(const std::string & path) {
+    const size_t k = OrderIndexOf(s_buildOrder[0], entries, path);
+    if (k == std::string::npos || k < PageBegin(0) || k >= PageEnd(0)) return 0;
+    return RowsAbove(0) + (uint32_t)(k - PageBegin(0));
 }
 
 /// Back up a level: focus the folder it came out of once its row is up --
@@ -572,39 +656,53 @@ static void FooterLast() {
     if (focused && lv_group_get_focused(file_explorer_group) != focused) lv_group_focus_obj(focused);
 }
 
+/// One row at the end of a pane, in the encoder's walk when it is that pane's.
+static lv_obj_t * AddRow(lv_obj_t * list, int pane, const char * icon, const char * text, size_t idx) {
+    lv_obj_t * row = lv_list_add_button(list, icon, text);
+    AttachRow(row, pane, idx);
+    /* Appended in order, so the group order stays the row order. */
+    if (pane == s_activePane && file_explorer_group) lv_group_add_obj(file_explorer_group, row);
+    return row;
+}
+
 /// Fill one pane's rows a chunk at a time.
 static void BuildChunk(int pane) {
     if (pane < 0 || pane > 1 || !s_buildRun[pane]) return;
     lv_obj_t * list = (pane == 0) ? itemList : fileList;
     if (!list) { s_buildRun[pane] = false; return; }
-    const std::vector<crosspad_gui::FileItem> & vec = (pane == 0) ? entries : subEntries;
+    const Listing & vec = (pane == 0) ? entries : subEntries;
 
     const char * fileSymbol = FilterSymbol();
+    const size_t end = PageEnd(pane);
     size_t built = 0;
-    while (s_buildNext[pane] < s_buildOrder[pane].size() && built < kBuildChunk) {
+    bool starved = false;
+    while (s_buildNext[pane] < end && built < kBuildChunk) {
         const crosspad_gui::HeapStats heap = crosspad_gui::getGuiPlatform().getHeapStats();
         if (heap.psram_total > 0 && heap.psram_free < kBuildPsramFloor) {
             char msg[64];
             snprintf(msg, sizeof(msg), "Not enough memory: %u of %u shown",
-                     (unsigned)s_buildNext[pane], (unsigned)s_buildOrder[pane].size());
+                     (unsigned)(s_buildNext[pane] - PageBegin(pane)), (unsigned)(end - PageBegin(pane)));
             ui_toast_show(msg, 3000, UI_TOAST_WARNING);
-            s_buildNext[pane] = s_buildOrder[pane].size();
+            s_buildNext[pane] = end;
+            starved = true;
             break;
         }
         const size_t idx = s_buildOrder[pane][s_buildNext[pane]++];
         if (idx >= vec.size()) continue;
-        lv_obj_t * row = lv_list_add_button(
-            list, vec[idx].isFolder ? LV_SYMBOL_DIRECTORY : fileSymbol,
-            vec[idx].name.c_str());
-        AttachRow(row, pane, idx);
-        /* Appended in order, so the group order stays the row order. */
-        if (pane == s_activePane && file_explorer_group) {
-            lv_group_add_obj(file_explorer_group, row);
-        }
+        AddRow(list, pane, vec.isFolder(idx) ? LV_SYMBOL_DIRECTORY : fileSymbol, vec.name(idx), idx);
         ++built;
     }
 
-    if (s_buildNext[pane] >= s_buildOrder[pane].size()) s_buildRun[pane] = false;
+    if (s_buildNext[pane] >= end && s_buildRun[pane]) {
+        s_buildRun[pane] = false;
+        /* The rest of the listing, a page further on: not when the page
+         * itself ran out of memory, there is no room for more. */
+        if (!starved && end < s_buildOrder[pane].size()) {
+            char more[24];
+            snprintf(more, sizeof(more), "%u more", (unsigned)(s_buildOrder[pane].size() - end));
+            AddRow(list, pane, LV_SYMBOL_DOWN, more, kMoreRow);
+        }
+    }
     if (pane == s_activePane && (built || !s_buildRun[pane])) FooterLast();
     if (pane == 0 && built) LandIfBuilt();
 }
@@ -615,32 +713,80 @@ static void BuildTimer_cb(lv_timer_t *) {
     if (!s_buildRun[0] && !s_buildRun[1] && s_buildTimer) lv_timer_pause(s_buildTimer);
 }
 
-/// Indices of what belongs in a pane: folders first, then the filter's files.
-static std::vector<uint16_t> PaneOrder(const std::vector<crosspad_gui::FileItem> & vec,
-                                       bool foldersOnly) {
+/// a before b, by name, case left out: a card's directory is in the order the
+/// files were written, which is no order to look for one in.
+static bool NameBefore(const char * a, const char * b) {
+    for (; *a && *b; ++a, ++b) {
+        const int ca = tolower((unsigned char)*a), cb = tolower((unsigned char)*b);
+        if (ca != cb) return ca < cb;
+    }
+    return *b != 0;
+}
+
+/// Indices of what belongs in a pane: folders first, then the filter's files,
+/// each by name.
+static std::vector<uint16_t> PaneOrder(const Listing & vec, bool foldersOnly) {
     std::vector<uint16_t> order;
     order.reserve(vec.size());
-    for (size_t i = 0; i < vec.size() && i <= 0xFFFEu; ++i) {
-        if (vec[i].isFolder) order.push_back((uint16_t)i);
+    const size_t n = std::min<size_t>(vec.size(), kMoreRow);   // the indices above are rows of their own
+    for (size_t i = 0; i < n; ++i) {
+        if (vec.isFolder(i)) order.push_back((uint16_t)i);
     }
+    const size_t folders = order.size();
     if (!foldersOnly && _fileFilter != FILTER_NONE) {
-        for (size_t i = 0; i < vec.size() && i <= 0xFFFEu; ++i) {
-            if (!vec[i].isFolder && MatchesFilter(vec[i].name)) order.push_back((uint16_t)i);
+        for (size_t i = 0; i < n; ++i) {
+            if (!vec.isFolder(i) && MatchesFilter(vec.name(i))) order.push_back((uint16_t)i);
         }
     }
+    auto byName = [&](uint16_t a, uint16_t b) { return NameBefore(vec.name(a), vec.name(b)); };
+    std::sort(order.begin(), order.begin() + folders, byName);
+    std::sort(order.begin() + folders, order.end(), byName);
     return order;
 }
 
-static void StartBuild(int pane, std::vector<uint16_t> order) {
+/// Fill @p pane with page @p page of @p order, under the rows already in it.
+static void StartBuild(int pane, std::vector<uint16_t> order, size_t page = 0) {
     if (pane < 0 || pane > 1) return;
+    lv_obj_t * list = (pane == 0) ? itemList : fileList;
     s_buildOrder[pane] = std::move(order);
-    s_buildNext[pane]  = 0;
+    const size_t pages = (s_buildOrder[pane].size() + kPageRows - 1) / kPageRows;
+    s_page[pane] = pages ? std::min(page, pages - 1) : 0;
+    s_buildNext[pane]  = PageBegin(pane);
     s_buildRun[pane]   = !s_buildOrder[pane].empty();
+    if (s_page[pane] && list) AddRow(list, pane, LV_SYMBOL_UP, "earlier", kEarlierRow);
     BuildChunk(pane);                          // the first screenful, straight away
     if (!s_buildRun[pane]) { if (pane == s_activePane) FooterLast(); return; }
     if (!s_buildTimer) s_buildTimer = lv_timer_create(BuildTimer_cb, kBuildTickMs, nullptr);
     lv_timer_reset(s_buildTimer);
     lv_timer_resume(s_buildTimer);
+}
+
+/// The next or the previous page of a pane, the encoder on its first entry.
+/// The left pane's highlight goes with its page, so the right one empties
+/// until the new highlight has been listed.
+static void TurnPage(int pane, int delta) {
+    lv_obj_t * list = (pane == 0) ? itemList : fileList;
+    if (!list || (delta < 0 && s_page[pane] == 0)) return;
+    std::vector<uint16_t> order = std::move(s_buildOrder[pane]);
+    const size_t page = s_page[pane] + delta;
+    s_buildRun[pane] = false;
+    lv_list_cleanup(list);
+    lv_obj_scroll_to_y(list, 0, LV_ANIM_OFF);
+    if (pane == 0) {
+        subEntries.clear();
+        subFolderPath.clear();
+        s_buildRun[1] = false;
+        s_buildOrder[1].clear();
+        if (fileList) lv_list_cleanup(fileList);
+        AttachRow(lv_list_add_button(list, LV_SYMBOL_LEFT, "Go back..."), 0, kBackRow);
+    } else {
+        AttachRow(lv_list_add_button(list, LV_SYMBOL_LEFT, "Folders"), 1, kBackRow);
+    }
+    FocusPane(pane);
+    StartBuild(pane, std::move(order), page);
+    if (lv_obj_get_child_count(list) > RowsAbove(pane)) {
+        lv_group_focus_obj(lv_obj_get_child(list, (int32_t)RowsAbove(pane)));
+    }
 }
 
 /// The right pane: what the folder highlighted on the left holds.
@@ -665,8 +811,23 @@ static void UpdateFileList() {
     StartBuild(1, PaneOrder(subEntries, false));
 }
 
-/// The left pane: the folders here, or the files when there are no folders --
-/// a kit's own directory is a leaf and has nothing but samples in it.
+/// Empty the right pane: a file highlighted on the left is not a folder to
+/// look into.
+static void ClearContentsPane() {
+    s_subWanted[0] = '\0';
+    if (s_subTimer) lv_timer_pause(s_subTimer);
+    s_buildRun[1] = false;
+    s_buildOrder[1].clear();
+    subEntries.clear();
+    subFolderPath.clear();
+    if (fileList) lv_list_cleanup(fileList);
+}
+
+/// The left pane: the folders here, then the filter's files. Folders alone
+/// used to be listed once there was one: a sample pack copied into the
+/// recordings hid every take beside it, and a WAV at the card root was in no
+/// row at all (the right pane lists a folder's contents, never the current
+/// folder's own files).
 static void UpdateEntriesList(const std::string & landOn) {
     if (!itemList) return;
     s_landRow = 0;
@@ -679,13 +840,11 @@ static void UpdateEntriesList(const std::string & landOn) {
     lv_obj_t * back = lv_list_add_button(itemList, LV_SYMBOL_LEFT, "Go back...");
     AttachRow(back, 0, kBackRow);
 
-    bool anyFolder = false;
-    for (const auto & item : entries) {
-        if (item.isFolder) { anyFolder = true; break; }
-    }
-
+    /* Back up a level: the page that holds the folder it came out of. */
+    std::vector<uint16_t> order = PaneOrder(entries, false);
+    const size_t landAt = OrderIndexOf(order, entries, landOn);
     FocusPane(0);
-    StartBuild(0, PaneOrder(entries, anyFolder));
+    StartBuild(0, std::move(order), landAt == std::string::npos ? 0 : landAt / kPageRows);
     /* Back up a level: on the folder it came out of, its contents on the right
      * at once -- the pane stood empty, and the focus went to the first folder. */
     if (const uint32_t row = LeftRowOf(landOn)) {
@@ -745,7 +904,7 @@ static void ItemSelected_cb(lv_event_t * e) {
         }
     }
 
-    /* The two rows that are not entries at all. */
+    /* The rows that are not entries at all. */
     if (idx == kBackRow) {
         if (code == LV_EVENT_CLICKED) {
             if (pane == 0) GoUpOneLevel();
@@ -753,10 +912,16 @@ static void ItemSelected_cb(lv_event_t * e) {
         }
         return;
     }
+    if (idx == kEarlierRow || idx == kMoreRow) {
+        if (code == LV_EVENT_CLICKED) TurnPage(pane, idx == kMoreRow ? 1 : -1);
+        return;
+    }
 
-    std::vector<crosspad_gui::FileItem> & vec = (pane == 0) ? entries : subEntries;
+    const Listing & vec = (pane == 0) ? entries : subEntries;
     if (idx >= vec.size()) return;
-    crosspad_gui::FileItem * item = &vec[idx];
+    /* By value: entering a folder relists the pane this row is from. */
+    const crosspad_gui::FileItem it = vec.item(idx);
+    const crosspad_gui::FileItem * item = &it;
 
     switch (code) {
     case LV_EVENT_LONG_PRESSED:
@@ -802,6 +967,9 @@ static void ItemSelected_cb(lv_event_t * e) {
             if (pane == 0) ScheduleSubScan(item->path);
             break;
         }
+        /* A file on the left has no contents: the right pane drops the
+         * folder the highlight came from, and a scan still pending for it. */
+        if (pane == 0) ClearContentsPane();
         // Folders never become the selection, or focusing one on the way to
         // Load leaves the button silently doing nothing.
         if (!currentFilePinned) currentFile = *item;
