@@ -6,6 +6,15 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.15.1 — 2026-12-03
+
+- File explorer: "Go back..." scrolls the left pane to the folder it came out
+  of. The row was highlighted and its contents listed on the right, but a row
+  below the pane's first screenful stayed out of view (from the sixth folder
+  down on the board): no row lit, and with the encoder no cursor until the
+  next detent. The row is focused in the call that creates it, and the
+  into-view test read its coordinates before the list had placed it.
+
 ## 2.14.0 — 2026-11-25
 
 - Settings → Programming → DFU Mode: the DFU screen has a way out. It said
