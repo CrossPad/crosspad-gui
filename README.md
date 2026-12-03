@@ -180,6 +180,7 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 | **dfu_panel** | Firmware update info screen |
 | **midi_ble_panel** | The Settings "BLE MIDI" page (role, transposes, state, scan, devices, connect, monitor) over `MidiBleCallbacks`; rows without a callback are not shown |
 | **stm_pad_editor** | Per-pad analog tuning (logic + screen) |
+| **encoder_accel** | A fast turn of the navigation encoder steps x2/x4/x8 where Settings → Display → Encoder speed-up allows it; `kOwnEncoderSteps` keeps a control's own FINE/FAST as it is |
 | **touch_gesture** | Screen-wide swipes, recognised beneath LVGL's object layer |
 | **app_icon** | Icon path resolution against the platform's asset prefix |
 | **settings_app** | The Settings app shell around settings_ui |

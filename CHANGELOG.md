@@ -6,6 +6,25 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.16.0 — 2026-12-02
+
+- Encoder speed-up (`components/encoder_accel.h`): a fast turn of the
+  navigation encoder steps x2, x4 or x8 by its detent rate (averaged over
+  ~200 ms; a reversal or the first detent after 0.5 s is one unit).
+  Settings → Display → "Encoder speed-up": Off, Editing (default) or Always
+  (the focus walk too), `CrosspadSettings::encoderAccel`. A control
+  with its own FINE or FAST sets `kOwnEncoderSteps` (`LV_OBJ_FLAG_USER_3`)
+  and is never multiplied while edited. The platform's encoder read calls
+  `encoder_accel_steps()`. Requires core 2.49.0.
+
+## 2.15.0 — 2026-12-02
+
+- The file explorer (`lv_CreateFileExplorer`) is every app's file picker: a
+  listing is one block of names (not a string a row, which on the board is
+  internal RAM), folders then files each by name, 40 rows a pane a page
+  ("earlier" / "N more"), and `rememberAs` (last argument) reopens it in the
+  folder each app left it in.
+
 ## 2.14.0 — 2026-11-25
 
 - Settings → Programming → DFU Mode: the DFU screen has a way out. It said
