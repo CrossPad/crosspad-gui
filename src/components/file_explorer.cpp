@@ -896,6 +896,12 @@ static void ItemSelected_cb(lv_event_t * e) {
          * "Go back..." belongs (a page down past the end, the same below). */
         lv_obj_t * list = (pane == 0) ? itemList : fileList;
         if (list) {
+            /* A row focused in the call that made it has not been placed yet:
+             * backing out of a folder lands on its row as soon as that row is
+             * up, and its coordinates then were the list's top -- "in view",
+             * so the list stayed where it was and the highlight was on a row
+             * below it. Nothing to do once the layout is current. */
+            lv_obj_update_layout(list);
             lv_area_t row, box;
             lv_obj_get_coords(entry, &row);
             lv_obj_get_coords(list, &box);

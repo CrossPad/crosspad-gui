@@ -6,6 +6,19 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.16.1 — 2026-12-03
+
+- File explorer: "Go back..." scrolls the left pane to the folder it came out
+  of. The row was highlighted and its contents listed on the right, but a row
+  below the pane's first screenful stayed out of view (from the sixth folder
+  down on the board): no row lit, and with the encoder no cursor until the
+  next detent. The row is focused in the call that creates it, and the
+  into-view test read its coordinates before the list had placed it.
+- Settings: the green header button ("Exit Settings", "< Display", ...) no
+  longer cuts the tails of g, y and p. The theme's 8 px vertical padding left
+  the label row 16 px for a 17 px line; the button now has no vertical
+  padding and the text centres in its 32 px.
+
 ## 2.16.0 — 2026-12-02
 
 - Encoder speed-up (`components/encoder_accel.h`): a fast turn of the

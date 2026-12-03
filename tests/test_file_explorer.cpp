@@ -227,6 +227,57 @@ TEST_CASE("file explorer: back out of a folder lands on its row, on its page", "
     f.advance(10);
 }
 
+TEST_CASE("file explorer: back out of a folder below the fold scrolls to its row", "[file_explorer]") {
+    guitest::GuiFixture f;
+    initStyles();
+    BigFolderFs card;
+    card.dir = "/card/crosspad/kits";
+    card.prefix = "KIT";
+    card.folders = true;
+    card.count = 30;
+    crosspad::getPlatformServices().setFileSystem(&card);
+    f.gui.storageRoot = "/card";
+
+    lv_obj_t* explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/kits", on_load);
+    REQUIRE(explorer);
+    settle(f);
+    lv_obj_t* left = panes(explorer)[0];
+    lv_group_t* group = lv_indev_get_group(f.gui.encoder);
+
+    /* Row 9 goes up with the first chunk, in the call that lists the folder;
+     * row 21 two timer ticks later. Both are below what the pane shows. */
+    for (const uint32_t rowAt : {9u, 21u}) {
+        char name[16];
+        std::snprintf(name, sizeof(name), "KIT%03u", (unsigned)(rowAt - 1));
+        CAPTURE(name);
+        REQUIRE(row_text(left, rowAt) == name);
+
+        /* Into the folder (a long press enters one on the left), then back. */
+        lv_obj_send_event(lv_obj_get_child(left, (int32_t)rowAt), LV_EVENT_LONG_PRESSED, nullptr);
+        settle(f);
+        REQUIRE(GetCurrentFolder().path == std::string("/crosspad/kits/") + name);
+        click(left, 0);
+        settle(f);
+        REQUIRE(GetCurrentFolder().path == "/crosspad/kits");
+
+        lv_obj_t* focused = lv_group_get_focused(group);
+        REQUIRE(focused);
+        REQUIRE(lv_obj_get_parent(focused) == left);
+        CHECK(lv_obj_get_index(focused) == (int32_t)rowAt);
+
+        /* The highlighted row is one the pane shows, whole. */
+        lv_area_t row, box;
+        lv_obj_get_coords(focused, &row);
+        lv_obj_get_coords(left, &box);
+        CAPTURE(row.y1, row.y2, box.y1, box.y2, lv_obj_get_scroll_y(left));
+        CHECK(row.y1 >= box.y1);
+        CHECK(row.y2 <= box.y2);
+    }
+
+    lv_obj_delete(explorer);
+    f.advance(10);
+}
+
 TEST_CASE("file explorer: each app opens it where it left it", "[file_explorer]") {
     guitest::GuiFixture f;
     initStyles();
