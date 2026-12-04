@@ -139,6 +139,8 @@ void powerButtonRelease()
 
 bool powerToggleQuickSettings()
 {
+    if (!guiPlatformOrNull()) return false;   // as powerBack(): nothing to open yet
+
     /* An open drawer closes first, whichever page of the top bar it hangs
      * from. With the transport on screen the hold jumps the encoder's focus
      * to its keys, and a second hold jumps it back -- the drawer has the
@@ -152,6 +154,10 @@ bool powerToggleQuickSettings()
 
 BackResult powerBack()
 {
+    /* Before the platform is installed (a boot splash) nothing is open, and
+     * the steps below ask the platform for its encoder. */
+    if (!guiPlatformOrNull()) return BackResult::None;
+
     lv_group_t* group = navGroup();
 
     /* 1. An open dropdown list is the most local thing on screen — and it is
