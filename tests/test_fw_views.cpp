@@ -129,12 +129,13 @@ TEST_CASE("fw sd kits: one row per kit at its newest version, the running kit fi
     f.advance(kTickMs);
     f.advance(kTickMs);
 
-    CHECK(f.svc.uiItemsV == 4);   // Sampler once, at 1.2.0
+    CHECK(f.svc.uiItemsV == 5);   // Sampler at 1.2.0, and the slot's 1.1.0 that runs
     lv_obj_t* box = lv_obj_get_child(list, 2);
     REQUIRE(box != nullptr);
-    CHECK(find_label(lv_obj_get_child(box, 0), "Sampler") != nullptr);   // the running kit leads
-    CHECK(find_label(lv_obj_get_child(box, 1), "daw") != nullptr);       // then the other slot's
-    CHECK(find_label(list, "1.2.0  (" LV_SYMBOL_PLAY " 1.1.0)") != nullptr);   // newer than what runs
+    CHECK(find_label(lv_obj_get_child(box, 0), "1.1.0  " LV_SYMBOL_PLAY "A") != nullptr);   // the running image leads
+    CHECK(find_label(lv_obj_get_child(box, 1), "1.2.0  newer") != nullptr);                // then its kit's newer one
+    CHECK(find_label(lv_obj_get_child(box, 2), "daw") != nullptr);                         // then the other slot's
+    CHECK(find_label(list, "0.9.0  B") != nullptr);
     CHECK(find_label(list, "0.3.0  " LV_SYMBOL_WARNING) != nullptr);
     f.snapshot("fw_sd_kits");
 

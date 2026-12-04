@@ -45,7 +45,7 @@ static const lv_color_t kDim = lv_color_hex(0x7B828B);
 namespace {
 struct Row {
     FwLibItem item;                                  // the kit's newest version, slots merged in
-    char runningVersion[crosspad::kFwPkgVersionMax];   // this kit's version running now when it is not `item`, else ""
+    char runningVersion[crosspad::kFwPkgVersionMax];   // this kit's version running now when it is not `item`, else "" (sorts it beside the running row)
 };
 
 struct SdKits {
@@ -168,9 +168,32 @@ static void group_rows(size_t n) {
             row->item = it;
         }
     }
+    // A slot image is never folded away: the other slot's older (or dev) build
+    // of a kit stays one click away, as a switch.
+    for (size_t i = 0; i < n && s.rowCount < kItemsMax; ++i) {
+        const FwLibItem& it = s.scratch[i];
+        if (!it.slot) continue;
+        bool shown = false;
+        for (size_t r = 0; r < s.rowCount && !shown; ++r)
+            shown = s.rows[r].item.slot == it.slot && strcmp(key_of(s.rows[r].item), key_of(it)) == 0;
+        if (shown) continue;
+        Row& row = s.rows[s.rowCount++];
+        row = Row{};
+        row.item = it;
+    }
     for (size_t r = 0; r < s.rowCount; ++r) {
         Row& row = s.rows[r];
-        if (row.item.running) continue;
+        // A slot image the card has no package of is named by its kit id: the
+        // card's package of that kit knows the kit's display name.
+        if (!row.item.onCard && row.item.kit[0]) {
+            for (size_t i = 0; i < n; ++i) {
+                if (s.scratch[i].onCard && strcmp(s.scratch[i].kit, row.item.kit) == 0) {
+                    std::memcpy(row.item.displayName, s.scratch[i].displayName, sizeof row.item.displayName);
+                    break;
+                }
+            }
+        }
+        if (row.item.running || row.item.slot) continue;
         for (size_t i = 0; i < n; ++i) {
             const FwLibItem& it = s.scratch[i];
             if (it.running && strcmp(key_of(it), key_of(row.item)) == 0)
@@ -217,8 +240,9 @@ static void meta_of(const Row& r, char* out, size_t n, bool* dim) {
         return;
     }
     char where[24] = "";
-    if (it.running) snprintf(where, sizeof where, "  " LV_SYMBOL_PLAY);
-    else if (r.runningVersion[0]) snprintf(where, sizeof where, "  (" LV_SYMBOL_PLAY " %s)", r.runningVersion);
+    if (it.running) snprintf(where, sizeof where, "  " LV_SYMBOL_PLAY "%c", it.slot);
+    else if (it.slot) snprintf(where, sizeof where, "  %c", it.slot);
+    else if (r.runningVersion[0]) snprintf(where, sizeof where, "  newer");   // than the running row above it
     snprintf(out, n, "%s%s%s%s", it.version[0] ? it.version : "-", where, it.community ? "  " LV_SYMBOL_WARNING : "",
              it.pinned ? "  " LV_SYMBOL_SAVE : "");
 }
