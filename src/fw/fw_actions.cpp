@@ -217,7 +217,7 @@ static bool replace_loses_other(const char* kit) {
 
 static int replace_note(int n) {
     const crosspad::FwSlotInfo& other = other_slot();
-    char note[96];
+    char note[160];
     snprintf(note, sizeof note, "Slot %c holds %s %s, which is not on the SD card: it will be gone.", other.label,
              other.kit[0] ? other.kit : "another firmware", other.version);
     return append_note(n, note);
