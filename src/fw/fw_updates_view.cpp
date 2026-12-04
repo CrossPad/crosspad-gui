@@ -331,10 +331,12 @@ static void build_app_versions(void) {
     for (size_t i = 0; i < crosspad::appVersionCount(); ++i) {
         const crosspad::AppVersion* v = crosspad::appVersionGet(i);
         if (!v || !v->appId || !v->appId[0]) continue;
+        // The table lists every app submodule on disk; a kit builds only some.
+        const crosspad_gui::ILvglApp* app = fw_running_app(v->appId);
+        if (!app || !app->getName()) continue;
         const char* version = v->version && v->version[0] ? v->version : v->commit;
         snprintf(value, sizeof value, "%s%s", version ? version : "-", v->dirty ? " *" : "");
-        const crosspad_gui::ILvglApp* app = fw_running_app(v->appId);
-        crosspad_gui::settings_row_info(s.apps, app && app->getName() ? app->getName() : v->appId, value);
+        crosspad_gui::settings_row_info(s.apps, app->getName(), value);
     }
 }
 

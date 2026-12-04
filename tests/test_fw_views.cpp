@@ -383,7 +383,8 @@ TEST_CASE("fw updates: a row per kit with a newer version, Update installs the r
     f.snapshot("fw_updates");
 
     CHECK(find_label(f.page, "This firmware") != nullptr);
-    CHECK(find_label(f.page, "0.24.3") != nullptr);   // an app's own version beside the firmware's
+    // Only apps this image registered: the build's table lists every app submodule on disk.
+    CHECK(find_label(f.page, "0.24.3") == nullptr);
     CHECK(find_label(f.page, "Update all") == nullptr);   // one update: its own row is enough
 
     lv_obj_send_event(lv_obj_get_parent(update), LV_EVENT_CLICKED, nullptr);
