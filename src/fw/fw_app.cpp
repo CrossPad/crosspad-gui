@@ -8,7 +8,6 @@
 #include "crosspad-gui/fw/IFwViewService.h"
 #include "crosspad-gui/fw/fw_actions.h"
 #include "crosspad-gui/fw/fw_kit_card.h"
-#include "crosspad-gui/fw/fw_library_view.h"
 #include "crosspad-gui/fw/fw_store_view.h"
 #include "crosspad-gui/fw/fw_updates_view.h"
 #include "crosspad-gui/fw/fw_views_common.h"
@@ -77,7 +76,6 @@ struct AppTab {
 };
 
 static const AppTab kAppTabs[] = {
-    {"Library", fw_library_view_build, fw_library_view_refresh, fw_library_view_close, false},
     {"Store", store_tab_build, fw_store_view_refresh, fw_store_view_close, false},
     {"Updates", updates_tab_build, fw_updates_view_refresh, updates_tab_close, true},
 };

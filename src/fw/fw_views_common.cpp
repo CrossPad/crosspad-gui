@@ -8,6 +8,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/fw/fw_actions.h"
 #include "crosspad-gui/fw/fw_icons.h"
 #include "crosspad-gui/fw/fw_kit_card.h"
@@ -198,7 +199,10 @@ lv_obj_t* fw_grid_create(lv_obj_t* parent, lv_group_t* group, crosspad_gui::Tile
     cfg.create = tile_create;
     cfg.unused = tile_unused;
     lv_obj_t* grid = crosspad_gui::ui_tile_grid_create(parent, group, cfg);
-    lv_obj_set_size(grid, LV_PCT(100), kRowsShown * (tileH + kGap) - kGap);
+    // Less than two rows of room (the Store's shelves above it): the grid takes
+    // what there is and the second row peeks in, scrolled to by the encoder.
+    const int32_t full = kRowsShown * (tileH + kGap) - kGap;
+    lv_obj_set_size(grid, LV_PCT(100), height < full ? LV_MAX(height, tileH) : full);
     return grid;
 }
 
@@ -331,6 +335,31 @@ char fw_views_slot_of(const char* pkg, bool* running) {
         return slots[i].label;
     }
     return 0;
+}
+
+static void normalize(const char* in, char* out, size_t n) {   // "Pad Mixer", "pad-mixer" -> "padmixer"
+    size_t o = 0;
+    for (; *in && o + 1 < n; ++in) {
+        char c = *in;
+        if (c == ' ' || c == '-' || c == '_') continue;
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        out[o++] = c;
+    }
+    out[o] = '\0';
+}
+
+crosspad_gui::ILvglApp* fw_running_app(const char* appId) {
+    static constexpr size_t kNormMax = 32;
+    if (!appId) return nullptr;
+    char want[kNormMax];
+    normalize(appId, want, sizeof want);
+    for (const auto& app : crosspad_gui::AppOrchestrator::getInstance().getApps()) {
+        if (!app || !app->getName()) continue;
+        char have[kNormMax];
+        normalize(app->getName(), have, sizeof have);
+        if (strcmp(want, have) == 0) return app.get();
+    }
+    return nullptr;
 }
 
 bool fw_views_focus_first(lv_obj_t* scope, lv_group_t* group) {
@@ -485,6 +514,8 @@ namespace crosspad_gui {
 static IFwViewService* s_service = nullptr;
 
 void setFwViewService(IFwViewService* service) { s_service = service; }
+
+bool hasFwViewService() { return s_service != nullptr; }
 
 IFwViewService& fwViewService() {
     assert(s_service != nullptr && "Firmware view service not set! Call setFwViewService() first.");

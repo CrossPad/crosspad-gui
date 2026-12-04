@@ -7,12 +7,14 @@
 #include <cstdio>
 #include <cstring>
 
+#include "crosspad-gui/app/ILvglApp.h"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/settings_ui.h"
 #include "crosspad-gui/fw/fw_actions.h"
 #include "crosspad-gui/fw/fw_app.h"
 #include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/platform/psram_placement.h"
+#include "crosspad/app/AppVersions.hpp"
 #include "crosspad/fw/FwStore.hpp"
 #include "fw_text.h"
 
@@ -47,6 +49,7 @@ struct UpdatesView {
     lv_obj_t* status;   // the full-width value under the Status caption
     lv_obj_t* runRow;
     lv_obj_t* list;
+    lv_obj_t* apps;     // "This firmware": the running kit and its apps' versions
     lv_group_t* group;
     lv_obj_t* tail[kTailMax];
     size_t tailCount;
@@ -57,6 +60,7 @@ struct UpdatesView {
     size_t rowCount;
     crosspad::FwUpdateRow rows[kRowsMax];
     crosspad::FwOwned owned[kOwnedMax];   // scratch for rebuild_rows(): too big for the LVGL task's stack
+    FwUpdateAllItem all[kRowsMax];        // scratch for Update all
 };
 }  // namespace
 
@@ -194,19 +198,48 @@ static size_t owned_kits(crosspad::FwOwned* out, size_t cap) {
     return n;
 }
 
-static void update_cb(lv_event_t* e) {
-    const auto i = static_cast<size_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+/* The kit the running slot holds, "" when it has none. */
+static const char* running_kit(void) {
+    const crosspad::FwSlotInfo* slots = fw_views_slots();
+    for (size_t i = 0; i < kSlotCount; ++i)
+        if (slots[i].running) return slots[i].kit;
+    return "";
+}
+
+/* Row `i` as an update: the running kit's is installed and run, any other kit's
+ * is downloaded to the card (picked from More later, it runs from there). */
+static bool row_item(size_t i, FwUpdateAllItem* out) {
     const crosspad::FwStore* store = fwViewService().store();
     // Rows name indices of the catalog they were built from: a newer one waits for the next rebuild.
-    if (!store || i >= s.rowCount || fwViewService().storeGen() != s.storeGen) return;
+    if (!store || i >= s.rowCount || fwViewService().storeGen() != s.storeGen) return false;
     const crosspad::FwUpdateRow& row = s.rows[i];
-    if (row.kit >= store->kitCount || row.version >= store->kits[row.kit].count) return;
+    if (row.kit >= store->kitCount || row.version >= store->kits[row.kit].count) return false;
     const crosspad::FwStoreKit& k = store->kits[row.kit];
+    *out = FwUpdateAllItem{};
+    crosspad_gui::fw_text::copy(out->kit, k.kit, sizeof out->kit);
+    crosspad_gui::fw_text::copy(out->version, k.versions[row.version].version, sizeof out->version);
+    out->community = k.versions[row.version].tier == crosspad::FwTier::Community;
+    out->install = strcmp(k.kit, running_kit()) == 0;
+    return true;
+}
+
+static void update_cb(lv_event_t* e) {
+    const auto i = static_cast<size_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+    FwUpdateAllItem item;
+    if (!row_item(i, &item)) return;
     FwTarget t{};
-    crosspad_gui::fw_text::copy(t.kit, k.kit, sizeof t.kit);
-    crosspad_gui::fw_text::copy(t.version, k.versions[row.version].version, sizeof t.version);
-    t.community = k.versions[row.version].tier == crosspad::FwTier::Community;
-    fw_action_start(crosspad_gui::kFwActInstall, t, kFwNetTabUpdates, s.group);
+    crosspad_gui::fw_text::copy(t.kit, item.kit, sizeof t.kit);
+    crosspad_gui::fw_text::copy(t.version, item.version, sizeof t.version);
+    t.community = item.community;
+    fw_action_start(item.install ? crosspad_gui::kFwActInstall : crosspad_gui::kFwActDownload, t, kFwNetTabUpdates,
+                    s.group);
+}
+
+static void update_all_cb(lv_event_t*) {
+    size_t n = 0;
+    for (size_t i = 0; i < s.rowCount; ++i)
+        if (row_item(i, &s.all[n])) ++n;
+    fw_actions_update_all(s.all, n, kFwNetTabUpdates, s.group);
 }
 
 /* The row the encoder is on, -1 when it is elsewhere. */
@@ -249,6 +282,11 @@ static void rebuild_rows(void) {
         lv_obj_add_style(l, fw_views_text_style(), 0);
         lv_label_set_text(l, store ? "Everything on the card is up to date." : "No catalog on the card yet.");
     }
+    if (s.rowCount > 1) {
+        char text[kRowTextMax];
+        snprintf(text, sizeof text, "%u updates", static_cast<unsigned>(s.rowCount));
+        crosspad_gui::settings_row_action(s.list, s.group, text, "Update all", update_all_cb);
+    }
     for (size_t i = 0; i < s.rowCount; ++i) {
         const crosspad::FwStoreKit& k = store->kits[s.rows[i].kit];
         char text[kRowTextMax];
@@ -280,6 +318,24 @@ static void forget(void) {
 static void root_deleted_cb(lv_event_t* e) {
     if (lv_event_get_target(e) != s.root) return;   // close() let it go already
     forget();
+}
+
+/* The running kit's version, then every app it was built with and that app's
+ * own version: what an update would change. Rows to read, not to press. */
+static void build_app_versions(void) {
+    const crosspad::FwSlotInfo* slots = fw_views_slots();
+    const crosspad::FwSlotInfo* running = slots[0].running ? &slots[0] : slots[1].running ? &slots[1] : nullptr;
+    char value[kRowTextMax];
+    snprintf(value, sizeof value, "%s", fw_strip_v(fwViewService().runningVersion()));
+    crosspad_gui::settings_row_info(s.apps, running && running->kit[0] ? running->kit : "Firmware", value);
+    for (size_t i = 0; i < crosspad::appVersionCount(); ++i) {
+        const crosspad::AppVersion* v = crosspad::appVersionGet(i);
+        if (!v || !v->appId || !v->appId[0]) continue;
+        const char* version = v->version && v->version[0] ? v->version : v->commit;
+        snprintf(value, sizeof value, "%s%s", version ? version : "-", v->dirty ? " *" : "");
+        const crosspad_gui::ILvglApp* app = fw_running_app(v->appId);
+        crosspad_gui::settings_row_info(s.apps, app && app->getName() ? app->getName() : v->appId, value);
+    }
 }
 
 static void check_cb(lv_event_t*) { fw_views_check_now(kFwNetTabUpdates, s.group); }
@@ -347,6 +403,12 @@ void fw_updates_view_build(lv_obj_t* parent, lv_group_t* group) {
     lv_obj_set_size(s.list, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s.list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s.list, kFwPad, 0);
+    crosspad_gui::settings_section_header(s.root, "This firmware");
+    s.apps = lv_obj_create(s.root);
+    lv_obj_remove_style_all(s.apps);
+    lv_obj_set_size(s.apps, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(s.apps, LV_FLEX_FLOW_COLUMN);
+    build_app_versions();
     s.storeGen = fwViewService().storeGen();
     s.libGen = fwViewService().libraryGen();
     s.updaterGen = fw_views_updater_gen();

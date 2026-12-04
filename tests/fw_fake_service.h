@@ -53,6 +53,7 @@ public:
     int leases = 0;
     std::vector<std::string> downloads;   ///< "kit@version[+install]"
     std::vector<std::string> pins;        ///< "pkg=1/0"
+    std::vector<std::string> flows;       ///< "install:<pkg>" / "switch": a restart into other firmware
     std::vector<crosspad_gui::FwNetTab> offers;
     std::string uiHostV = "-", uiTabV = "-", uiCardV = "-", uiStoreV = "-", uiSelKey = "-";
     uint32_t uiItemsV = 0;
@@ -92,8 +93,8 @@ public:
     bool rollbackSupported() override { return true; }
     bool installWriting() override { return false; }
     bool flowActive() override { return false; }
-    bool flowInstallAndRestart(const char*, bool) override { return true; }
-    bool flowSwitchAndRestart(bool) override { return true; }
+    bool flowInstallAndRestart(const char* pkg, bool) override { flows.push_back(std::string("install:") + pkg); return true; }
+    bool flowSwitchAndRestart(bool) override { flows.push_back("switch"); return true; }
     const char* runningVersion() override { return "v1.2.0"; }
 
     crosspad_gui::FwUpdaterState updaterState() override { return state; }

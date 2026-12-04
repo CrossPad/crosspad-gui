@@ -6,6 +6,7 @@
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/transport_bar.h"
+#include "crosspad-gui/fw/fw_sd_kits.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
@@ -534,7 +535,7 @@ void open_more(lv_obj_t* over)
     lv_obj_set_style_bg_opa(s.more, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s.more, kBg, 0);
     lv_obj_add_flag(s.more, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t* head = label(s.more, &lv_font_montserrat_10, kDim, "MORE  -  every other app");
+    lv_obj_t* head = label(s.more, &lv_font_montserrat_10, kDim, "MORE  -  every other app, and the SD card's firmware");
     lv_obj_set_pos(head, 8, 4);
     lv_obj_t* body = lv_obj_create(s.more);
     lv_obj_remove_style_all(body);
@@ -547,7 +548,8 @@ void open_more(lv_obj_t* over)
         s.morePriorGroup = lv_indev_get_group(enc);
         lv_indev_set_group(enc, s.moreGroup);
     }
-    mode_more_build(body, names, pick_more, s.moreGroup);
+    lv_obj_t* list = mode_more_build(body, names, pick_more, s.moreGroup);
+    fw_sd_kits_build(list, s.moreGroup);   // nothing without a firmware service (host tests)
     s.moreBackToken = ui_back_push(on_more_back, nullptr);
 }
 
@@ -555,6 +557,7 @@ void open_more(lv_obj_t* over)
 /// null then): the back entry and the encoder still have to be handed back.
 void close_more()
 {
+    fw_sd_kits_close();   // first: a kit card or a question from its rows gives the encoder back to More's group
     ui_back_remove(s.moreBackToken);
     s.moreBackToken = 0;
     if (s.moreGroup) {

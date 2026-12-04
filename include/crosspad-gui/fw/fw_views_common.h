@@ -32,7 +32,8 @@ struct FwIconKey {
 /** The icon files of item `index`; false: it has none (the tile keeps its letter). */
 using FwIconFor = bool (*)(uint32_t index, FwIconKey *key);
 
-/** A view's grid: 3 tiles a row, two rows filling `height`. cfg's fill,
+/** A view's grid: 3 tiles a row, two rows filling `height` (less room than two
+ *  rows of the smallest tile: the grid is `height` tall and scrolls). cfg's fill,
  *  clicked, selected, window, user and emptyText are the caller's; the tile
  *  (create, unused) and the geometry are set here. */
 lv_obj_t *fw_grid_create(lv_obj_t *parent, lv_group_t *group, crosspad_gui::TileGridConfig cfg, int32_t height);
@@ -62,6 +63,12 @@ const crosspad::FwSlotInfo *fw_views_slots(void);
  *  platform's own console moves a slot without either of those transitions. */
 void fw_views_slots_invalidate(void);
 char fw_views_slot_of(const char *pkg, bool *running);   /* 'A' / 'B', or 0 */
+
+namespace crosspad_gui { struct ILvglApp; }
+
+/** The registered app a kit's app id names ("pad-mixer" -> "Pad Mixer"):
+ *  equal ignoring case, spaces, '-' and '_'. nullptr when none. */
+crosspad_gui::ILvglApp *fw_running_app(const char *appId);
 
 /** The first object of `scope` (depth first) in `group`; focuses it. */
 bool fw_views_focus_first(lv_obj_t *scope, lv_group_t *group);

@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "crosspad-gui/components/app_orchestrator.h"
+#include "crosspad-gui/app/ILvglApp.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/fw/FwCardActions.hpp"
 #include "crosspad-gui/fw/fw_icons.h"
@@ -16,6 +16,7 @@
 #include "crosspad-gui/platform/psram_placement.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
+#include "crosspad/app/AppVersions.hpp"
 #include "crosspad/fw/FwStore.hpp"
 #include "crosspad/fw/Semver.hpp"
 #include "src/misc/cache/instance/lv_image_cache.h"   // lv_image_cache_drop(): lvgl.h stopped exporting it in 9.4
@@ -37,11 +38,11 @@ static constexpr int32_t kButtonH = 28;
 static constexpr int32_t kChipH = 24;
 static constexpr int32_t kChipIconSide = 20;
 static constexpr int32_t kRadius = 6;
+static const lv_color_t kVersionColor = lv_color_make(160, 160, 160);   // as the settings rows' captions
 /* Launcher PNGs decode into the shared image cache (48x48 ARGB8888 ~9 kB, 64x64
  * ~16 kB each): a few, dropped again when the card closes. */
 static constexpr size_t kChipIconsMax = 4;
 static constexpr size_t kTextMax = 128;
-static constexpr size_t kNormMax = 32;
 static constexpr size_t kNameMax = 16;        // "Slot A" for an image without a kit
 static constexpr size_t kSizeTextMax = 16;    // "123.4 MB"
 static constexpr size_t kLetterMax = 8;       // one UTF-8 character
@@ -254,27 +255,17 @@ static void update_actions(void) {
     set_text(s.version, line);
 }
 
-static void normalize(const char * in, char * out, size_t n) {   // "Pad Mixer", "pad-mixer" -> "padmixer"
-    size_t o = 0;
-    for (; *in && o + 1 < n; ++in) {
-        char c = *in;
-        if (c == ' ' || c == '-' || c == '_') continue;
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-        out[o++] = c;
+/* An app's own version: the kit's word for it, else -- the image running now --
+ * what this firmware was built with. */
+static const char * app_version(const crosspad::FwKitDetail & d, uint8_t i) {
+    if (d.appVersions[i][0]) return d.appVersions[i];
+    bool running = false;
+    if (!slot_of_target(&running) || !running) return "";
+    for (size_t k = 0; k < crosspad::appVersionCount(); ++k) {
+        const crosspad::AppVersion * v = crosspad::appVersionGet(k);
+        if (v && v->appId && strcmp(v->appId, d.apps[i]) == 0) return v->version ? v->version : "";
     }
-    out[o] = '\0';
-}
-
-static crosspad_gui::ILvglApp * running_app(const char * id) {
-    char want[kNormMax];
-    normalize(id, want, sizeof want);
-    for (const auto & app : crosspad_gui::AppOrchestrator::getInstance().getApps()) {
-        if (!app) continue;
-        char have[kNormMax];
-        normalize(app->getName(), have, sizeof have);
-        if (strcmp(want, have) == 0) return app.get();
-    }
-    return nullptr;
+    return "";
 }
 
 static void build_chips(const crosspad::FwKitDetail & d) {
@@ -290,7 +281,7 @@ static void build_chips(const crosspad::FwKitDetail & d) {
         lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_remove_flag(chip, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
-        crosspad_gui::ILvglApp * app = running_app(d.apps[i]);
+        crosspad_gui::ILvglApp * app = fw_running_app(d.apps[i]);
         if (app && app->getIcon() && icons < kChipIconsMax) {
             lv_obj_t * img = lv_image_create(chip);
             lv_image_set_src(img, app->getIcon());
@@ -303,6 +294,13 @@ static void build_chips(const crosspad::FwKitDetail & d) {
             lv_obj_t * l = lv_label_create(chip);
             lv_obj_add_style(l, fw_views_text_style(), 0);
             lv_label_set_text(l, app ? app->getName() : d.apps[i]);
+        }
+        if (const char * ver = app_version(d, i); ver[0]) {
+            lv_obj_t * l = lv_label_create(chip);
+            lv_obj_add_style(l, fw_views_text_style(), 0);
+            lv_obj_set_style_text_color(l, kVersionColor, 0);
+            lv_obj_set_style_pad_left(l, kPad / 2, 0);
+            lv_label_set_text(l, ver);
         }
     }
     s.chipsBuilt = true;

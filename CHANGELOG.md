@@ -6,6 +6,41 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.17.0 — 2026-12-04
+
+Requires crosspad-core 2.50.0 (`FwCategory`, `FwKitDetail::appVersions`,
+`AppVersion::version`).
+
+- Firmware app: the **Library tab is gone**. What is on the SD card is run
+  from More on the home map (`fw/fw_sd_kits.h`): one row per kit at its newest
+  version on the card or in a slot, the running kit first; a click runs it (a
+  switch when the other slot holds it, else an install into the other slot and
+  a restart), a long press opens the kit card (pin, delete, details). The app
+  has two tabs, Store and Updates. `fw_library_view.h` is removed.
+- Fewer questions (`fw_actions`): official firmware runs without one. Asked
+  are only the community warning (once per kit, now also before a switch to a
+  community build), "replace the other firmware?" when the slot to be written
+  holds firmware the SD card has no copy of, and the warnings that exist for one
+  target (an unverifiable image, an older pad-controller protocol, no rollback
+  in the bootloader). Gone: "older version?", the switch confirmation, the
+  install confirmation and "Run the new version now?" -- an *Install and run*
+  (was *Install*) runs the new version as soon as it is in the other slot, while
+  the app is open. The card's *Install and run* for a package on the card is
+  now *Run*.
+- Updates: **Update all** (two or more updates) downloads every kit's update
+  one after the other and ends with the running kit's install and the restart
+  into it (`fw_actions_update_all()`); a single row's *Update* installs and runs
+  the running kit's update and downloads any other kit's. A *This firmware*
+  section lists the running kit's version and every app's own version.
+- Store: shelves **Music / Tools / Games** (the catalog's per-kit `category`)
+  and a **Community** switch (off: official kits only); both stay as left for
+  the boot. The status is one line; a grid with less than two rows of room
+  scrolls (`fw_grid_create`).
+- Kit card: each app chip shows the app's own version (the kit's
+  `app_versions`, else for the running image the build's `AppVersion` table).
+- `hasFwViewService()`; `fw_running_app()` (an app id to its registered app)
+  moved from the kit card to `fw_views_common.h`.
+
 ## 2.16.1 — 2026-12-03
 
 - File explorer: "Go back..." scrolls the left pane to the folder it came out
