@@ -4,6 +4,7 @@
 #include "crosspad-gui/components/touch_gesture.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/status_bar.h"
+#include "crosspad-gui/platform/IGuiPlatform.h"
 
 namespace crosspad_gui {
 
@@ -157,6 +158,14 @@ bool actionable(SwipeDir d)
 void gesture_read_cb(lv_indev_t* indev, lv_indev_data_t* data)
 {
     if (s_inner) s_inner(indev, data);
+
+    /* No platform yet (the boot splash): there is no screen to go back from
+     * and no drawer to pull, and powerBack() needs the platform. The contact
+     * is forgotten, so one that lasts into the first screen starts there. */
+    if (!guiPlatformOrNull()) {
+        s_c = Contact{};
+        return;
+    }
 
     const bool down = data->state == LV_INDEV_STATE_PRESSED;
 
