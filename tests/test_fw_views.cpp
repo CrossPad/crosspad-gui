@@ -169,6 +169,17 @@ TEST_CASE("fw sd kits: official firmware runs without a question, community is w
         REQUIRE(f.svc.flows.size() == 1);
         CHECK(f.svc.flows[0] == "switch");
     }
+    SECTION("a long press opens the kit card when it is released") {
+        lv_obj_t* row = sd_row(list, "DOOM");
+        lv_obj_send_event(row, LV_EVENT_LONG_PRESSED, nullptr);
+        f.advance(1);
+        CHECK_FALSE(fw_kit_card_is_open());
+        lv_obj_send_event(row, LV_EVENT_RELEASED, nullptr);
+        f.advance(1);
+        CHECK(fw_kit_card_is_open());
+        CHECK(f.svc.uiCardV == "doom@1.0.0");
+        CHECK(f.svc.flows.empty());
+    }
     SECTION("the running kit: nothing to do") {
         lv_obj_send_event(sd_row(list, "Sampler"), LV_EVENT_SHORT_CLICKED, nullptr);
         f.advance(1);

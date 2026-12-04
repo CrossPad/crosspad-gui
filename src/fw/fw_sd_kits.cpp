@@ -58,6 +58,7 @@ struct SdKits {
     bool built;
     uint8_t scanTries;
     uint32_t lastScanTick;
+    int32_t heldRow;     // the row a long press is on, until it is released; -1 none
     size_t rowCount;
     Row rows[kItemsMax];
     FwLibItem scratch[kItemsMax];   // the card's items with the slots merged in, before grouping by kit
@@ -291,9 +292,18 @@ static void row_clicked_cb(lv_event_t* e) {
     fw_action_start(act, target_of(it), kFwNetTabStore, s.group);
 }
 
+/* The card opens when the hold ends, not when it is recognised: opened under
+ * a held encoder, the release would land on the card's Back (the encoder's
+ * release clicks whatever its group has focused by then) and close it again. */
 static void row_long_pressed_cb(lv_event_t* e) {
-    const Row* r = row_of(e);
-    if (r) fw_kit_card_open(target_of(r->item), kFwNetTabStore);
+    s.heldRow = static_cast<int32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+}
+
+static void row_released_cb(lv_event_t* e) {
+    const auto i = static_cast<int32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+    if (s.heldRow != i) return;
+    s.heldRow = -1;
+    if (const Row* r = row_of(e)) fw_kit_card_open(target_of(r->item), kFwNetTabStore);
 }
 
 static lv_obj_t* row_create(size_t i) {
@@ -310,6 +320,7 @@ static lv_obj_t* row_create(size_t i) {
     void* user = reinterpret_cast<void*>(static_cast<uintptr_t>(i));
     lv_obj_add_event_cb(row, row_clicked_cb, LV_EVENT_SHORT_CLICKED, user);
     lv_obj_add_event_cb(row, row_long_pressed_cb, LV_EVENT_LONG_PRESSED, user);
+    lv_obj_add_event_cb(row, row_released_cb, LV_EVENT_RELEASED, user);
 
     char meta[kMetaMax];
     bool dim = false;
@@ -342,6 +353,7 @@ static void rebuild(void) {
     if (!lib) return;
     const int32_t wasRow = focused_row();
     group_rows(collect(*lib));
+    s.heldRow = -1;
     lv_obj_clean(s.box);   // from the timer, never an event of these rows: deleting them now is safe
     for (size_t i = 0; i < s.rowCount; ++i) row_create(i);
     lv_obj_add_flag(s.status, LV_OBJ_FLAG_HIDDEN);
@@ -392,6 +404,7 @@ void fw_sd_kits_build(lv_obj_t* list, lv_group_t* group) {
     fw_views_acquire();
     memset(&s, 0, sizeof s);   // in place: a value-initialised temporary would be ~11 kB of the LVGL task's stack
     s.group = group;
+    s.heldRow = -1;
     lv_obj_t* head = lv_label_create(list);
     lv_obj_add_style(head, fw_views_text_style(), 0);
     lv_obj_set_style_text_color(head, kDim, 0);
