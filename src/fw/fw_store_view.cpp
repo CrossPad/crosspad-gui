@@ -29,8 +29,11 @@ static constexpr size_t kMetaMax = 64;
 static constexpr size_t kStatusMax = 128;
 static constexpr size_t kDateMax = 16;    // "2026-10-02"
 static constexpr int32_t kStatusH = 13;   // one line of montserrat_10
-static constexpr int32_t kFilterH = 22;   // the shelves and the Community switch
-static constexpr int32_t kShelfPadH = 8;
+static constexpr int32_t kFilterH = 24;   // the shelves and the Community switch
+static constexpr int32_t kShelfPadH = 10;
+static constexpr int32_t kSegmentInset = 2;
+static constexpr int32_t kSwitchW = 34;
+static constexpr int32_t kSwitchH = 18;
 static constexpr uint8_t kSectionCount = 2;
 
 /* The Store's shelves, in the order their buttons stand. */
@@ -110,7 +113,10 @@ static void fill_cb(lv_obj_t* tile, uint32_t index, void*) {
                  on_card(k->kit, v->version) ? " " LV_SYMBOL_OK : "",
                  v->tier == crosspad::FwTier::Community ? " " LV_SYMBOL_WARNING : "");
     }
-    fw_tile_show(tile, index, FwTileView{k->displayName, meta, false});
+    FwTileView view{k->displayName, meta, false};
+    view.onCard = on_card(k->kit, v->version);
+    view.community = v->tier == crosspad::FwTier::Community;
+    fw_tile_show(tile, index, view);
 }
 
 static bool icon_for(uint32_t index, FwIconKey* key) {
@@ -265,8 +271,8 @@ static void community_cb(lv_event_t* e) {
     refilter();
 }
 
-/* Music / Tools / Games and the Community switch, before the grid in the
- * encoder's order (the grid's tiles must be the group's last). */
+/* Music / Tools / Games as one segmented key, and the Community switch, before
+ * the grid in the encoder's order (the grid's tiles must be the group's last). */
 static void build_filters(lv_group_t* group) {
     lv_obj_t* row = lv_obj_create(s.root);
     lv_obj_remove_style_all(row);
@@ -275,27 +281,40 @@ static void build_filters(lv_group_t* group) {
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, kFwPad, 0);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t* segments = lv_obj_create(row);
+    lv_obj_remove_style_all(segments);
+    lv_obj_set_size(segments, LV_SIZE_CONTENT, kFilterH);
+    lv_obj_set_style_bg_color(segments, kFwCell, 0);
+    lv_obj_set_style_bg_opa(segments, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(segments, kFwRadius, 0);
+    lv_obj_set_style_pad_all(segments, kSegmentInset, 0);
+    lv_obj_set_flex_flow(segments, LV_FLEX_FLOW_ROW);
+    lv_obj_remove_flag(segments, LV_OBJ_FLAG_SCROLLABLE);
     for (size_t i = 0; i < crosspad::kFwCategoryCount; ++i) {
-        lv_obj_t* b = lv_button_create(row);
-        lv_obj_set_height(b, kFilterH);
+        lv_obj_t* b = fw_button(segments, kShelves[i].title, FwButtonKind::Normal, group);
+        lv_obj_set_height(b, LV_PCT(100));
         lv_obj_set_style_pad_hor(b, kShelfPadH, 0);
-        lv_obj_set_style_pad_ver(b, 0, 0);
-        lv_obj_set_style_bg_color(b, CROSSPAD_THEME_CARD_BG, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(b, kFwDim, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_CHECKED);
         lv_obj_set_style_bg_color(b, CROSSPAD_THEME_PRIMARY, LV_STATE_CHECKED);
-        lv_obj_set_style_text_color(b, lv_color_black(), LV_STATE_CHECKED);
-        lv_obj_t* l = lv_label_create(b);
-        lv_label_set_text(l, kShelves[i].title);
-        lv_obj_center(l);
+        lv_obj_set_style_text_color(b, kFwBg, LV_STATE_CHECKED);
         lv_obj_add_event_cb(b, shelf_cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
-        if (group) lv_group_add_obj(group, b);
         s.shelfBtn[i] = b;
     }
     lv_obj_t* spacer = lv_obj_create(row);
     lv_obj_remove_style_all(spacer);
     lv_obj_set_flex_grow(spacer, 1);
-    s.communitySw = lv_checkbox_create(row);
-    lv_checkbox_set_text(s.communitySw, "Community");
-    lv_obj_add_style(s.communitySw, fw_views_text_style(), 0);
+    lv_obj_t* label = lv_label_create(row);
+    lv_obj_add_style(label, fw_views_dim_style(), 0);
+    lv_label_set_text(label, "Community");
+    s.communitySw = lv_switch_create(row);
+    lv_obj_set_size(s.communitySw, kSwitchW, kSwitchH);
+    lv_obj_set_style_bg_color(s.communitySw, kFwCell, 0);
+    lv_obj_set_style_bg_color(s.communitySw, kFwWarn, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(s.communitySw, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(s.communitySw, kFwText, LV_PART_KNOB);
+    lv_obj_set_style_outline_color(s.communitySw, kFwText, LV_STATE_FOCUS_KEY);
     if (s_community) lv_obj_add_state(s.communitySw, LV_STATE_CHECKED);
     lv_obj_add_event_cb(s.communitySw, community_cb, LV_EVENT_VALUE_CHANGED, nullptr);
     if (group) lv_group_add_obj(group, s.communitySw);
@@ -334,7 +353,7 @@ void fw_store_view_build(lv_obj_t* parent, lv_group_t* group) {
     lv_obj_add_event_cb(s.root, root_deleted_cb, LV_EVENT_DELETE, nullptr);
     build_filters(group);
     s.status = lv_label_create(s.root);
-    lv_obj_add_style(s.status, fw_views_text_style(), 0);
+    lv_obj_add_style(s.status, fw_views_dim_style(), 0);
     lv_obj_set_size(s.status, LV_PCT(100), kStatusH);
     lv_label_set_long_mode(s.status, LV_LABEL_LONG_DOT);
     lv_label_set_text(s.status, "");

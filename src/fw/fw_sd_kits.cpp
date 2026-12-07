@@ -13,6 +13,7 @@
 #include "crosspad-gui/fw/fw_kit_card.h"
 #include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/platform/psram_placement.h"
+#include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad/fw/Semver.hpp"
 #include "fw_text.h"
 
@@ -28,9 +29,11 @@ using crosspad_gui::kFwuVersionMax;
 static constexpr size_t kSlots = 2;
 static constexpr size_t kItemsMax = kFwLibMax + kSlots;   // every package, and a slot image the card has no copy of
 static constexpr size_t kMetaMax = 64;
-static constexpr int32_t kRowH = 32;
-static constexpr int32_t kRadius = 5;
+static constexpr int32_t kRowH = 38;
 static constexpr int32_t kTextInset = 10;
+static constexpr int32_t kLineInset = 3;      // the name and the state line from the row's edges
+static constexpr int32_t kPressedLighten = 40;
+static constexpr int32_t kFocusBorder = 2;
 static constexpr uint32_t kTickMs = 250;
 /* A first scan that found no memory (for its snapshot or the worker) is asked
  * again, waiting twice as long each time, then the section says so. */
@@ -38,9 +41,6 @@ static constexpr uint8_t kScanTries = 4;
 static constexpr uint32_t kScanRetryMs = 1000;
 
 /* As More's own rows (mode_more.cpp): one list, one look. */
-static const lv_color_t kRowColor = lv_color_hex(0x20242A);
-static const lv_color_t kText = lv_color_hex(0xE8EAED);
-static const lv_color_t kDim = lv_color_hex(0x7B828B);
 
 namespace {
 struct Row {
@@ -221,31 +221,46 @@ static bool downloading_into(const char* name) {
     return strcmp(target, name) == 0;
 }
 
-static void meta_of(const Row& r, char* out, size_t n, bool* dim) {
+/* How a row reads: the state in words under the name, the edge's colour. */
+struct RowLook {
+    char state[kMetaMax];
+    bool dim;          // cannot be run as it is
+    bool edge;
+    lv_color_t edgeColor;
+};
+
+static void look_of(const Row& r, RowLook* out) {
     const FwLibItem& it = r.item;
-    *dim = false;
+    *out = RowLook{};
     if (it.onCard && !it.complete) {
-        if (downloading_into(it.name)) snprintf(out, n, LV_SYMBOL_DOWNLOAD " %u %%", static_cast<unsigned>(fwViewService().updaterProgress()));
-        else snprintf(out, n, "incomplete");
-        *dim = true;
+        if (downloading_into(it.name)) snprintf(out->state, sizeof out->state, LV_SYMBOL_DOWNLOAD " downloading %u %%", static_cast<unsigned>(fwViewService().updaterProgress()));
+        else snprintf(out->state, sizeof out->state, "incomplete download");
+        out->dim = true;
         return;
     }
     if (!usable(it)) {
-        snprintf(out, n, "%s", crosspad::fwPkgVerdictText(it.verdict));
-        *dim = true;
+        snprintf(out->state, sizeof out->state, "%s", crosspad::fwPkgVerdictText(it.verdict));
+        out->dim = true;
         return;
     }
     if (it.slot && it.slotState == crosspad::FwSlotState::RolledBack) {
-        snprintf(out, n, "%s  %c " LV_SYMBOL_WARNING " rolled back", it.version, it.slot);   // it did not start last time
-        *dim = true;
+        snprintf(out->state, sizeof out->state, LV_SYMBOL_WARNING " slot %c - did not start", it.slot);   // it did not start last time
+        out->dim = true;
+        out->edge = true;
+        out->edgeColor = kFwWarn;
         return;
     }
-    char where[24] = "";
-    if (it.running) snprintf(where, sizeof where, "  " LV_SYMBOL_PLAY "%c", it.slot);
-    else if (it.slot) snprintf(where, sizeof where, "  %c", it.slot);
-    else if (r.runningVersion[0]) snprintf(where, sizeof where, "  newer");   // than the running row above it
-    snprintf(out, n, "%s%s%s%s", it.version[0] ? it.version : "-", where, it.community ? "  " LV_SYMBOL_WARNING : "",
-             it.pinned ? "  " LV_SYMBOL_SAVE : "");
+    int o = 0;
+    if (it.running) o = snprintf(out->state, sizeof out->state, LV_SYMBOL_PLAY " running \xC2\xB7 slot %c", it.slot);
+    else if (it.slot) o = snprintf(out->state, sizeof out->state, "slot %c", it.slot);
+    else if (r.runningVersion[0]) o = snprintf(out->state, sizeof out->state, "newer");   // than the running row above it
+    else o = snprintf(out->state, sizeof out->state, "on the card");
+    if (it.community && o > 0 && static_cast<size_t>(o) < sizeof out->state)
+        o += snprintf(out->state + o, sizeof out->state - static_cast<size_t>(o), "  \xC2\xB7  " LV_SYMBOL_WARNING " community");
+    if (it.pinned && o > 0 && static_cast<size_t>(o) < sizeof out->state)
+        snprintf(out->state + o, sizeof out->state - static_cast<size_t>(o), "  \xC2\xB7  " LV_SYMBOL_SAVE " kept");
+    out->edge = it.running || it.community;
+    out->edgeColor = it.running ? CROSSPAD_THEME_PRIMARY : kFwWarn;
 }
 
 static FwTarget target_of(const FwLibItem& it) {
@@ -311,33 +326,39 @@ static lv_obj_t* row_create(size_t i) {
     lv_obj_t* row = lv_button_create(s.box);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, LV_PCT(100), kRowH);
-    lv_obj_set_style_radius(row, kRadius, 0);
+    lv_obj_set_style_radius(row, kFwRadius, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(row, kRowColor, 0);
-    lv_obj_set_style_bg_color(row, lv_color_lighten(kRowColor, 40), LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(row, kText, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(row, 2, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_bg_color(row, kFwCell, 0);
+    lv_obj_set_style_bg_color(row, lv_color_lighten(kFwCell, kPressedLighten), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(row, kFwText, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_border_width(row, kFocusBorder, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_pad_hor(row, kTextInset, 0);
     void* user = reinterpret_cast<void*>(static_cast<uintptr_t>(i));
     lv_obj_add_event_cb(row, row_clicked_cb, LV_EVENT_SHORT_CLICKED, user);
     lv_obj_add_event_cb(row, row_long_pressed_cb, LV_EVENT_LONG_PRESSED, user);
     lv_obj_add_event_cb(row, row_released_cb, LV_EVENT_RELEASED, user);
 
-    char meta[kMetaMax];
-    bool dim = false;
-    meta_of(r, meta, sizeof meta, &dim);
+    // The map's cell: the edge, the name over its state, the version on the right.
+    RowLook look;
+    look_of(r, &look);
+    fw_stripe_set(fw_stripe(row), look.edge, look.edgeColor);
     lv_obj_t* name = lv_label_create(row);
-    lv_obj_set_style_text_color(name, dim ? kDim : kText, 0);
+    lv_obj_add_style(name, fw_views_title_style(), 0);
+    if (look.dim) lv_obj_set_style_text_color(name, kFwDim, 0);
     lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(name, LV_PCT(50));
+    lv_obj_set_width(name, LV_PCT(70));
     lv_label_set_text(name, r.item.displayName);
-    lv_obj_align(name, LV_ALIGN_LEFT_MID, kTextInset, 0);
-    lv_obj_remove_flag(name, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t* m = lv_label_create(row);
-    lv_obj_add_style(m, fw_views_text_style(), 0);
-    lv_obj_set_style_text_color(m, kDim, 0);
-    lv_label_set_text(m, meta);
-    lv_obj_align(m, LV_ALIGN_RIGHT_MID, -kTextInset, 0);
-    lv_obj_remove_flag(m, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(name, LV_ALIGN_TOP_LEFT, 0, kLineInset);
+    lv_obj_t* state = lv_label_create(row);
+    lv_obj_add_style(state, fw_views_dim_style(), 0);
+    lv_label_set_text(state, look.state);
+    lv_obj_align(state, LV_ALIGN_BOTTOM_LEFT, 0, -kLineInset);
+    lv_obj_t* v = lv_label_create(row);
+    lv_obj_add_style(v, fw_views_dim_style(), 0);
+    lv_label_set_text(v, r.item.version[0] ? r.item.version : "-");
+    lv_obj_align(v, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_t* labels[] = {name, state, v};
+    for (lv_obj_t* l : labels) lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
     if (s.group) lv_group_add_obj(s.group, row);
     return row;
 }
@@ -407,11 +428,11 @@ void fw_sd_kits_build(lv_obj_t* list, lv_group_t* group) {
     s.heldRow = -1;
     lv_obj_t* head = lv_label_create(list);
     lv_obj_add_style(head, fw_views_text_style(), 0);
-    lv_obj_set_style_text_color(head, kDim, 0);
+    lv_obj_set_style_text_color(head, kFwDim, 0);
     lv_obj_set_style_pad_top(head, kTextInset / 2, 0);
     lv_label_set_text(head, "FIRMWARE ON THE SD CARD  -  hold for details");
     s.status = lv_label_create(list);
-    lv_obj_set_style_text_color(s.status, kDim, 0);
+    lv_obj_set_style_text_color(s.status, kFwDim, 0);
     lv_label_set_text(s.status, "Reading the SD card...");
     s.box = lv_obj_create(list);
     lv_obj_remove_style_all(s.box);

@@ -13,6 +13,16 @@ are described in their commits.
 Requires crosspad-core 2.51.0 (`FwCategory`, `FwKitDetail::appVersions`,
 `AppVersion::version`).
 
+- Firmware views in the home map's look (2026-12-08): its palette and
+  shapes shared through `fw_views_common.h` (`kFwBg`/`kFwCell`/`kFwText`/
+  `kFwDim`/`kFwWarn`, `fw_button()`, `fw_panel()`, `fw_section_label()`,
+  `fw_tag()`, `fw_stripe()`); flat tabs; Store shelves as one segmented key
+  and a Community switch, 2 wide tiles a row (icon beside the name), an edge
+  for on-the-card and community; Updates as a headline panel (`n updates`,
+  status, progress bar, Check now, Update all) over rows with `have > new`;
+  the kit card's keys under its head with tier/channel/size tags; More's
+  firmware rows with the state in words. An unasked network-mode offer is not
+  repeated for 10 minutes (a tab flipped back asked again each time).
 - Firmware app: the **Library tab is gone**. What is on the SD card is run
   from More on the home map (`fw/fw_sd_kits.h`): one row per kit at its newest
   version on the card or in a slot, the running kit first; a click runs it (a

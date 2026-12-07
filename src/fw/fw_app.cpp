@@ -12,6 +12,7 @@
 #include "crosspad-gui/fw/fw_updates_view.h"
 #include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad/pad/IPadLogicHandler.hpp"
 #include "crosspad/pad/PadLedController.hpp"
@@ -23,7 +24,8 @@ using crosspad::IPadLogicHandler;
 using crosspad::PadManager;
 using crosspad::RgbColor;
 
-static constexpr int32_t kTabBarH = 26;
+static constexpr int32_t kTabBarH = 24;
+static constexpr int32_t kTabUnderline = 2;
 static constexpr uint32_t kTickMs = 250;
 static constexpr size_t kTailMax = 4;
 
@@ -149,7 +151,7 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
     lv_obj_t * container = lv_obj_create(parent);
     lv_obj_remove_style_all(container);
     lv_obj_set_size(container, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_style_bg_color(container, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(container, kFwBg, 0);
     lv_obj_set_style_bg_opa(container, LV_OPA_COVER, 0);
     lv_obj_remove_flag(container, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -157,7 +159,7 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
     s_tabs = lv_tabview_create(container);
     lv_tabview_set_tab_bar_size(s_tabs, kTabBarH);
     lv_obj_set_size(s_tabs, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_style_bg_color(s_tabs, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(s_tabs, kFwBg, 0);
     // Tabs change by the tab bar only: a swipe would show a page that is not built yet.
     lv_obj_remove_flag(lv_tabview_get_content(s_tabs), LV_OBJ_FLAG_SCROLLABLE);
     for (const AppTab & t : kAppTabs) {
@@ -167,9 +169,24 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
         lv_obj_set_style_pad_row(page, kFwPad, 0);
         if (!t.scrolls) lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
     }
+    // The map's flat look: dim titles, the shown one bright over a theme-coloured line.
     lv_obj_t * bar = lv_tabview_get_tab_bar(s_tabs);
+    lv_obj_set_style_bg_color(bar, kFwBg, 0);
+    lv_obj_set_style_border_width(bar, 0, 0);
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); ++i) {
         lv_obj_t * button = lv_obj_get_child(bar, static_cast<int32_t>(i));
+        lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, LV_STATE_CHECKED);
+        lv_obj_set_style_text_font(button, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(button, kFwDim, 0);
+        lv_obj_set_style_text_color(button, kFwText, LV_STATE_CHECKED);
+        lv_obj_set_style_border_side(button, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(button, 0, 0);
+        lv_obj_set_style_border_width(button, kTabUnderline, LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(button, CROSSPAD_THEME_PRIMARY, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_color(button, kFwCell, LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_outline_width(button, 0, LV_STATE_FOCUS_KEY);
         lv_group_add_obj(s_group, button);
         lv_obj_add_event_cb(button, tab_button_clicked_cb, LV_EVENT_CLICKED, nullptr);
     }

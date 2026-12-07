@@ -16,11 +16,44 @@
 
 constexpr int32_t kFwPad = 4;
 constexpr uint32_t kFwToastMs = 2500;
+constexpr int32_t kFwRadius = 5;
+constexpr int32_t kFwStripeW = 4;     // the coloured edge of a row, as on the home map
+constexpr int32_t kFwButtonH = 26;
+
+/* The home map's palette: the Firmware screens look like the map they open from. */
+static const lv_color_t kFwBg = lv_color_hex(0x16181B);
+static const lv_color_t kFwCell = lv_color_hex(0x20242A);
+static const lv_color_t kFwText = lv_color_hex(0xE8EAED);
+static const lv_color_t kFwDim = lv_color_hex(0x7B828B);
+static const lv_color_t kFwWarn = lv_color_hex(0xF5C46A);   // community firmware, a slot that did not start
+
+enum class FwButtonKind : uint8_t {
+    Normal,    // a cell-coloured key
+    Primary,   // the one thing the screen is for: the theme colour, dark text
+};
+
+/** A key in the map's style: 26 px, the label centred (child 0), in `group` when given. */
+lv_obj_t *fw_button(lv_obj_t *parent, const char *text, FwButtonKind kind, lv_group_t *group);
+
+/** A section title: small, dim, upper case as written. */
+lv_obj_t *fw_section_label(lv_obj_t *parent, const char *text);
+
+/** A rounded cell-coloured box (flex column, padded), the map's tile without the button. */
+lv_obj_t *fw_panel(lv_obj_t *parent);
+
+/** The coloured edge on the left of `parent` (a fw_panel, a row): hidden while `color` is unset. */
+lv_obj_t *fw_stripe(lv_obj_t *parent);
+void fw_stripe_set(lv_obj_t *stripe, bool shown, lv_color_t color);
+
+/** A small rounded tag: `color` text on a faint fill of the same colour. */
+lv_obj_t *fw_tag(lv_obj_t *parent, const char *text, lv_color_t color);
 
 struct FwTileView {
     const char *name;
     const char *meta;   /* version and badges, or why it cannot be used */
     bool dim;
+    bool onCard = false;      /* the tile's edge in the theme colour */
+    bool community = false;   /* the tile's edge amber (wins over onCard) */
 };
 
 struct FwIconKey {
@@ -32,8 +65,8 @@ struct FwIconKey {
 /** The icon files of item `index`; false: it has none (the tile keeps its letter). */
 using FwIconFor = bool (*)(uint32_t index, FwIconKey *key);
 
-/** A view's grid: 3 tiles a row, two rows filling `height` (less room than two
- *  rows of the smallest tile: the grid is `height` tall and scrolls). cfg's fill,
+/** A view's grid: 2 wide tiles a row (icon left, name and version beside it),
+ *  as many rows as `height` holds, scrolling. cfg's fill,
  *  clicked, selected, window, user and emptyText are the caller's; the tile
  *  (create, unused) and the geometry are set here. */
 lv_obj_t *fw_grid_create(lv_obj_t *parent, lv_group_t *group, crosspad_gui::TileGridConfig cfg, int32_t height);
@@ -49,7 +82,9 @@ void fw_tile_icons_sync(lv_obj_t *grid, FwIconFor iconFor);
 /** Before a grid goes: images detached from their buffers, references released. */
 void fw_tile_icons_release(lv_obj_t *grid);
 
-const lv_style_t *fw_views_text_style(void);   /* montserrat_10 in the theme's text colour */
+const lv_style_t *fw_views_text_style(void);   /* montserrat_10 in the map's text colour */
+const lv_style_t *fw_views_dim_style(void);    /* montserrat_10, dim */
+const lv_style_t *fw_views_title_style(void);  /* montserrat_14 in the text colour */
 
 void fw_letter_of(const char *name, char *out, size_t n);        /* first character, ASCII upper-cased */
 void fw_format_mb(uint64_t bytes, char *out, size_t n);          /* "2.6 MB" */

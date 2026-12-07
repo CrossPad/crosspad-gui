@@ -40,6 +40,7 @@ struct FwFixture : guitest::GuiFixture {
     FwFixture() {
         initStyles();
         crosspad_gui::setFwViewService(&svc);
+        lv_obj_set_style_bg_color(screen, kFwBg, 0);   // the app's background: snapshots look like the board
         page = lv_obj_create(screen);
         lv_obj_remove_style_all(page);
         lv_obj_set_size(page, kPageW, kPageH);
@@ -132,11 +133,13 @@ TEST_CASE("fw sd kits: one row per kit at its newest version, the running kit fi
     CHECK(f.svc.uiItemsV == 5);   // Sampler at 1.2.0, and the slot's 1.1.0 that runs
     lv_obj_t* box = lv_obj_get_child(list, 2);
     REQUIRE(box != nullptr);
-    CHECK(find_label(lv_obj_get_child(box, 0), "1.1.0  " LV_SYMBOL_PLAY "A") != nullptr);   // the running image leads
-    CHECK(find_label(lv_obj_get_child(box, 1), "1.2.0  newer") != nullptr);                // then its kit's newer one
-    CHECK(find_label(lv_obj_get_child(box, 2), "daw") != nullptr);                         // then the other slot's
-    CHECK(find_label(list, "0.9.0  B") != nullptr);
-    CHECK(find_label(list, "0.3.0  " LV_SYMBOL_WARNING) != nullptr);
+    CHECK(find_label(lv_obj_get_child(box, 0), LV_SYMBOL_PLAY " running \xC2\xB7 slot A") != nullptr);   // the running image leads
+    CHECK(find_label(lv_obj_get_child(box, 0), "1.1.0") != nullptr);
+    CHECK(find_label(lv_obj_get_child(box, 1), "newer") != nullptr);                // then its kit's newer one
+    CHECK(find_label(lv_obj_get_child(box, 1), "1.2.0") != nullptr);
+    CHECK(find_label(lv_obj_get_child(box, 2), "daw") != nullptr);                  // then the other slot's
+    CHECK(find_label(lv_obj_get_child(box, 2), "slot B") != nullptr);
+    CHECK(find_label(list, "on the card  \xC2\xB7  " LV_SYMBOL_WARNING " community") != nullptr);
     f.snapshot("fw_sd_kits");
 
     fw_sd_kits_close();
@@ -287,7 +290,7 @@ TEST_CASE("fw store: a shelf at a time, each tile at its channel's version, comm
     lv_obj_t* community = nullptr;
     for (uint32_t i = 0; i < lv_group_get_obj_count(f.group); ++i) {
         lv_obj_t* o = lv_group_get_obj_by_index(f.group, i);
-        if (lv_obj_check_type(o, &lv_checkbox_class)) community = o;
+        if (lv_obj_check_type(o, &lv_switch_class)) community = o;
     }
     REQUIRE(community != nullptr);
     lv_obj_add_state(community, LV_STATE_CHECKED);
@@ -317,7 +320,7 @@ TEST_CASE("fw store: a shelf at a time, each tile at its channel's version, comm
     lv_obj_send_event(lv_obj_get_parent(find_label(f.page, "Music")), LV_EVENT_CLICKED, nullptr);
     for (uint32_t i = 0; i < lv_group_get_obj_count(f.group); ++i) {
         lv_obj_t* o = lv_group_get_obj_by_index(f.group, i);
-        if (!lv_obj_check_type(o, &lv_checkbox_class)) continue;
+        if (!lv_obj_check_type(o, &lv_switch_class)) continue;
         lv_obj_remove_state(o, LV_STATE_CHECKED);
         lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, nullptr);
     }
@@ -347,6 +350,12 @@ TEST_CASE("fw store: offline it keeps the cached catalog and says why", "[fw_vie
     fw_store_view_shown();
     REQUIRE(f.svc.offers.size() == 1);
     CHECK(f.svc.offers[0] == crosspad_gui::kFwNetTabStore);
+    fw_store_view_close();
+
+    // Shown again a moment later (a tab flipped back): not asked again.
+    fw_store_view_build(f.page, f.group);
+    fw_store_view_shown();
+    CHECK(f.svc.offers.size() == 1);
     fw_store_view_close();
 }
 
@@ -388,16 +397,19 @@ TEST_CASE("fw updates: a row per kit with a newer version, Update installs the r
     CHECK(f.svc.uiItemsV == 1);
     CHECK(find_label(f.page, "Running v1.2.0, checked 2026-10-12") != nullptr);
     CHECK(find_label(f.page, "Channel, check at startup") != nullptr);   // the Settings shortcut, not in network mode
-    lv_obj_t* row = find_label(f.page, "Sampler 1.0.0 -> 1.1.0");
+    lv_obj_t* row = find_label(f.page, "1.0.0  " LV_SYMBOL_RIGHT "  1.1.0");
     REQUIRE(row != nullptr);
     lv_obj_t* update = find_label(lv_obj_get_parent(row), "Update");
     REQUIRE(update != nullptr);
     f.snapshot("fw_updates");
 
-    CHECK(find_label(f.page, "This firmware") != nullptr);
+    CHECK(find_label(f.page, "THIS FIRMWARE") != nullptr);
+    CHECK(find_label(f.page, "1 update") != nullptr);
     // Only apps this image registered: the build's table lists every app submodule on disk.
     CHECK(find_label(f.page, "0.24.3") == nullptr);
-    CHECK(find_label(f.page, "Update all") == nullptr);   // one update: its own row is enough
+    lv_obj_t* all = find_label(f.page, "Update all");
+    REQUIRE(all != nullptr);
+    CHECK(lv_obj_has_flag(lv_obj_get_parent(all), LV_OBJ_FLAG_HIDDEN));   // one update: its own row is enough
 
     lv_obj_send_event(lv_obj_get_parent(update), LV_EVENT_CLICKED, nullptr);
     f.advance(1);   // an empty other slot asks nothing
@@ -471,7 +483,7 @@ TEST_CASE("fw updates: up to date, no catalog, and network mode", "[fw_views]") 
     fw_updates_view_build(f.page, f.group);
     f.tick(fw_updates_view_refresh);
     f.tick(fw_updates_view_refresh);
-    CHECK(find_label(f.page, "Everything on the card is up to date.") != nullptr);
+    CHECK(find_label(f.page, "Up to date") != nullptr);
     fw_updates_view_close();
 
     f.svc.storeLoad = crosspad::FwStoreLoad::Missing;
@@ -479,7 +491,7 @@ TEST_CASE("fw updates: up to date, no catalog, and network mode", "[fw_views]") 
     fw_updates_view_build(f.page, f.group);
     f.tick(fw_updates_view_refresh);
     f.tick(fw_updates_view_refresh);
-    CHECK(find_label(f.page, "No catalog on the card yet.") != nullptr);
+    CHECK(find_label(f.page, "No catalog yet") != nullptr);
     CHECK(find_label(f.page, "Channel, check at startup") == nullptr);
     fw_updates_view_close();
 }

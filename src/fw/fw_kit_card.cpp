@@ -34,11 +34,10 @@ using crosspad_gui::kFwuVersionMax;
 
 static constexpr int32_t kPad = 6;
 static constexpr int32_t kIconSide = 48;
-static constexpr int32_t kButtonH = 28;
+static constexpr int32_t kBackW = 32;
 static constexpr int32_t kChipH = 24;
 static constexpr int32_t kChipIconSide = 20;
-static constexpr int32_t kRadius = 6;
-static const lv_color_t kVersionColor = lv_color_make(160, 160, 160);   // as the settings rows' captions
+static const lv_color_t kDanger = lv_color_hex(0xFF5C5C);   // the map's Record red
 /* Launcher PNGs decode into the shared image cache (48x48 ARGB8888 ~9 kB, 64x64
  * ~16 kB each): a few, dropped again when the card closes. */
 static constexpr size_t kChipIconsMax = 4;
@@ -64,7 +63,8 @@ struct Card {
     lv_obj_t * version;
     lv_obj_t * description;
     lv_obj_t * chips;
-    lv_obj_t * meta;
+    lv_obj_t * tags;
+    lv_obj_t * appsHead;
     lv_obj_t * notesHead;
     lv_obj_t * notes;
     lv_obj_t * status;
@@ -274,9 +274,9 @@ static void build_chips(const crosspad::FwKitDetail & d) {
         lv_obj_t * chip = lv_obj_create(s.chips);
         lv_obj_remove_style_all(chip);
         lv_obj_set_size(chip, LV_SIZE_CONTENT, kChipH);
-        lv_obj_set_style_bg_color(chip, CROSSPAD_THEME_CARD_BG, 0);
+        lv_obj_set_style_bg_color(chip, kFwCell, 0);
         lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(chip, kRadius, 0);
+        lv_obj_set_style_radius(chip, kFwRadius, 0);
         lv_obj_set_style_pad_hor(chip, kPad / 2, 0);
         lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -297,12 +297,12 @@ static void build_chips(const crosspad::FwKitDetail & d) {
         }
         if (const char * ver = app_version(d, i); ver[0]) {
             lv_obj_t * l = lv_label_create(chip);
-            lv_obj_add_style(l, fw_views_text_style(), 0);
-            lv_obj_set_style_text_color(l, kVersionColor, 0);
+            lv_obj_add_style(l, fw_views_dim_style(), 0);
             lv_obj_set_style_pad_left(l, kPad / 2, 0);
             lv_label_set_text(l, ver);
         }
     }
+    set_hidden(s.appsHead, d.appCount == 0);
     s.chipsBuilt = true;
 }
 
@@ -318,19 +318,25 @@ static void show_detail(void) {
     set_text(s.notes, d->notes);
     set_hidden(s.notesHead, !d->notes[0]);
     set_hidden(s.notes, !d->notes[0]);
-    // size - channel - tier - author
+    // Tags: tier, channel, size, author.
     int vi = -1;
     const crosspad::FwStoreKit * k = store_kit(&vi);
-    char size[kSizeTextMax] = "-";
+    char size[kSizeTextMax] = "";
     if (k && vi >= 0) fw_format_mb(k->versions[vi].bytes, size, sizeof size);
     else if (const FwLibItem * it = library_item()) fw_format_mb(it->bytes, size, sizeof size);
-    const char * channel = k && vi >= 0 ? (k->versions[vi].channel == crosspad::FwChannel::Beta ? "beta" : "stable") : "-";
-    char meta[kTextMax];
-    const int n = snprintf(meta, sizeof meta, "%s  \xC2\xB7  %s  \xC2\xB7  %s", size, channel,
-                           d->tier == crosspad::FwTier::Community ? "community" : "official");
-    if (d->author[0] && n > 0 && n < static_cast<int>(sizeof meta))
-        snprintf(meta + n, sizeof meta - static_cast<size_t>(n), "  \xC2\xB7  by %s", d->author);
-    set_text(s.meta, meta);
+    lv_obj_clean(s.tags);   // from a refresh, never an event of a tag
+    const bool community = d->tier == crosspad::FwTier::Community;
+    fw_tag(s.tags, community ? "community" : "official", community ? kFwWarn : CROSSPAD_THEME_PRIMARY);
+    if (k && vi >= 0) {
+        const bool beta = k->versions[vi].channel == crosspad::FwChannel::Beta;
+        fw_tag(s.tags, beta ? "beta" : "stable", beta ? kFwWarn : kFwDim);
+    }
+    if (size[0]) fw_tag(s.tags, size, kFwDim);
+    if (d->author[0]) {
+        char by[kTextMax];
+        snprintf(by, sizeof by, "by %s", d->author);
+        fw_tag(s.tags, by, kFwDim);
+    }
 }
 
 static void icon_done(const lv_image_dsc_t * icon, void *) {
@@ -384,13 +390,9 @@ static void older_toggle_cb(lv_event_t *) {
             char text[kTextMax];
             snprintf(text, sizeof text, "%s  \xC2\xB7  %s  \xC2\xB7  %s", v.version, size,
                      v.channel == crosspad::FwChannel::Beta ? "beta" : "stable");
-            lv_obj_t * row = lv_button_create(s.olderBox);
-            lv_obj_set_size(row, LV_PCT(100), kButtonH);
-            lv_obj_t * l = lv_label_create(row);
-            lv_label_set_text(l, text);
-            lv_obj_center(l);
+            lv_obj_t * row = fw_button(s.olderBox, text, FwButtonKind::Normal, s.group);
+            lv_obj_set_width(row, LV_PCT(100));
             lv_obj_add_event_cb(row, older_row_cb, LV_EVENT_CLICKED, reinterpret_cast<void *>(static_cast<uintptr_t>(older[i])));
-            lv_group_add_obj(s.group, row);
         }
     }
     set_hidden(s.olderBox, false);
@@ -417,21 +419,28 @@ static bool card_back_cb(void *) {
     return true;
 }
 
-static lv_obj_t * button(lv_obj_t * parent, const char * text) {
-    lv_obj_t * b = lv_button_create(parent);
-    lv_obj_set_height(b, kButtonH);
-    lv_obj_t * l = lv_label_create(b);
-    lv_label_set_text(l, text);
-    lv_obj_center(l);
-    lv_group_add_obj(s.group, b);
+static bool primary_act(crosspad_gui::FwCardAct act) {
+    return act == crosspad_gui::kFwActRunNew || act == crosspad_gui::kFwActRun || act == crosspad_gui::kFwActInstallRun ||
+           act == crosspad_gui::kFwActInstall || act == crosspad_gui::kFwActResume;
+}
+
+static lv_obj_t * box(lv_obj_t * parent, lv_flex_flow_t flow, int32_t gap) {
+    lv_obj_t * b = lv_obj_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(b, flow);
+    lv_obj_set_style_pad_gap(b, gap, 0);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     return b;
 }
 
+/* Head (back, icon, name, version), tags, what can be done, then what it is:
+ * the keys are on screen without a scroll. */
 static void build(void) {
     s.overlay = lv_obj_create(crosspad_gui::getOverlayParent());
     lv_obj_remove_style_all(s.overlay);
     lv_obj_set_size(s.overlay, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_style_bg_color(s.overlay, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(s.overlay, kFwBg, 0);
     lv_obj_set_style_bg_opa(s.overlay, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(s.overlay, kPad, 0);
     lv_obj_set_style_pad_row(s.overlay, kPad, 0);
@@ -439,18 +448,18 @@ static void build(void) {
     lv_obj_set_scroll_dir(s.overlay, LV_DIR_VER);
     lv_obj_add_flag(s.overlay, LV_OBJ_FLAG_CLICKABLE);   // touches stop here, not on the tab below
 
-    lv_obj_t * back = button(s.overlay, LV_SYMBOL_LEFT "  Back");
+    lv_obj_t * head = box(s.overlay, LV_FLEX_FLOW_ROW, kPad);
+    lv_obj_set_height(head, kIconSide);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t * back = fw_button(head, LV_SYMBOL_LEFT, FwButtonKind::Normal, s.group);
+    lv_obj_set_size(back, kBackW, kIconSide);
     lv_obj_add_event_cb(back, back_clicked_cb, LV_EVENT_CLICKED, nullptr);
-
-    lv_obj_t * head = lv_obj_create(s.overlay);
-    lv_obj_remove_style_all(head);
-    lv_obj_set_size(head, LV_PCT(100), kIconSide);
-    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(head, kPad, 0);
-    lv_obj_remove_flag(head, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t * iconBox = lv_obj_create(head);
     lv_obj_remove_style_all(iconBox);
     lv_obj_set_size(iconBox, kIconSide, kIconSide);
+    lv_obj_set_style_bg_color(iconBox, kFwCell, 0);
+    lv_obj_set_style_bg_opa(iconBox, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(iconBox, kFwRadius, 0);
     lv_obj_remove_flag(iconBox, LV_OBJ_FLAG_SCROLLABLE);
     s.img = lv_image_create(iconBox);
     lv_obj_set_size(s.img, kIconSide, kIconSide);
@@ -459,52 +468,40 @@ static void build(void) {
     lv_obj_set_style_text_font(s.letter, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(s.letter, CROSSPAD_THEME_PRIMARY, 0);
     lv_obj_center(s.letter);
-    lv_obj_t * titles = lv_obj_create(head);
-    lv_obj_remove_style_all(titles);
+    lv_obj_t * titles = box(head, LV_FLEX_FLOW_COLUMN, 0);
     lv_obj_set_flex_grow(titles, 1);
-    lv_obj_set_height(titles, kIconSide);
-    lv_obj_set_flex_flow(titles, LV_FLEX_FLOW_COLUMN);
-    lv_obj_remove_flag(titles, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_width(titles, LV_SIZE_CONTENT);
     s.name = text_label(titles, false);
-    lv_obj_set_style_text_font(s.name, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s.name, &lv_font_montserrat_18, 0);
     s.version = text_label(titles, false);
+    lv_obj_add_style(s.version, fw_views_dim_style(), 0);
 
-    s.description = text_label(s.overlay, true);
-    s.chips = lv_obj_create(s.overlay);
-    lv_obj_remove_style_all(s.chips);
-    lv_obj_set_size(s.chips, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(s.chips, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_gap(s.chips, kPad / 2, 0);
-    lv_obj_remove_flag(s.chips, LV_OBJ_FLAG_SCROLLABLE);
-    s.meta = text_label(s.overlay, false);
-    s.notesHead = text_label(s.overlay, false);
-    lv_obj_set_style_text_color(s.notesHead, CROSSPAD_THEME_PRIMARY, 0);
-    lv_label_set_text(s.notesHead, "What's new");
-    s.notes = text_label(s.overlay, true);
+    s.tags = box(s.overlay, LV_FLEX_FLOW_ROW_WRAP, kFwPad);
     s.status = text_label(s.overlay, true);
 
-    lv_obj_t * actions = lv_obj_create(s.overlay);
-    lv_obj_remove_style_all(actions);
-    lv_obj_set_size(actions, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_gap(actions, kPad, 0);
-    lv_obj_remove_flag(actions, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t * actions = box(s.overlay, LV_FLEX_FLOW_ROW_WRAP, kPad);
     for (int i = 0; i < kActionCount; ++i) {
-        s.buttons[i] = button(actions, fw_action_label(kActions[i]));
-        lv_obj_add_event_cb(s.buttons[i], action_cb, LV_EVENT_CLICKED,
-                            reinterpret_cast<void *>(static_cast<uintptr_t>(kActions[i])));
+        const crosspad_gui::FwCardAct act = kActions[i];
+        s.buttons[i] = fw_button(actions, fw_action_label(act),
+                                 primary_act(act) ? FwButtonKind::Primary : FwButtonKind::Normal, s.group);
+        lv_obj_set_flex_grow(s.buttons[i], 1);
+        if (act == crosspad_gui::kFwActDelete) lv_obj_set_style_text_color(s.buttons[i], kDanger, 0);
+        lv_obj_add_event_cb(s.buttons[i], action_cb, LV_EVENT_CLICKED, reinterpret_cast<void *>(static_cast<uintptr_t>(act)));
         lv_obj_add_flag(s.buttons[i], LV_OBJ_FLAG_HIDDEN);
     }
 
-    s.olderBtn = button(s.overlay, "Older versions");
+    s.description = text_label(s.overlay, true);
+    s.appsHead = fw_section_label(s.overlay, "APPS");
+    lv_obj_add_flag(s.appsHead, LV_OBJ_FLAG_HIDDEN);
+    s.chips = box(s.overlay, LV_FLEX_FLOW_ROW_WRAP, kPad / 2);
+    s.notesHead = fw_section_label(s.overlay, "WHAT'S NEW");
+    s.notes = text_label(s.overlay, true);
+
+    s.olderBtn = fw_button(s.overlay, "Older versions", FwButtonKind::Normal, s.group);
     lv_obj_set_width(s.olderBtn, LV_PCT(100));
     lv_obj_add_event_cb(s.olderBtn, older_toggle_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_flag(s.olderBtn, LV_OBJ_FLAG_HIDDEN);
-    s.olderBox = lv_obj_create(s.overlay);
-    lv_obj_remove_style_all(s.olderBox);
-    lv_obj_set_size(s.olderBox, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(s.olderBox, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s.olderBox, kPad / 2, 0);
+    s.olderBox = box(s.overlay, LV_FLEX_FLOW_COLUMN, kPad / 2);
     lv_obj_add_flag(s.olderBox, LV_OBJ_FLAG_HIDDEN);
 }
 

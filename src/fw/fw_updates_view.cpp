@@ -14,6 +14,7 @@
 #include "crosspad-gui/fw/fw_app.h"
 #include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/platform/psram_placement.h"
+#include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad/app/AppVersions.hpp"
 #include "crosspad/fw/FwStore.hpp"
 #include "fw_text.h"
@@ -35,8 +36,12 @@ static constexpr size_t kTailMax = 4;
 static constexpr size_t kRowsMax = crosspad::kFwCatalogKits;
 static constexpr size_t kSlotCount = 2;
 static constexpr size_t kOwnedMax = kFwLibMax + kSlotCount;   // the library and both slots
-static constexpr int32_t kStatusPad = 4;   // as the settings rows around it
-static const lv_color_t kCaptionColor = lv_color_make(160, 160, 160);   // as the settings rows' labels
+static constexpr size_t kHeadlineMax = 32;
+static constexpr int32_t kRowH = 40;
+static constexpr int32_t kRowPadL = 12;
+static constexpr int32_t kRowPadR = 6;
+static constexpr int32_t kProgressH = 4;
+static constexpr int32_t kProgressMax = 100;
 static constexpr char kSettingsApp[] = "Settings";
 static constexpr char kSettingsCategory[] = "Updates";   // B's Settings > Updates page
 /* A prefix: the radio gate says "no_mem", a job that could not get its heap
@@ -46,8 +51,14 @@ static constexpr char kNoMem[] = "no_mem";
 namespace {
 struct UpdatesView {
     lv_obj_t* root;
-    lv_obj_t* status;   // the full-width value under the Status caption
-    lv_obj_t* runRow;
+    lv_obj_t* hero;       // the panel on top: how many updates, the status, the keys
+    lv_obj_t* headline;
+    lv_obj_t* status;     // the line under the headline
+    lv_obj_t* progress;   // a download's or an install's bar
+    lv_obj_t* runRow;     // "Run the new version"
+    lv_obj_t* allBtn;     // "Update all"
+    lv_obj_t* listHead;
+    lv_obj_t* settingsBtn;   // under the rows: it goes back behind them like the tail
     lv_obj_t* list;
     lv_obj_t* apps;     // "This firmware": the running kit and its apps' versions
     lv_group_t* group;
@@ -253,6 +264,10 @@ static int32_t focused_row(void) {
  * them, the encoder staying where it was. */
 static void retail(void) {
     lv_obj_t* focused = lv_group_get_focused(s.group);
+    if (s.settingsBtn && lv_obj_get_group(s.settingsBtn) == s.group) {
+        lv_group_remove_obj(s.settingsBtn);
+        lv_group_add_obj(s.group, s.settingsBtn);
+    }
     for (size_t i = 0; i < s.tailCount; ++i) {
         if (lv_obj_get_group(s.tail[i]) != s.group) continue;
         lv_group_remove_obj(s.tail[i]);
@@ -268,6 +283,40 @@ static void publish_items(void) {
     if (fwViewService().uiTabIs(kTab)) fwViewService().uiItems(static_cast<uint32_t>(s.rowCount));
 }
 
+/* One kit's update: its name, "have -> new" under it, the key on the right. */
+static void update_row(const char* name, const char* versions, bool running, size_t i) {
+    lv_obj_t* row = lv_obj_create(s.list);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_PCT(100), kRowH);
+    lv_obj_set_style_bg_color(row, kFwCell, 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(row, kFwRadius, 0);
+    lv_obj_set_style_pad_left(row, kRowPadL, 0);
+    lv_obj_set_style_pad_right(row, kRowPadR, 0);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    fw_stripe_set(fw_stripe(row), running, CROSSPAD_THEME_PRIMARY);   // the firmware running now: it installs and restarts
+    lv_obj_t* l = lv_label_create(row);
+    lv_obj_add_style(l, fw_views_title_style(), 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(l, LV_PCT(65));
+    lv_label_set_text(l, name);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, kFwPad);
+    lv_obj_t* v = lv_label_create(row);
+    lv_obj_add_style(v, fw_views_dim_style(), 0);
+    lv_label_set_text(v, versions);
+    lv_obj_align(v, LV_ALIGN_BOTTOM_LEFT, 0, -kFwPad);
+    lv_obj_t* b = fw_button(row, "Update", FwButtonKind::Primary, s.group);
+    lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_add_event_cb(b, update_cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+}
+
+static void headline_text(const crosspad::FwStore* store, char* out, size_t n) {
+    if (!store) snprintf(out, n, "No catalog yet");
+    else if (s.rowCount == 0) snprintf(out, n, "Up to date");
+    else if (s.rowCount == 1) snprintf(out, n, "1 update");
+    else snprintf(out, n, "%u updates", static_cast<unsigned>(s.rowCount));
+}
+
 static void rebuild_rows(void) {
     const crosspad::FwStore* store = fwViewService().store();
     const int32_t wasRow = focused_row();
@@ -277,22 +326,18 @@ static void rebuild_rows(void) {
         s.rowCount = crosspad::fwStoreUpdates(*store, s.owned, n, is_beta, nullptr, s.rows, kRowsMax);
     }
     lv_obj_clean(s.list);   // from the host's timer, never an event of these rows: deleting them now is safe
-    if (s.rowCount == 0) {
-        lv_obj_t* l = lv_label_create(s.list);
-        lv_obj_add_style(l, fw_views_text_style(), 0);
-        lv_label_set_text(l, store ? "Everything on the card is up to date." : "No catalog on the card yet.");
-    }
-    if (s.rowCount > 1) {
-        char text[kRowTextMax];
-        snprintf(text, sizeof text, "%u updates", static_cast<unsigned>(s.rowCount));
-        crosspad_gui::settings_row_action(s.list, s.group, text, "Update all", update_all_cb);
-    }
+    char headline[kHeadlineMax];
+    headline_text(store, headline, sizeof headline);
+    lv_label_set_text(s.headline, headline);
+    lv_obj_set_style_text_color(s.headline, s.rowCount > 0 ? CROSSPAD_THEME_PRIMARY : kFwText, 0);
+    set_shown(s.allBtn, s.rowCount > 1);
+    set_shown(s.listHead, s.rowCount > 0);
+    const char* running = running_kit();
     for (size_t i = 0; i < s.rowCount; ++i) {
         const crosspad::FwStoreKit& k = store->kits[s.rows[i].kit];
         char text[kRowTextMax];
-        snprintf(text, sizeof text, "%s %s -> %s", k.displayName, s.rows[i].have, k.versions[s.rows[i].version].version);
-        crosspad_gui::settings_row_action(s.list, s.group, text, "Update", update_cb,
-                                          reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+        snprintf(text, sizeof text, "%s  " LV_SYMBOL_RIGHT "  %s", s.rows[i].have, k.versions[s.rows[i].version].version);
+        update_row(k.displayName, text, strcmp(k.kit, running) == 0, i);
     }
     if (s.rowCount > 0) retail();
     if (wasRow >= 0) {
@@ -320,14 +365,29 @@ static void root_deleted_cb(lv_event_t* e) {
     forget();
 }
 
+/* A name on the left, its version on the right, in "This firmware". */
+static void version_line(const char* name, const char* version, bool head) {
+    lv_obj_t* line = lv_obj_create(s.apps);
+    lv_obj_remove_style_all(line);
+    lv_obj_set_size(line, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_remove_flag(line, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t* n = lv_label_create(line);
+    lv_obj_add_style(n, head ? fw_views_title_style() : fw_views_text_style(), 0);
+    lv_label_set_text(n, name);
+    lv_obj_t* v = lv_label_create(line);
+    lv_obj_add_style(v, fw_views_dim_style(), 0);
+    lv_label_set_text(v, version);
+    lv_obj_align(v, LV_ALIGN_RIGHT_MID, 0, 0);
+}
+
 /* The running kit's version, then every app it was built with and that app's
- * own version: what an update would change. Rows to read, not to press. */
+ * own version: what an update would change. Lines to read, not to press. */
 static void build_app_versions(void) {
     const crosspad::FwSlotInfo* slots = fw_views_slots();
     const crosspad::FwSlotInfo* running = slots[0].running ? &slots[0] : slots[1].running ? &slots[1] : nullptr;
     char value[kRowTextMax];
     snprintf(value, sizeof value, "%s", fw_strip_v(fwViewService().runningVersion()));
-    crosspad_gui::settings_row_info(s.apps, running && running->kit[0] ? running->kit : "Firmware", value);
+    version_line(running && running->kit[0] ? running->kit : "Firmware", value, true);
     for (size_t i = 0; i < crosspad::appVersionCount(); ++i) {
         const crosspad::AppVersion* v = crosspad::appVersionGet(i);
         if (!v || !v->appId || !v->appId[0]) continue;
@@ -336,7 +396,7 @@ static void build_app_versions(void) {
         if (!app || !app->getName()) continue;
         const char* version = v->version && v->version[0] ? v->version : v->commit;
         snprintf(value, sizeof value, "%s%s", version ? version : "-", v->dirty ? " *" : "");
-        crosspad_gui::settings_row_info(s.apps, app->getName(), value);
+        version_line(app->getName(), value, false);
     }
 }
 
@@ -376,40 +436,61 @@ void fw_updates_view_build(lv_obj_t* parent, lv_group_t* group) {
     lv_obj_set_flex_flow(s.root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s.root, kFwPad, 0);
     lv_obj_add_event_cb(s.root, root_deleted_cb, LV_EVENT_DELETE, nullptr);
-    /* A caption over a full-width wrapped value: the version being offered and
-     * the error texts are too long for half a row. */
-    lv_obj_t* row = lv_obj_create(s.root);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_hor(row, kStatusPad, 0);
-    lv_obj_t* caption = lv_label_create(row);
-    lv_label_set_text(caption, "Status");
-    lv_obj_set_style_text_color(caption, kCaptionColor, 0);
-    lv_obj_set_style_text_font(caption, &lv_font_montserrat_14, 0);
-    s.status = lv_label_create(row);
-    lv_label_set_text(s.status, "");
+    // The panel on top: how many updates, what the updater is doing, the keys.
+    s.hero = fw_panel(s.root);
+    lv_obj_t* top = lv_obj_create(s.hero);
+    lv_obj_remove_style_all(top);
+    lv_obj_set_size(top, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_remove_flag(top, LV_OBJ_FLAG_SCROLLABLE);
+    s.headline = lv_label_create(top);
+    lv_obj_set_style_text_font(s.headline, &lv_font_montserrat_18, 0);
+    lv_obj_set_style_text_color(s.headline, kFwText, 0);
+    lv_label_set_text(s.headline, "");
+    lv_obj_t* check = fw_button(top, "Check now", FwButtonKind::Normal, group);
+    lv_obj_set_style_bg_color(check, kFwBg, 0);   // a key on the panel, not the panel's colour
+    lv_obj_align(check, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_add_event_cb(check, check_cb, LV_EVENT_CLICKED, nullptr);
+    s.status = lv_label_create(s.hero);   // wrapped: the version offered and the error texts are long
+    lv_obj_add_style(s.status, fw_views_dim_style(), 0);
     lv_obj_set_width(s.status, LV_PCT(100));
     lv_label_set_long_mode(s.status, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_color(s.status, lv_color_white(), 0);
-    lv_obj_set_style_text_font(s.status, &lv_font_montserrat_14, 0);
-    crosspad_gui::settings_row_action(s.root, group, "Check for updates", "Check now", check_cb);
-    s.runRow = crosspad_gui::settings_row_action(s.root, group, "Run the new version", "Run", run_cb);
+    lv_label_set_text(s.status, "");
+    s.progress = lv_bar_create(s.hero);
+    lv_obj_set_size(s.progress, LV_PCT(100), kProgressH);
+    lv_bar_set_range(s.progress, 0, kProgressMax);
+    lv_obj_set_style_bg_color(s.progress, kFwBg, 0);
+    lv_obj_set_style_bg_color(s.progress, CROSSPAD_THEME_PRIMARY, LV_PART_INDICATOR);
+    lv_obj_add_flag(s.progress, LV_OBJ_FLAG_HIDDEN);
+    s.runRow = fw_button(s.hero, "Run the new version", FwButtonKind::Primary, group);
+    lv_obj_set_width(s.runRow, LV_PCT(100));
+    lv_obj_add_event_cb(s.runRow, run_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_flag(s.runRow, LV_OBJ_FLAG_HIDDEN);
-    if (!fwViewService().networkMode()) {   // Settings is not there in network mode
-        crosspad_gui::settings_row_action(s.root, group, "Channel, check at startup", "Settings", settings_cb);
-    }
-    crosspad_gui::settings_section_header(s.root, "For the kits on the card");
+    s.allBtn = fw_button(s.hero, "Update all", FwButtonKind::Primary, group);
+    lv_obj_set_width(s.allBtn, LV_PCT(100));
+    lv_obj_add_event_cb(s.allBtn, update_all_cb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_flag(s.allBtn, LV_OBJ_FLAG_HIDDEN);
+    s.listHead = fw_section_label(s.root, "UPDATES");
+    lv_obj_add_flag(s.listHead, LV_OBJ_FLAG_HIDDEN);
     s.list = lv_obj_create(s.root);
     lv_obj_remove_style_all(s.list);
     lv_obj_set_size(s.list, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s.list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s.list, kFwPad, 0);
-    crosspad_gui::settings_section_header(s.root, "This firmware");
-    s.apps = lv_obj_create(s.root);
-    lv_obj_remove_style_all(s.apps);
-    lv_obj_set_size(s.apps, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(s.apps, LV_FLEX_FLOW_COLUMN);
+    fw_section_label(s.root, "THIS FIRMWARE");
+    s.apps = fw_panel(s.root);
+    if (!fwViewService().networkMode()) {   // Settings is not there in network mode
+        lv_obj_t* row = lv_obj_create(s.root);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t* l = lv_label_create(row);
+        lv_obj_add_style(l, fw_views_dim_style(), 0);
+        lv_label_set_text(l, "Channel, check at startup");
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+        s.settingsBtn = fw_button(row, "Settings", FwButtonKind::Normal, group);
+        lv_obj_align(s.settingsBtn, LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_add_event_cb(s.settingsBtn, settings_cb, LV_EVENT_CLICKED, nullptr);
+    }
     build_app_versions();
     s.storeGen = fwViewService().storeGen();
     s.libGen = fwViewService().libraryGen();
@@ -442,6 +523,10 @@ void fw_updates_view_refresh(void) {
         fw_updates_keep_focus_in_view(s.group);
     }
     set_shown(s.runRow, fwViewService().updaterState() == FwUpdaterState::ReadyToRestart);
+    const bool moving = fwViewService().updaterState() == FwUpdaterState::Downloading ||
+                        fwViewService().updaterState() == FwUpdaterState::Installing;
+    if (moving) lv_bar_set_value(s.progress, static_cast<int32_t>(fwViewService().updaterProgress()), LV_ANIM_OFF);
+    set_shown(s.progress, moving);
     const uint32_t storeGen = fwViewService().storeGen();
     const uint32_t libGen = fwViewService().libraryGen();
     const uint32_t updaterGen = fw_views_updater_gen();

@@ -75,6 +75,7 @@ lv_obj_t* mode_more_build(lv_obj_t* parent, const std::vector<const char*>& name
     if (names.empty()) {
         lv_obj_t* l = lv_label_create(list);
         lv_obj_set_style_text_color(l, kDim, 0);
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_10, 0);   // a note, as small as the section heads
         lv_label_set_text(l, "No other apps");
         return list;
     }
