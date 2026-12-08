@@ -8,8 +8,6 @@ are described in their commits.
 
 ## 2.18.0 — 2026-12-04
 
-(Numbered after 2.17.0 on task/splash-touch-panic, open at the same time; rebase onto it before merging.)
-
 Requires crosspad-core 2.51.0 (`FwCategory`, `FwKitDetail::appVersions`,
 `AppVersion::version`).
 
@@ -52,6 +50,19 @@ Requires crosspad-core 2.51.0 (`FwCategory`, `FwKitDetail::appVersions`,
   `app_versions`, else for the running image the build's `AppVersion` table).
 - `hasFwViewService()`; `fw_running_app()` (an app id to its registered app)
   moved from the kit card to `fw_views_common.h`.
+
+## 2.17.0 — 2026-12-04
+
+- A finger on the screen before the platform is installed no longer resets
+  the board. The firmware attaches the touch callbacks while its boot splash
+  plays and calls `bootstrap()` only after it, up to 6 s later; a press in
+  between ran `gui_touchpad_event_cb()` into the assert of
+  `getGuiPlatform()` (a panic on the LVGL task; on the first boot after an
+  update it rolled the update back). The callback now ignores the touch, the
+  swipe recogniser recognises nothing, and `powerBack()` /
+  `powerToggleQuickSettings()` answer "nothing" until a platform is there.
+- `guiPlatformOrNull()` (`platform/IGuiPlatform.h`): the installed platform
+  or `nullptr`, for code LVGL can run before `setGuiPlatform()`.
 
 ## 2.16.1 — 2026-12-03
 

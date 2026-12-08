@@ -259,4 +259,9 @@ void setGuiPlatform(IGuiPlatform * platform);
 /// The platform implementation installed with setGuiPlatform().
 IGuiPlatform & getGuiPlatform();
 
+/// The same, or nullptr while none is installed. For code LVGL can run before
+/// the platform exists: an input device's callbacks fire from the first read,
+/// and a firmware attaches them while its boot splash still plays.
+IGuiPlatform * guiPlatformOrNull();
+
 } // namespace crosspad_gui
