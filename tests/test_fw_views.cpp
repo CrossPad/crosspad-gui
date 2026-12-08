@@ -7,6 +7,7 @@
 #include <string>
 
 #include "crosspad-gui/app/App.hpp"
+#include "crosspad-gui/components/ui_tile_grid.h"
 #include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/fw/fw_actions.h"
 #include "crosspad-gui/fw/fw_app.h"
@@ -108,7 +109,7 @@ lv_obj_t* more_list(lv_obj_t* page) {
     return list;
 }
 
-/// The More row whose name label reads `name` (the label's parent), or nullptr.
+/// The More tile whose name label reads `name` (the label's parent), or nullptr.
 lv_obj_t* sd_row(lv_obj_t* root, const char* name) {
     lv_obj_t* l = find_label(root, name);
     return l ? lv_obj_get_parent(l) : nullptr;
@@ -131,15 +132,20 @@ TEST_CASE("fw sd kits: one row per kit at its newest version, the running kit fi
     f.advance(kTickMs);
 
     CHECK(f.svc.uiItemsV == 5);   // Sampler at 1.2.0, and the slot's 1.1.0 that runs
-    lv_obj_t* box = lv_obj_get_child(list, 2);
-    REQUIRE(box != nullptr);
-    CHECK(find_label(lv_obj_get_child(box, 0), LV_SYMBOL_PLAY " running \xC2\xB7 slot A") != nullptr);   // the running image leads
-    CHECK(find_label(lv_obj_get_child(box, 0), "1.1.0") != nullptr);
-    CHECK(find_label(lv_obj_get_child(box, 1), "newer") != nullptr);                // then its kit's newer one
-    CHECK(find_label(lv_obj_get_child(box, 1), "1.2.0") != nullptr);
-    CHECK(find_label(lv_obj_get_child(box, 2), "daw") != nullptr);                  // then the other slot's
-    CHECK(find_label(lv_obj_get_child(box, 2), "slot B") != nullptr);
-    CHECK(find_label(list, "on the card  \xC2\xB7  " LV_SYMBOL_WARNING " community") != nullptr);
+    lv_obj_t* grid = fw_sd_kits_grid();
+    REQUIRE(grid != nullptr);
+    auto tile = [&](uint32_t i) { return crosspad_gui::ui_tile_grid_tile_of(grid, i); };
+    CHECK(find_label(grid, "ON THIS BOARD") != nullptr);
+    CHECK(find_label(grid, "ON THE SD CARD") != nullptr);
+    CHECK(find_label(tile(0), "Sampler") != nullptr);                              // the running image leads
+    CHECK(find_label(tile(0), LV_SYMBOL_PLAY " 1.1.0") != nullptr);
+    CHECK(find_label(tile(1), "daw") != nullptr);                                  // then the other slot's
+    CHECK(find_label(tile(1), "0.9.0 \xC2\xB7 slot B") != nullptr);
+    CHECK(find_label(tile(2), "1.2.0 \xC2\xB7 newer") != nullptr);                // the card: its kit's newer one first
+    crosspad_gui::ui_tile_grid_select(grid, 4, false);   // Lo-Fi, after Alpha: below the fold
+    CHECK(find_label(tile(4), "Lo-Fi") != nullptr);
+    CHECK(find_label(tile(4), "0.3.0 " LV_SYMBOL_WARNING) != nullptr);
+    crosspad_gui::ui_tile_grid_select(grid, 0, false);
     f.snapshot("fw_sd_kits");
 
     fw_sd_kits_close();
@@ -161,35 +167,37 @@ TEST_CASE("fw sd kits: official firmware runs without a question, community is w
     f.advance(kTickMs);
 
     SECTION("a package on the card: installed into the other slot at once") {
-        lv_obj_send_event(sd_row(list, "DOOM"), LV_EVENT_SHORT_CLICKED, nullptr);
+        lv_obj_send_event(sd_row(list, "DOOM"), LV_EVENT_CLICKED, nullptr);
         f.advance(1);
         REQUIRE(f.svc.flows.size() == 1);
         CHECK(f.svc.flows[0] == "install:doom-1.0.0");
     }
     SECTION("the other slot's kit: a switch at once") {
-        lv_obj_send_event(sd_row(list, "DAW"), LV_EVENT_SHORT_CLICKED, nullptr);
+        lv_obj_send_event(sd_row(list, "DAW"), LV_EVENT_CLICKED, nullptr);
         f.advance(1);
         REQUIRE(f.svc.flows.size() == 1);
         CHECK(f.svc.flows[0] == "switch");
     }
     SECTION("a long press opens the kit card when it is released") {
         lv_obj_t* row = sd_row(list, "DOOM");
+        lv_obj_send_event(row, LV_EVENT_PRESSED, nullptr);
         lv_obj_send_event(row, LV_EVENT_LONG_PRESSED, nullptr);
         f.advance(1);
         CHECK_FALSE(fw_kit_card_is_open());
         lv_obj_send_event(row, LV_EVENT_RELEASED, nullptr);
+        lv_obj_send_event(row, LV_EVENT_CLICKED, nullptr);   // LVGL clicks after the release: not a run
         f.advance(1);
         CHECK(fw_kit_card_is_open());
         CHECK(f.svc.uiCardV == "doom@1.0.0");
         CHECK(f.svc.flows.empty());
     }
     SECTION("the running kit: nothing to do") {
-        lv_obj_send_event(sd_row(list, "Sampler"), LV_EVENT_SHORT_CLICKED, nullptr);
+        lv_obj_send_event(sd_row(list, "Sampler"), LV_EVENT_CLICKED, nullptr);
         f.advance(1);
         CHECK(f.svc.flows.empty());
     }
     SECTION("a community build: the warning first, then not again") {
-        lv_obj_send_event(sd_row(list, "Lo-Fi"), LV_EVENT_SHORT_CLICKED, nullptr);
+        lv_obj_send_event(sd_row(list, "Lo-Fi"), LV_EVENT_CLICKED, nullptr);
         f.advance(1);
         CHECK(f.svc.flows.empty());
         lv_obj_t* yes = find_label(crosspad_gui::getOverlayParent(), "Continue");
@@ -213,7 +221,7 @@ TEST_CASE("fw sd kits: a slot whose firmware is not on the card is asked about b
     fw_sd_kits_build(list, f.group);
     f.advance(kTickMs);
     f.advance(kTickMs);
-    lv_obj_send_event(sd_row(list, "DOOM"), LV_EVENT_SHORT_CLICKED, nullptr);
+    lv_obj_send_event(sd_row(list, "DOOM"), LV_EVENT_CLICKED, nullptr);
     f.advance(1);
     CHECK(f.svc.flows.empty());
     CHECK(find_label(crosspad_gui::getOverlayParent(), "Slot B holds daw v0.9.0, which is not on the SD card: it will be gone.") != nullptr);
@@ -251,6 +259,43 @@ TEST_CASE("fw sd kits: an empty card says so, a card that cannot be read is repo
         fw_sd_kits_close();
         crosspad_gui::setFwViewService(&f.svc);
     }
+}
+
+TEST_CASE("fw short version: a build between tags fits a tile", "[fw_views]") {
+    char out[24];
+    const auto shortv = [&](const char* v) {
+        fw_short_version(v, out, sizeof out);
+        return std::string(out);
+    };
+    CHECK(shortv("1.1.5") == "1.1.5");
+    CHECK(shortv("v1.1.5") == "1.1.5");
+    CHECK(shortv("1.1.5-5-gaf6d0d8") == "1.1.5+5");
+    CHECK(shortv("1.1.5-5-gaf6d0d8-dirty") == "1.1.5+5*");
+    CHECK(shortv("1.1.5-dirty") == "1.1.5*");
+    CHECK(shortv("1.2.0-beta.1") == "1.2.0-beta.1");             // a pre-release tag stays whole
+    CHECK(shortv("1.2.0-beta-3-g1234abc") == "1.2.0-beta+3");
+    CHECK(shortv("af6d0d8") == "af6d0d8");                       // describe --always without a tag
+    CHECK(shortv("") == "");
+    CHECK(shortv(nullptr) == "");
+}
+
+TEST_CASE("fw sd app: Load App from SD is the tiles under a title, and lets them go", "[fw_views]") {
+    FwFixture f;
+    f.svc.addPackage("doom", "1.0.0", "DOOM");
+    lv_obj_t* root = fw_sd_app_create(f.page);
+    REQUIRE(root != nullptr);
+    CHECK(find_label(root, FW_SD_APP_NAME) != nullptr);
+    f.advance(kTickMs);
+    f.advance(kTickMs);
+    CHECK(f.svc.uiItemsV == 1);
+    CHECK(find_label(root, "DOOM") != nullptr);
+    lv_group_t* group = lv_indev_get_group(crosspad_gui::getGuiPlatform().getNavigationEncoder());
+    REQUIRE(group != nullptr);
+    CHECK(lv_group_get_focused(group) == crosspad_gui::ui_tile_grid_tile_of(fw_sd_kits_grid(), 0));   // the encoder is on the first kit
+    fw_sd_app_destroy(root);
+    CHECK(fw_sd_kits_grid() == nullptr);
+    CHECK(f.svc.opens == f.svc.closes);
+    f.advance(1);
 }
 
 TEST_CASE("fw store: a shelf at a time, each tile at its channel's version, community behind its switch", "[fw_views]") {

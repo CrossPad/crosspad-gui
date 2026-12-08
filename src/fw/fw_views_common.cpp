@@ -4,6 +4,7 @@
 #include "crosspad-gui/fw/fw_views_common.h"
 
 #include <cassert>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -132,6 +133,7 @@ static void styles_init(void) {
     lv_style_set_text_color(&s_title, kFwText);
     lv_style_set_text_font(&s_header, &lv_font_montserrat_10);
     lv_style_set_text_color(&s_header, kFwDim);
+    lv_style_set_pad_left(&s_header, kFwPad);   // in line with the page head (fw_page_head)
     lv_style_set_text_font(&s_section, &lv_font_montserrat_10);
     lv_style_set_text_color(&s_section, kFwDim);
     lv_style_set_pad_top(&s_section, kFwPad);
@@ -215,6 +217,27 @@ void fw_stripe_set(lv_obj_t* stripe, bool shown, lv_color_t color) {
     if (lv_obj_has_flag(stripe, LV_OBJ_FLAG_HIDDEN) == !shown) return;   // unchanged: no repaint
     if (shown) lv_obj_remove_flag(stripe, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(stripe, LV_OBJ_FLAG_HIDDEN);
+}
+
+lv_obj_t* fw_page_head(lv_obj_t* parent, const char* title, const char* hint) {
+    lv_obj_t* row = lv_obj_create(parent);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_remove_flag(row, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+    lv_obj_set_style_pad_hor(row, kFwPad, 0);
+    lv_obj_t* t = lv_label_create(row);
+    lv_obj_set_style_text_font(t, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(t, kFwText, 0);
+    lv_label_set_text(t, title);
+    lv_obj_align(t, LV_ALIGN_LEFT_MID, 0, 0);
+    if (hint) {
+        lv_obj_t* h = lv_label_create(row);
+        lv_obj_set_style_text_font(h, &lv_font_montserrat_10, 0);
+        lv_obj_set_style_text_color(h, kFwDim, 0);
+        lv_label_set_text(h, hint);
+        lv_obj_align(h, LV_ALIGN_RIGHT_MID, 0, 0);
+    }
+    return row;
 }
 
 lv_obj_t* fw_tag(lv_obj_t* parent, const char* text, lv_color_t color) {
@@ -329,7 +352,7 @@ void fw_tile_show(lv_obj_t* tile, uint32_t index, const FwTileView& v) {
     set_text(st->letter, letter);
     set_text(st->name, v.name);
     set_text(st->meta, v.meta);
-    fw_stripe_set(st->stripe, v.community || v.onCard, v.community ? kFwWarn : CROSSPAD_THEME_PRIMARY);
+    fw_stripe_set(st->stripe, v.edge != FwEdge::None, v.edge == FwEdge::Warn ? kFwWarn : CROSSPAD_THEME_PRIMARY);
     const lv_opa_t opa = v.dim ? LV_OPA_50 : LV_OPA_COVER;
     if (lv_obj_get_style_opa(tile, LV_PART_MAIN) != opa) lv_obj_set_style_opa(tile, opa, 0);   // a refill repaints nothing that stayed
 }
@@ -425,6 +448,35 @@ void fw_format_date(int64_t unixSeconds, char* out, size_t n) {
 }
 
 const char* fw_strip_v(const char* version) { return version && version[0] == 'v' ? version + 1 : (version ? version : ""); }
+
+static bool all_of(const char* b, const char* e, int (*pred)(int)) {
+    if (b >= e) return false;
+    for (; b < e; ++b)
+        if (!pred(static_cast<unsigned char>(*b))) return false;
+    return true;
+}
+
+void fw_short_version(const char* version, char* out, size_t n) {
+    if (!out || n == 0) return;
+    const char* v = fw_strip_v(version);
+    const char* end = v + strlen(v);
+    static constexpr char kDirty[] = "-dirty";
+    constexpr size_t kDirtyLen = sizeof kDirty - 1;
+    const bool dirty = static_cast<size_t>(end - v) > kDirtyLen && strcmp(end - kDirtyLen, kDirty) == 0;
+    if (dirty) end -= kDirtyLen;
+    const char* mark = dirty ? "*" : "";
+    // git describe: <tag>-<commits since>-g<hash>
+    const char* hash = end;
+    while (hash > v && hash[-1] != '-') --hash;
+    const char* count = hash > v ? hash - 1 : v;   // the '-' before the hash
+    while (count > v && count[-1] != '-') --count;
+    if (hash > v && *hash == 'g' && all_of(hash + 1, end, isxdigit) && count > v + 1 &&
+        all_of(count, hash - 1, isdigit)) {
+        snprintf(out, n, "%.*s+%.*s%s", static_cast<int>(count - 1 - v), v, static_cast<int>(hash - 1 - count), count, mark);
+        return;
+    }
+    snprintf(out, n, "%.*s%s", static_cast<int>(end - v), v, mark);
+}
 
 const crosspad::FwSlotInfo* fw_views_slots(void) {
     if (s_slotsStale) {

@@ -114,8 +114,8 @@ static void fill_cb(lv_obj_t* tile, uint32_t index, void*) {
                  v->tier == crosspad::FwTier::Community ? " " LV_SYMBOL_WARNING : "");
     }
     FwTileView view{k->displayName, meta, false};
-    view.onCard = on_card(k->kit, v->version);
-    view.community = v->tier == crosspad::FwTier::Community;
+    if (v->tier == crosspad::FwTier::Community) view.edge = FwEdge::Warn;
+    else if (on_card(k->kit, v->version)) view.edge = FwEdge::Primary;
     fw_tile_show(tile, index, view);
 }
 

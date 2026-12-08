@@ -6,7 +6,9 @@
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/transport_bar.h"
+#include "crosspad-gui/fw/IFwViewService.h"
 #include "crosspad-gui/fw/fw_sd_kits.h"
+#include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
@@ -34,6 +36,7 @@ const lv_color_t kBg    = lv_color_hex(0x16181B);
 const lv_color_t kCell  = lv_color_hex(0x20242A);
 const lv_color_t kText  = lv_color_hex(0xE8EAED);
 const lv_color_t kDim   = lv_color_hex(0x7B828B);
+constexpr int32_t kMorePad = 4;
 
 /* 0 = the theme colour, so the core row follows Settings > Display > Theme. */
 constexpr uint32_t kTheme = 0;
@@ -534,13 +537,13 @@ void open_more(lv_obj_t* over)
     lv_obj_set_size(s.more, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_opa(s.more, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s.more, kBg, 0);
+    lv_obj_set_style_pad_all(s.more, kMorePad, 0);
+    lv_obj_set_style_pad_row(s.more, kMorePad, 0);
+    lv_obj_set_flex_flow(s.more, LV_FLEX_FLOW_COLUMN);
+    lv_obj_remove_flag(s.more, LV_OBJ_FLAG_SCROLLABLE);   // the kit tiles scroll, not the page
     lv_obj_add_flag(s.more, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t* head = label(s.more, &lv_font_montserrat_10, kDim, "MORE  -  every other app, and the SD card's firmware");
-    lv_obj_set_pos(head, 8, 4);
-    lv_obj_t* body = lv_obj_create(s.more);
-    lv_obj_remove_style_all(body);
-    lv_obj_set_pos(body, 0, 18);
-    lv_obj_set_size(body, LV_PCT(100), lv_obj_get_height(over) - 18);
+    const bool firmware = hasFwViewService();
+    fw_page_head(s.more, "More", firmware ? "hold a kit: details" : nullptr);
 
     if (lv_indev_t* enc = getGuiPlatform().getNavigationEncoder()) {
         s.moreGroup = lv_group_create();
@@ -548,8 +551,9 @@ void open_more(lv_obj_t* over)
         s.morePriorGroup = lv_indev_get_group(enc);
         lv_indev_set_group(enc, s.moreGroup);
     }
-    lv_obj_t* list = mode_more_build(body, names, pick_more, s.moreGroup);
-    fw_sd_kits_build(list, s.moreGroup);   // nothing without a firmware service (host tests)
+    mode_more_build(s.more, names, pick_more, s.moreGroup);
+    if (firmware) fw_sd_kits_build(s.more, s.moreGroup);
+    else if (names.empty()) label(s.more, &lv_font_montserrat_10, kDim, "No other apps");
     s.moreBackToken = ui_back_push(on_more_back, nullptr);
 }
 

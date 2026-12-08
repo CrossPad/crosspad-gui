@@ -12,7 +12,9 @@
 #include "crosspad-gui/fw/fw_actions.h"
 #include "crosspad-gui/fw/fw_kit_card.h"
 #include "crosspad-gui/fw/fw_views_common.h"
+#include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/platform/psram_placement.h"
+#include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad/fw/Semver.hpp"
 #include "fw_text.h"
@@ -29,18 +31,12 @@ using crosspad_gui::kFwuVersionMax;
 static constexpr size_t kSlots = 2;
 static constexpr size_t kItemsMax = kFwLibMax + kSlots;   // every package, and a slot image the card has no copy of
 static constexpr size_t kMetaMax = 64;
-static constexpr int32_t kRowH = 38;
-static constexpr int32_t kTextInset = 10;
-static constexpr int32_t kLineInset = 3;      // the name and the state line from the row's edges
-static constexpr int32_t kPressedLighten = 40;
-static constexpr int32_t kFocusBorder = 2;
+static constexpr size_t kShortVersionMax = 24;
 static constexpr uint32_t kTickMs = 250;
 /* A first scan that found no memory (for its snapshot or the worker) is asked
  * again, waiting twice as long each time, then the section says so. */
 static constexpr uint8_t kScanTries = 4;
 static constexpr uint32_t kScanRetryMs = 1000;
-
-/* As More's own rows (mode_more.cpp): one list, one look. */
 
 namespace {
 struct Row {
@@ -49,7 +45,7 @@ struct Row {
 };
 
 struct SdKits {
-    lv_obj_t* box;       // the section's rows, after More's app rows
+    lv_obj_t* grid;      // the kits' tiles; null once LVGL deleted it with its screen
     lv_obj_t* status;
     lv_group_t* group;
     lv_timer_t* timer;
@@ -58,8 +54,8 @@ struct SdKits {
     bool built;
     uint8_t scanTries;
     uint32_t lastScanTick;
-    int32_t heldRow;     // the row a long press is on, until it is released; -1 none
     size_t rowCount;
+    size_t boardCount;   // rows[0 .. boardCount) are in a slot: "On this board"
     Row rows[kItemsMax];
     FwLibItem scratch[kItemsMax];   // the card's items with the slots merged in, before grouping by kit
 };
@@ -96,10 +92,12 @@ static bool better(const FwLibItem& a, const FwLibItem& b) {
     return a.slot && !b.slot;
 }
 
-/* Slot rank: the running kit first, the other slot's second, then the rest. */
+/* The running kit first, the other slot's second (both "On this board"), then
+ * the card: the running kit's newer version leading it, then the rest. */
 static int rank(const Row& r) {
-    if (r.item.running || r.runningVersion[0]) return 0;
-    return r.item.slot ? 1 : 2;
+    if (r.item.running) return 0;
+    if (r.item.slot) return 1;
+    return r.runningVersion[0] ? 2 : 3;
 }
 
 static bool before(const Row& a, const Row& b) {
@@ -221,46 +219,48 @@ static bool downloading_into(const char* name) {
     return strcmp(target, name) == 0;
 }
 
-/* How a row reads: the state in words under the name, the edge's colour. */
-struct RowLook {
-    char state[kMetaMax];
+/* How a tile reads: the version and the state under the name, the edge. A
+ * tile's line is ~90 px of montserrat_10 (~16 characters), so a build between
+ * tags is shortened (fw_short_version) and community is the Store's mark. */
+struct TileLook {
+    char meta[kMetaMax];
     bool dim;          // cannot be run as it is
-    bool edge;
-    lv_color_t edgeColor;
+    FwEdge edge;
 };
 
-static void look_of(const Row& r, RowLook* out) {
+static void look_of(const Row& r, TileLook* out) {
     const FwLibItem& it = r.item;
-    *out = RowLook{};
+    *out = TileLook{};
+    char v[kShortVersionMax];
+    fw_short_version(it.version, v, sizeof v);
     if (it.onCard && !it.complete) {
-        if (downloading_into(it.name)) snprintf(out->state, sizeof out->state, LV_SYMBOL_DOWNLOAD " downloading %u %%", static_cast<unsigned>(fwViewService().updaterProgress()));
-        else snprintf(out->state, sizeof out->state, "incomplete download");
+        if (downloading_into(it.name)) snprintf(out->meta, sizeof out->meta, LV_SYMBOL_DOWNLOAD " %u %%", static_cast<unsigned>(fwViewService().updaterProgress()));
+        else snprintf(out->meta, sizeof out->meta, LV_SYMBOL_DOWNLOAD " incomplete");
         out->dim = true;
         return;
     }
     if (!usable(it)) {
-        snprintf(out->state, sizeof out->state, "%s", crosspad::fwPkgVerdictText(it.verdict));
+        snprintf(out->meta, sizeof out->meta, "%s", crosspad::fwPkgVerdictText(it.verdict));
         out->dim = true;
         return;
     }
     if (it.slot && it.slotState == crosspad::FwSlotState::RolledBack) {
-        snprintf(out->state, sizeof out->state, LV_SYMBOL_WARNING " slot %c - did not start", it.slot);   // it did not start last time
+        snprintf(out->meta, sizeof out->meta, LV_SYMBOL_WARNING " did not start");   // last time, in slot it.slot
         out->dim = true;
-        out->edge = true;
-        out->edgeColor = kFwWarn;
+        out->edge = FwEdge::Warn;
         return;
     }
     int o = 0;
-    if (it.running) o = snprintf(out->state, sizeof out->state, LV_SYMBOL_PLAY " running \xC2\xB7 slot %c", it.slot);
-    else if (it.slot) o = snprintf(out->state, sizeof out->state, "slot %c", it.slot);
-    else if (r.runningVersion[0]) o = snprintf(out->state, sizeof out->state, "newer");   // than the running row above it
-    else o = snprintf(out->state, sizeof out->state, "on the card");
-    if (it.community && o > 0 && static_cast<size_t>(o) < sizeof out->state)
-        o += snprintf(out->state + o, sizeof out->state - static_cast<size_t>(o), "  \xC2\xB7  " LV_SYMBOL_WARNING " community");
-    if (it.pinned && o > 0 && static_cast<size_t>(o) < sizeof out->state)
-        snprintf(out->state + o, sizeof out->state - static_cast<size_t>(o), "  \xC2\xB7  " LV_SYMBOL_SAVE " kept");
-    out->edge = it.running || it.community;
-    out->edgeColor = it.running ? CROSSPAD_THEME_PRIMARY : kFwWarn;
+    if (it.running) o = snprintf(out->meta, sizeof out->meta, LV_SYMBOL_PLAY " %s", v[0] ? v : "-");
+    else if (it.slot) o = snprintf(out->meta, sizeof out->meta, "%s \xC2\xB7 slot %c", v[0] ? v : "-", it.slot);
+    else if (r.runningVersion[0]) o = snprintf(out->meta, sizeof out->meta, "%s \xC2\xB7 newer", v);   // than the one running
+    else o = snprintf(out->meta, sizeof out->meta, "%s", v[0] ? v : "-");
+    if (it.community && o > 0 && static_cast<size_t>(o) < sizeof out->meta)
+        o += snprintf(out->meta + o, sizeof out->meta - static_cast<size_t>(o), " " LV_SYMBOL_WARNING);   // as the Store marks it
+    if (it.pinned && o > 0 && static_cast<size_t>(o) < sizeof out->meta)
+        snprintf(out->meta + o, sizeof out->meta - static_cast<size_t>(o), " " LV_SYMBOL_SAVE);
+    if (it.running) out->edge = FwEdge::Primary;
+    else if (it.community) out->edge = FwEdge::Warn;
 }
 
 static FwTarget target_of(const FwLibItem& it) {
@@ -275,16 +275,23 @@ static FwTarget target_of(const FwLibItem& it) {
     return t;
 }
 
-static const Row* row_of(lv_event_t* e) {
-    const auto i = static_cast<size_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
-    return i < s.rowCount ? &s.rows[i] : nullptr;
+static const Row* row_at(uint32_t index) { return index < s.rowCount ? &s.rows[index] : nullptr; }
+
+static void fill_cb(lv_obj_t* tile, uint32_t index, void*) {
+    const Row* r = row_at(index);
+    if (!r) return;
+    TileLook look;
+    look_of(*r, &look);
+    FwTileView view{r->item.displayName, look.meta, look.dim};
+    view.edge = look.edge;
+    fw_tile_show(tile, index, view);
 }
 
 /* Run the kit: what the other slot holds is switched to, what only the card
  * holds is installed into the other slot first. A rolled-back slot whose
  * package is on the card is written afresh -- the cure a retry is not. */
-static void row_clicked_cb(lv_event_t* e) {
-    const Row* r = row_of(e);
+static void clicked_cb(uint32_t index, void*) {
+    const Row* r = row_at(index);
     if (!r) return;
     const FwLibItem& it = r->item;
     if (it.running) {
@@ -307,86 +314,55 @@ static void row_clicked_cb(lv_event_t* e) {
     fw_action_start(act, target_of(it), kFwNetTabStore, s.group);
 }
 
-/* The card opens when the hold ends, not when it is recognised: opened under
- * a held encoder, the release would land on the card's Back (the encoder's
- * release clicks whatever its group has focused by then) and close it again. */
-static void row_long_pressed_cb(lv_event_t* e) {
-    s.heldRow = static_cast<int32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+/* A long press: the kit card (pin, delete, details), opened on the release. */
+static void held_cb(uint32_t index, void*) {
+    if (const Row* r = row_at(index)) fw_kit_card_open(target_of(r->item), kFwNetTabStore);
 }
 
-static void row_released_cb(lv_event_t* e) {
-    const auto i = static_cast<int32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
-    if (s.heldRow != i) return;
-    s.heldRow = -1;
-    if (const Row* r = row_of(e)) fw_kit_card_open(target_of(r->item), kFwNetTabStore);
+static void selected_cb(uint32_t index, void*) {
+    const Row* r = row_at(index);
+    fwViewService().uiSel(r ? static_cast<int32_t>(index) : -1, r ? r->item.kit : nullptr, r ? r->item.version : nullptr);
 }
 
-static lv_obj_t* row_create(size_t i) {
-    const Row& r = s.rows[i];
-    lv_obj_t* row = lv_button_create(s.box);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_PCT(100), kRowH);
-    lv_obj_set_style_radius(row, kFwRadius, 0);
-    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(row, kFwCell, 0);
-    lv_obj_set_style_bg_color(row, lv_color_lighten(kFwCell, kPressedLighten), LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(row, kFwText, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(row, kFocusBorder, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_pad_hor(row, kTextInset, 0);
-    void* user = reinterpret_cast<void*>(static_cast<uintptr_t>(i));
-    lv_obj_add_event_cb(row, row_clicked_cb, LV_EVENT_SHORT_CLICKED, user);
-    lv_obj_add_event_cb(row, row_long_pressed_cb, LV_EVENT_LONG_PRESSED, user);
-    lv_obj_add_event_cb(row, row_released_cb, LV_EVENT_RELEASED, user);
-
-    // The map's cell: the edge, the name over its state, the version on the right.
-    RowLook look;
-    look_of(r, &look);
-    fw_stripe_set(fw_stripe(row), look.edge, look.edgeColor);
-    lv_obj_t* name = lv_label_create(row);
-    lv_obj_add_style(name, fw_views_title_style(), 0);
-    if (look.dim) lv_obj_set_style_text_color(name, kFwDim, 0);
-    lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(name, LV_PCT(70));
-    lv_label_set_text(name, r.item.displayName);
-    lv_obj_align(name, LV_ALIGN_TOP_LEFT, 0, kLineInset);
-    lv_obj_t* state = lv_label_create(row);
-    lv_obj_add_style(state, fw_views_dim_style(), 0);
-    lv_label_set_text(state, look.state);
-    lv_obj_align(state, LV_ALIGN_BOTTOM_LEFT, 0, -kLineInset);
-    lv_obj_t* v = lv_label_create(row);
-    lv_obj_add_style(v, fw_views_dim_style(), 0);
-    lv_label_set_text(v, r.item.version[0] ? r.item.version : "-");
-    lv_obj_align(v, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_t* labels[] = {name, state, v};
-    for (lv_obj_t* l : labels) lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
-    if (s.group) lv_group_add_obj(s.group, row);
-    return row;
+static bool icon_for(uint32_t index, FwIconKey* key) {
+    const Row* r = row_at(index);
+    if (!r || r->item.icon == crosspad_gui::FwIconSrc::None) return false;
+    if (r->item.icon == crosspad_gui::FwIconSrc::Package) crosspad_gui::fw_text::copy(key->pkg, r->item.name, sizeof key->pkg);
+    crosspad_gui::fw_text::copy(key->kit, r->item.kit, sizeof key->kit);
+    crosspad_gui::fw_text::copy(key->version, r->item.version, sizeof key->version);
+    return true;
 }
 
-/* The row the encoder is on, -1 when it is elsewhere. */
-static int32_t focused_row(void) {
-    lv_obj_t* f = s.group ? lv_group_get_focused(s.group) : nullptr;
-    return f && lv_obj_get_parent(f) == s.box ? lv_obj_get_index(f) : -1;
+static void window_cb(void*) {
+    if (s.grid) fw_tile_icons_sync(s.grid, icon_for);
 }
+
+static void grid_deleted_cb(lv_event_t*) { s.grid = nullptr; }
 
 static void rebuild(void) {
     FwLibrarySnap* lib = fwViewService().library();
-    if (!lib) return;
-    const int32_t wasRow = focused_row();
+    if (!lib || !s.grid) return;
     group_rows(collect(*lib));
-    s.heldRow = -1;
-    lv_obj_clean(s.box);   // from the timer, never an event of these rows: deleting them now is safe
-    for (size_t i = 0; i < s.rowCount; ++i) row_create(i);
+    s.boardCount = 0;
+    while (s.boardCount < s.rowCount && s.rows[s.boardCount].item.slot) ++s.boardCount;
+    crosspad_gui::TileGridSection sections[2];
+    uint8_t n = 0;
+    if (s.boardCount) sections[n++] = {"ON THIS BOARD", static_cast<uint32_t>(s.boardCount)};
+    if (s.rowCount > s.boardCount) sections[n++] = {"ON THE SD CARD", static_cast<uint32_t>(s.rowCount - s.boardCount)};
+    crosspad_gui::ui_tile_grid_set_sections(s.grid, sections, n);   // keeps the selection, clamped
+    crosspad_gui::ui_tile_grid_refill_all(s.grid);
     lv_obj_add_flag(s.status, LV_OBJ_FLAG_HIDDEN);
-    if (s.rowCount == 0) {
-        lv_label_set_text(s.status, "No firmware on the SD card");
-        lv_obj_remove_flag(s.status, LV_OBJ_FLAG_HIDDEN);
-    }
-    if (wasRow >= 0 && s.rowCount > 0) {
-        const auto last = static_cast<int32_t>(s.rowCount) - 1;
-        lv_group_focus_obj(lv_obj_get_child(s.box, wasRow < last ? wasRow : last));
-    }
     fwViewService().uiItems(static_cast<uint32_t>(s.rowCount));
+    window_cb(nullptr);
+}
+
+/* The encoder onto the first kit once there are kits, unless it is on
+ * something of the caller's already (an app key of More's). */
+static void focus_first_tile(void) {
+    if (!s.group || !s.grid || s.rowCount == 0) return;
+    lv_obj_t* f = lv_group_get_focused(s.group);
+    if (f && lv_obj_get_parent(f) != s.grid) return;
+    crosspad_gui::ui_tile_grid_select(s.grid, 0, true);
 }
 
 /* No snapshot and nothing on its way: the scan failed or was never queued. */
@@ -403,7 +379,7 @@ static void retry_first_scan(void) {
 }
 
 static void tick_cb(lv_timer_t*) {
-    if (!s_open) return;
+    if (!s_open || !s.grid) return;
     fw_views_poll();   // the card's answers, a kit card's refresh, a pending press's outcome
     const uint32_t gen = fwViewService().libraryGen();
     const uint32_t updaterGen = fw_views_updater_gen();
@@ -414,31 +390,36 @@ static void tick_cb(lv_timer_t*) {
         }
         s.libGen = gen;
         s.updaterGen = updaterGen;
+        const bool first = !s.built;
         s.built = true;
         rebuild();
+        if (first) focus_first_tile();
+        return;
     }
+    // A download's percentage; tiles whose text did not change repaint nothing.
+    if (fwViewService().updaterState() == FwUpdaterState::Downloading) crosspad_gui::ui_tile_grid_refill_all(s.grid);
+    window_cb(nullptr);   // icons the worker's full queue refused before are asked again
 }
 
-void fw_sd_kits_build(lv_obj_t* list, lv_group_t* group) {
-    if (s_open || !list || !crosspad_gui::hasFwViewService()) return;
+void fw_sd_kits_build(lv_obj_t* parent, lv_group_t* group) {
+    if (s_open || !parent || !crosspad_gui::hasFwViewService()) return;
     s_open = true;
     fw_views_acquire();
     memset(&s, 0, sizeof s);   // in place: a value-initialised temporary would be ~11 kB of the LVGL task's stack
     s.group = group;
-    s.heldRow = -1;
-    lv_obj_t* head = lv_label_create(list);
-    lv_obj_add_style(head, fw_views_text_style(), 0);
-    lv_obj_set_style_text_color(head, kFwDim, 0);
-    lv_obj_set_style_pad_top(head, kTextInset / 2, 0);
-    lv_label_set_text(head, "FIRMWARE ON THE SD CARD  -  hold for details");
-    s.status = lv_label_create(list);
-    lv_obj_set_style_text_color(s.status, kFwDim, 0);
+    s.status = lv_label_create(parent);
+    lv_obj_add_style(s.status, fw_views_dim_style(), 0);
     lv_label_set_text(s.status, "Reading the SD card...");
-    s.box = lv_obj_create(list);
-    lv_obj_remove_style_all(s.box);
-    lv_obj_set_size(s.box, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(s.box, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s.box, kFwPad, 0);
+    crosspad_gui::TileGridConfig cfg;
+    cfg.fill = fill_cb;
+    cfg.clicked = clicked_cb;
+    cfg.held = held_cb;
+    cfg.selected = selected_cb;
+    cfg.window = window_cb;
+    cfg.emptyText = "No firmware on the SD card";
+    s.grid = fw_grid_create(parent, group, cfg, 0);
+    lv_obj_set_flex_grow(s.grid, 1);   // the rest of the column, whatever the caller put above
+    lv_obj_add_event_cb(s.grid, grid_deleted_cb, LV_EVENT_DELETE, nullptr);
     fwViewService().uiTab("more");
     fwViewService().uiItems(0);
     s.libGen = fwViewService().libraryGen();
@@ -449,15 +430,54 @@ void fw_sd_kits_build(lv_obj_t* list, lv_group_t* group) {
     s.timer = lv_timer_create(tick_cb, kTickMs, nullptr);
 }
 
+lv_obj_t* fw_sd_kits_grid(void) { return s_open ? s.grid : nullptr; }
+
 void fw_sd_kits_close(void) {
     if (!s_open) return;
     s_open = false;
     if (s.timer) lv_timer_delete(s.timer);
     fw_actions_forget();   // first: an open confirm hands the encoder back to the card it came from
     fw_kit_card_close();
+    if (s.grid) {
+        lv_obj_remove_event_cb(s.grid, grid_deleted_cb);
+        fw_tile_icons_release(s.grid);
+    }
     memset(&s, 0, sizeof s);
     fwViewService().uiReset();
     fw_views_release();
+}
+
+/* "Load App from SD": the tiles as an app's page, with an encoder group of its
+ * own (the framework gives the encoder back after the destroy). */
+static lv_group_t* s_appGroup;
+
+lv_obj_t* fw_sd_app_create(lv_obj_t* parent) {
+    lv_obj_t* root = lv_obj_create(parent);
+    lv_obj_remove_style_all(root);
+    lv_obj_set_size(root, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(root, kFwBg, 0);
+    lv_obj_set_style_pad_all(root, kFwPad, 0);
+    lv_obj_set_style_pad_row(root, kFwPad, 0);
+    lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
+    lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    fw_page_head(root, FW_SD_APP_NAME, "hold a kit: details");
+    if (lv_indev_t* enc = crosspad_gui::getGuiPlatform().getNavigationEncoder()) {
+        s_appGroup = lv_group_create();
+        lv_group_set_wrap(s_appGroup, true);
+        lv_indev_set_group(enc, s_appGroup);
+    }
+    fw_sd_kits_build(root, s_appGroup);
+    return root;
+}
+
+void fw_sd_app_destroy(lv_obj_t* root) {
+    fw_sd_kits_close();
+    if (s_appGroup) {
+        lv_group_delete_deferred(s_appGroup);
+        s_appGroup = nullptr;
+    }
+    if (root) lv_obj_delete_async(root);
 }
 
 #endif // USE_LVGL

@@ -21,6 +21,20 @@ Requires crosspad-core 2.51.0 (`FwCategory`, `FwKitDetail::appVersions`,
   the kit card's keys under its head with tier/channel/size tags; More's
   firmware rows with the state in words. An unasked network-mode offer is not
   repeated for 10 minutes (a tab flipped back asked again each time).
+- More as a page (2026-12-08): a head, the apps no pad opens as keys two a row
+  (none: nothing, no "No other apps"), then the SD card's firmware as the
+  Store's tiles with icons, under *On this board* (the slots) and *On the SD
+  card*. The same tiles are **Load App from SD** (`fw_sd_app_create()` /
+  `fw_sd_app_destroy()`, `FW_SD_APP_NAME`) for the grid and list home screens;
+  More leaves that entry out. `fw_sd_kits_build()` now takes a flex column and
+  adds a status line and the grid; `fw_sd_kits_grid()`. `mode_more_build()`
+  returns the keys' container, nullptr when there are no apps.
+  `TileGridConfig::held` (a long press, reported on its release, its click
+  swallowed), `FwTileView::edge` (`FwEdge`, was `onCard`/`community`),
+  `fw_short_version()` (`1.1.5-5-gaf6d0d8-dirty` -> `1.1.5+5*`),
+  `fw_page_head()`. The list home screen shows the entry after Firmware
+  (`ic_sd.png`); on the icon grid a name wider than its tile ends in dots and
+  scrolls whole while the tile has the focus.
 - Firmware app: the **Library tab is gone**. What is on the SD card is run
   from More on the home map (`fw/fw_sd_kits.h`): one row per kit at its newest
   version on the card or in a slot, the running kit first; a click runs it (a

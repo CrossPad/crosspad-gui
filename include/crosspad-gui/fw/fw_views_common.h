@@ -45,16 +45,30 @@ lv_obj_t *fw_panel(lv_obj_t *parent);
 lv_obj_t *fw_stripe(lv_obj_t *parent);
 void fw_stripe_set(lv_obj_t *stripe, bool shown, lv_color_t color);
 
+/** A page's head row: `title` (montserrat_14) on the left, a dim `hint` on the
+ *  right (nullptr: none). Local styles: usable before fw_views_acquire(). */
+lv_obj_t *fw_page_head(lv_obj_t *parent, const char *title, const char *hint);
+
 /** A small rounded tag: `color` text on a faint fill of the same colour. */
 lv_obj_t *fw_tag(lv_obj_t *parent, const char *text, lv_color_t color);
+
+/** The coloured edge of a tile or row. */
+enum class FwEdge : uint8_t {
+    None,
+    Primary,   // the theme colour: on the card (Store), running (More)
+    Warn,      // amber: community firmware, a slot that did not start
+};
 
 struct FwTileView {
     const char *name;
     const char *meta;   /* version and badges, or why it cannot be used */
     bool dim;
-    bool onCard = false;      /* the tile's edge in the theme colour */
-    bool community = false;   /* the tile's edge amber (wins over onCard) */
+    FwEdge edge = FwEdge::None;
 };
+
+/** A version short enough for a tile: a build between tags ("1.1.5-5-gaf6d0d8",
+ *  git describe) as "1.1.5+5", "-dirty" as a trailing '*'; anything else as given. */
+void fw_short_version(const char *version, char *out, size_t n);
 
 struct FwIconKey {
     char pkg[crosspad::kFwPackageNameMax];
