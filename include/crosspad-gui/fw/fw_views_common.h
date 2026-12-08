@@ -64,6 +64,7 @@ struct FwTileView {
     const char *meta;   /* version and badges, or why it cannot be used */
     bool dim;
     FwEdge edge = FwEdge::None;
+    const char *note = nullptr;   /* a third line in the theme colour ("> 2.0.0 available"); nullptr: none */
 };
 
 /** A version short enough for a tile: a build between tags ("1.1.5-5-gaf6d0d8",

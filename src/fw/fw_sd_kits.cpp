@@ -42,6 +42,7 @@ namespace {
 struct Row {
     FwLibItem item;                                  // the kit's newest version, slots merged in
     char runningVersion[crosspad::kFwPkgVersionMax];   // this kit's version running now when it is not `item`, else "" (sorts it beside the running row)
+    char update[kShortVersionMax];   // the cached catalog's newer version of the kit (its channel), short; "" when none
 };
 
 struct SdKits {
@@ -51,6 +52,7 @@ struct SdKits {
     lv_timer_t* timer;
     uint32_t libGen;
     uint32_t updaterGen;
+    uint32_t storeGen;
     bool built;
     uint8_t scanTries;
     uint32_t lastScanTick;
@@ -58,10 +60,11 @@ struct SdKits {
     size_t boardCount;   // rows[0 .. boardCount) are in a slot: "On this board"
     Row rows[kItemsMax];
     FwLibItem scratch[kItemsMax];   // the card's items with the slots merged in, before grouping by kit
+    crosspad::FwOwned owned[kItemsMax];   // one kit's copies, asked of the catalog
 };
 }  // namespace
 
-/* PSRAM: ~11 kB that nothing on this screen needs fast. */
+/* PSRAM: ~14 kB that nothing on this screen needs fast. */
 CROSSPAD_GUI_PSRAM_BSS static SdKits s;
 static bool s_open;
 
@@ -224,6 +227,7 @@ static bool downloading_into(const char* name) {
  * tags is shortened (fw_short_version) and community is the Store's mark. */
 struct TileLook {
     char meta[kMetaMax];
+    char note[kMetaMax];
     bool dim;          // cannot be run as it is
     FwEdge edge;
 };
@@ -261,6 +265,7 @@ static void look_of(const Row& r, TileLook* out) {
         snprintf(out->meta + o, sizeof out->meta - static_cast<size_t>(o), " " LV_SYMBOL_SAVE);
     if (it.running) out->edge = FwEdge::Primary;
     else if (it.community) out->edge = FwEdge::Warn;
+    if (r.update[0]) snprintf(out->note, sizeof out->note, LV_SYMBOL_RIGHT " %s available", r.update);
 }
 
 static FwTarget target_of(const FwLibItem& it) {
@@ -284,6 +289,7 @@ static void fill_cb(lv_obj_t* tile, uint32_t index, void*) {
     look_of(*r, &look);
     FwTileView view{r->item.displayName, look.meta, look.dim};
     view.edge = look.edge;
+    view.note = look.note;
     fw_tile_show(tile, index, view);
 }
 
@@ -339,10 +345,37 @@ static void window_cb(void*) {
 
 static void grid_deleted_cb(lv_event_t*) { s.grid = nullptr; }
 
+static bool is_beta(const char* kit, void*) { return fwViewService().channelBeta(kit); }
+
+/* Each row's kit against the cached catalog (no network): a version newer than
+ * every copy the board and the card hold, in the kit's channel, is the row's update. */
+static void mark_updates(size_t n) {
+    const crosspad::FwStore* store = fwViewService().store();
+    for (size_t r = 0; r < s.rowCount; ++r) {
+        Row& row = s.rows[r];
+        row.update[0] = '\0';
+        if (!store || !row.item.kit[0]) continue;
+        crosspad::FwOwned* owned = s.owned;
+        size_t count = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const FwLibItem& it = s.scratch[i];
+            if (strcmp(it.kit, row.item.kit) != 0) continue;
+            crosspad_gui::fw_text::copy(owned[count].kit, it.kit, sizeof owned[count].kit);
+            crosspad_gui::fw_text::copy(owned[count].version, it.version, sizeof owned[count].version);
+            ++count;
+        }
+        crosspad::FwUpdateRow up;
+        if (crosspad::fwStoreUpdates(*store, owned, count, is_beta, nullptr, &up, 1) == 1)
+            fw_short_version(fw_strip_v(store->kits[up.kit].versions[up.version].version), row.update, sizeof row.update);
+    }
+}
+
 static void rebuild(void) {
     FwLibrarySnap* lib = fwViewService().library();
     if (!lib || !s.grid) return;
-    group_rows(collect(*lib));
+    const size_t items = collect(*lib);
+    group_rows(items);
+    mark_updates(items);
     s.boardCount = 0;
     while (s.boardCount < s.rowCount && s.rows[s.boardCount].item.slot) ++s.boardCount;
     crosspad_gui::TileGridSection sections[2];
@@ -383,13 +416,15 @@ static void tick_cb(lv_timer_t*) {
     fw_views_poll();   // the card's answers, a kit card's refresh, a pending press's outcome
     const uint32_t gen = fwViewService().libraryGen();
     const uint32_t updaterGen = fw_views_updater_gen();
-    if (gen != s.libGen || updaterGen != s.updaterGen || !s.built) {
+    const uint32_t storeGen = fwViewService().storeGen();
+    if (gen != s.libGen || updaterGen != s.updaterGen || storeGen != s.storeGen || !s.built) {
         if (!fwViewService().library()) {
             retry_first_scan();
             return;
         }
         s.libGen = gen;
         s.updaterGen = updaterGen;
+        s.storeGen = storeGen;
         const bool first = !s.built;
         s.built = true;
         rebuild();
@@ -405,7 +440,8 @@ void fw_sd_kits_build(lv_obj_t* parent, lv_group_t* group) {
     if (s_open || !parent || !crosspad_gui::hasFwViewService()) return;
     s_open = true;
     fw_views_acquire();
-    memset(&s, 0, sizeof s);   // in place: a value-initialised temporary would be ~11 kB of the LVGL task's stack
+    fw_views_want_store(true);   // the cached catalog: which kits have a newer version
+    memset(&s, 0, sizeof s);   // in place: a value-initialised temporary would be ~14 kB of the LVGL task's stack
     s.group = group;
     s.status = lv_label_create(parent);
     lv_obj_add_style(s.status, fw_views_dim_style(), 0);
@@ -424,6 +460,7 @@ void fw_sd_kits_build(lv_obj_t* parent, lv_group_t* group) {
     fwViewService().uiItems(0);
     s.libGen = fwViewService().libraryGen();
     s.updaterGen = fw_views_updater_gen();
+    s.storeGen = fwViewService().storeGen();
     s.scanTries = 1;
     s.lastScanTick = lv_tick_get();
     fwViewService().scanLibrary();
@@ -444,6 +481,7 @@ void fw_sd_kits_close(void) {
     }
     memset(&s, 0, sizeof s);
     fwViewService().uiReset();
+    fw_views_want_store(false);
     fw_views_release();
 }
 

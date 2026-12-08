@@ -153,6 +153,38 @@ TEST_CASE("fw sd kits: one row per kit at its newest version, the running kit fi
     CHECK(f.svc.uiTabV == "-");
 }
 
+TEST_CASE("fw sd kits: a kit the catalog has a newer version of says so", "[fw_views]") {
+    FwFixture f;
+    f.svc.addPackage("sampler", "1.1.0", "Sampler");
+    f.svc.addPackage("alpha", "1.0.0", "Alpha");
+    f.svc.setSlot(0, FwSlotState::Confirmed, true, "sampler-1.1.0", "sampler", "v1.1.0");
+    auto& k = f.svc.addStoreKit("sampler", "Sampler", FwTier::Official);
+    f.svc.addStoreVersion(k, "1.1.0", FwChannel::Stable, FwTier::Official);
+    f.svc.addStoreVersion(k, "2.0.0", FwChannel::Stable, FwTier::Official);
+    f.svc.addStoreVersion(k, "2.1.0-beta", FwChannel::Beta, FwTier::Official);   // another channel: not offered
+    auto& a = f.svc.addStoreKit("alpha", "Alpha", FwTier::Official);
+    f.svc.addStoreVersion(a, "1.0.0", FwChannel::Stable, FwTier::Official);
+    lv_obj_t* list = more_list(f.page);
+
+    fw_sd_kits_build(list, f.group);
+    for (int i = 0; i < 4; ++i) f.advance(kTickMs);
+
+    lv_obj_t* grid = fw_sd_kits_grid();
+    REQUIRE(grid != nullptr);
+    lv_obj_t* sampler = crosspad_gui::ui_tile_grid_tile_of(grid, 0);
+    CHECK(find_label(sampler, LV_SYMBOL_PLAY " 1.1.0") != nullptr);
+    lv_obj_t* note = find_label(sampler, LV_SYMBOL_RIGHT " 2.0.0 available");   // whole: not cut with dots
+    REQUIRE(note != nullptr);
+    CHECK(shown(note));
+    lv_obj_t* alpha = crosspad_gui::ui_tile_grid_tile_of(grid, 1);
+    CHECK(find_label(alpha, "Alpha") != nullptr);
+    CHECK(find_label(alpha, LV_SYMBOL_RIGHT " 1.0.0 available") == nullptr);   // up to date: no note
+    f.snapshot("fw_sd_kits_update");
+
+    fw_sd_kits_close();
+    CHECK(f.svc.opens == f.svc.closes);
+}
+
 TEST_CASE("fw sd kits: official firmware runs without a question, community is warned about once", "[fw_views]") {
     FwFixture f;
     f.svc.addPackage("sampler", "1.1.0", "Sampler");
@@ -611,6 +643,18 @@ TEST_CASE("fw kit card: the buttons are fwCardPlan's", "[fw_views]") {
         CHECK(f.svc.pins[0] == "sampler-1.0.0=0");
         f.tick(fw_store_view_refresh);
         CHECK(shown(card_button("Delete from card")));
+        // Each key holds its text: a row too narrow for all of them wraps.
+        lv_obj_update_layout(crosspad_gui::getOverlayParent());
+        lv_obj_t* row = lv_obj_get_parent(card_button("Delete from card"));
+        int keys = 0;
+        for (uint32_t i = 0; i < lv_obj_get_child_count(row); ++i) {
+            lv_obj_t* b = lv_obj_get_child(row, static_cast<int32_t>(i));
+            if (!shown(b)) continue;
+            ++keys;
+            INFO(lv_label_get_text(lv_obj_get_child(b, 0)));
+            CHECK(lv_obj_get_width(lv_obj_get_child(b, 0)) <= lv_obj_get_content_width(b));
+        }
+        CHECK(keys >= 3);
     }
     fw_store_view_close();
 }

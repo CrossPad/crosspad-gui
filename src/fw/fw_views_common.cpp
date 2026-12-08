@@ -35,6 +35,10 @@ static constexpr int32_t kTextX = kTilePad + kIconSide + 2 * kTilePad;   // name
 static constexpr int32_t kTextW = 58;        // % of the tile: what is right of the icon, less a margin
 static constexpr int32_t kNameY = 9;
 static constexpr int32_t kMetaY = 29;
+/* With a note under the version the three lines move up to fit the tile. */
+static constexpr int32_t kNameNoteY = 4;
+static constexpr int32_t kMetaNoteY = 22;
+static constexpr int32_t kNoteY = 36;
 static constexpr int32_t kButtonPadH = 10;
 static constexpr int32_t kPanelPad = 8;
 static constexpr int32_t kTagPadH = 5;
@@ -60,6 +64,7 @@ struct TileState {
     lv_obj_t* letter;
     lv_obj_t* name;
     lv_obj_t* meta;
+    lv_obj_t* note;
     lv_obj_t* stripe;
 };
 
@@ -314,6 +319,14 @@ static void tile_create(lv_obj_t* tile, void*) {
     lv_label_set_long_mode(st->meta, LV_LABEL_LONG_DOT);
     lv_obj_set_size(st->meta, LV_PCT(kTextW), lv_font_get_line_height(&lv_font_montserrat_10));
     lv_label_set_text(st->meta, "");
+    st->note = lv_label_create(tile);
+    lv_obj_add_style(st->note, &s_dim, 0);
+    lv_obj_set_style_text_color(st->note, CROSSPAD_THEME_PRIMARY, 0);
+    lv_obj_align(st->note, LV_ALIGN_TOP_LEFT, kTextX, kNoteY);
+    lv_label_set_long_mode(st->note, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(st->note, LV_PCT(kTextW), lv_font_get_line_height(&lv_font_montserrat_10));
+    lv_label_set_text(st->note, "");
+    lv_obj_add_flag(st->note, LV_OBJ_FLAG_HIDDEN);
     st->stripe = fw_stripe(tile);
     lv_obj_set_height(st->stripe, kTileH - 2 * kTilePad);
     lv_obj_add_event_cb(tile, tile_deleted_cb, LV_EVENT_DELETE, nullptr);
@@ -352,6 +365,14 @@ void fw_tile_show(lv_obj_t* tile, uint32_t index, const FwTileView& v) {
     set_text(st->letter, letter);
     set_text(st->name, v.name);
     set_text(st->meta, v.meta);
+    const bool note = v.note && v.note[0];
+    set_text(st->note, note ? v.note : "");
+    if (lv_obj_has_flag(st->note, LV_OBJ_FLAG_HIDDEN) == note) {   // a refill that keeps the layout moves nothing
+        if (note) lv_obj_remove_flag(st->note, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(st->note, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_align(st->name, LV_ALIGN_TOP_LEFT, kTextX, note ? kNameNoteY : kNameY);
+        lv_obj_align(st->meta, LV_ALIGN_TOP_LEFT, kTextX, note ? kMetaNoteY : kMetaY);
+    }
     fw_stripe_set(st->stripe, v.edge != FwEdge::None, v.edge == FwEdge::Warn ? kFwWarn : CROSSPAD_THEME_PRIMARY);
     const lv_opa_t opa = v.dim ? LV_OPA_50 : LV_OPA_COVER;
     if (lv_obj_get_style_opa(tile, LV_PART_MAIN) != opa) lv_obj_set_style_opa(tile, opa, 0);   // a refill repaints nothing that stayed

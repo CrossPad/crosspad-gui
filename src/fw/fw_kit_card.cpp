@@ -424,6 +424,18 @@ static bool primary_act(crosspad_gui::FwCardAct act) {
            act == crosspad_gui::kFwActInstall || act == crosspad_gui::kFwActResume;
 }
 
+/* A growing key in a wrapping row: flex sizes a growing item from its
+ * min_width, never from its text, so without one every key shares the row and
+ * "Delete from card" runs out of its key. With it a row too narrow wraps. */
+static void keep_text_width(lv_obj_t * b) {
+    lv_obj_t * l = lv_obj_get_child(b, 0);
+    lv_point_t size;
+    lv_text_get_size(&size, lv_label_get_text(l), lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX,
+                     LV_TEXT_FLAG_NONE);
+    lv_obj_set_style_min_width(
+        b, size.x + lv_obj_get_style_pad_left(b, LV_PART_MAIN) + lv_obj_get_style_pad_right(b, LV_PART_MAIN), 0);
+}
+
 static lv_obj_t * box(lv_obj_t * parent, lv_flex_flow_t flow, int32_t gap) {
     lv_obj_t * b = lv_obj_create(parent);
     lv_obj_remove_style_all(b);
@@ -485,6 +497,7 @@ static void build(void) {
         s.buttons[i] = fw_button(actions, fw_action_label(act),
                                  primary_act(act) ? FwButtonKind::Primary : FwButtonKind::Normal, s.group);
         lv_obj_set_flex_grow(s.buttons[i], 1);
+        keep_text_width(s.buttons[i]);
         if (act == crosspad_gui::kFwActDelete) lv_obj_set_style_text_color(s.buttons[i], kDanger, 0);
         lv_obj_add_event_cb(s.buttons[i], action_cb, LV_EVENT_CLICKED, reinterpret_cast<void *>(static_cast<uintptr_t>(act)));
         lv_obj_add_flag(s.buttons[i], LV_OBJ_FLAG_HIDDEN);
