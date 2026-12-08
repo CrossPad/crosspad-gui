@@ -156,6 +156,13 @@ static void button_click_cb(lv_event_t* e) {
     s_config.on_select(app_ptr, app_container);
 }
 
+// The focused tile's name scrolls when it does not fit; the others end in dots.
+static void name_focus_cb(lv_event_t* e) {
+    auto* label = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
+    const bool focused = lv_event_get_code(e) == LV_EVENT_FOCUSED;
+    lv_label_set_long_mode(label, focused ? LV_LABEL_LONG_SCROLL_CIRCULAR : LV_LABEL_LONG_DOT);
+}
+
 lv_obj_t* launcher_create_button_grid(
     lv_obj_t* parent,
     const LauncherAppInfo* apps,
@@ -212,10 +219,17 @@ lv_obj_t* launcher_create_button_grid(
         lv_obj_add_event_cb(btn, button_click_cb, LV_EVENT_CLICKED, info.app_ptr);
 
         if (s_config.show_names) {
+            // A name wider than the tile ("Load App from SD") ends in dots and
+            // scrolls whole while the tile has the focus; one label moves at a time.
             lv_obj_t* label = lv_label_create(btn);
             lv_obj_set_style_text_font(label, &lv_font_montserrat_10, 0);
+            lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+            lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+            lv_obj_set_size(label, s_config.button_size, lv_font_get_line_height(&lv_font_montserrat_10));   // one line: dots need a height
             lv_label_set_text(label, info.name);
             lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, 5);
+            lv_obj_add_event_cb(btn, name_focus_cb, LV_EVENT_FOCUSED, label);
+            lv_obj_add_event_cb(btn, name_focus_cb, LV_EVENT_DEFOCUSED, label);
         }
     }
 

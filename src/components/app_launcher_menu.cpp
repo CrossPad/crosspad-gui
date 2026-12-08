@@ -3,6 +3,7 @@
 
 #include "crosspad-gui/components/app_launcher.h"
 #include "crosspad-gui/components/app_orchestrator.h"
+#include "crosspad-gui/fw/fw_sd_kits.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
@@ -77,6 +78,7 @@ const MenuLook kLooks[] = {
     {"Mixer",        "Mixer",        "ic_mixer.png"},
     {"DawControl",   "DAW Control",  nullptr},
     {"Firmware",     "Firmware",     "ic_update.png"},
+    {FW_SD_APP_NAME, FW_SD_APP_NAME, "ic_sd.png"},
     {"Instructions", "Instructions", "ic_help.png"},
     {"Settings",     "Settings",     "ic_settings.png"},
     {"Power OFF",    "Power",        "ic_power.png"},

@@ -3,6 +3,7 @@
 
 #include "crosspad-gui/fw/fw_store_view.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
@@ -11,6 +12,7 @@
 #include "crosspad-gui/fw/fw_updates_view.h"
 #include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/platform/psram_placement.h"
+#include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad/fw/FwStore.hpp"
 #include "crosspad/fw/Semver.hpp"
 #include "fw_text.h"
@@ -26,13 +28,31 @@ using crosspad_gui::kFwuVersionMax;
 static constexpr size_t kMetaMax = 64;
 static constexpr size_t kStatusMax = 128;
 static constexpr size_t kDateMax = 16;    // "2026-10-02"
-static constexpr int32_t kStatusH = 26;   // two lines of montserrat_10
+static constexpr int32_t kStatusH = 13;   // one line of montserrat_10
+static constexpr int32_t kFilterH = 24;   // the shelves and the Community switch
+static constexpr int32_t kShelfPadH = 10;
+static constexpr int32_t kSegmentInset = 2;
+static constexpr int32_t kSwitchW = 34;
+static constexpr int32_t kSwitchH = 18;
 static constexpr uint8_t kSectionCount = 2;
+
+/* The Store's shelves, in the order their buttons stand. */
+struct Shelf {
+    crosspad::FwCategory category;
+    const char* title;
+};
+static constexpr Shelf kShelves[crosspad::kFwCategoryCount] = {
+    {crosspad::FwCategory::Music, "Music"},
+    {crosspad::FwCategory::Tools, "Tools"},
+    {crosspad::FwCategory::Games, "Games"},
+};
 
 namespace {
 struct StoreView {
     lv_obj_t* root;
     lv_obj_t* status;
+    lv_obj_t* shelfBtn[crosspad::kFwCategoryCount];
+    lv_obj_t* communitySw;
     lv_obj_t* grid;
     lv_group_t* group;
     lv_obj_t* focusAtBuild;   // where the encoder was when the tab opened (compared, never used)
@@ -49,6 +69,9 @@ struct StoreView {
 
 /* PSRAM: nothing on this screen needs fast RAM. */
 CROSSPAD_GUI_PSRAM_BSS static StoreView s;
+/* The shelf and the Community switch outlive a visit: the Store opens where it was left. */
+static crosspad::FwCategory s_shelf = crosspad::FwCategory::Music;
+static bool s_community;
 
 static const crosspad::FwStoreKit* kit_at(uint32_t index, const crosspad::FwStoreVersion** v) {
     const crosspad::FwStore* store = fwViewService().store();
@@ -90,7 +113,10 @@ static void fill_cb(lv_obj_t* tile, uint32_t index, void*) {
                  on_card(k->kit, v->version) ? " " LV_SYMBOL_OK : "",
                  v->tier == crosspad::FwTier::Community ? " " LV_SYMBOL_WARNING : "");
     }
-    fw_tile_show(tile, index, FwTileView{k->displayName, meta, false});
+    FwTileView view{k->displayName, meta, false};
+    if (v->tier == crosspad::FwTier::Community) view.edge = FwEdge::Warn;
+    else if (on_card(k->kit, v->version)) view.edge = FwEdge::Primary;
+    fw_tile_show(tile, index, view);
 }
 
 static bool icon_for(uint32_t index, FwIconKey* key) {
@@ -163,7 +189,7 @@ static void status_text(char* out, size_t n) {
     fwViewService().updaterError(err, sizeof err);
     const char* why = wifi[0] ? wifi : (fwViewService().updaterState() == FwUpdaterState::Failed ? err : "");
     if (why[0] && o > 0 && static_cast<size_t>(o) < n)
-        snprintf(out + o, n - static_cast<size_t>(o), "\n%s", fw_updates_error_text(why));
+        snprintf(out + o, n - static_cast<size_t>(o), " - %s", fw_updates_error_text(why));
 }
 
 static void rebuild(void) {
@@ -171,20 +197,32 @@ static void rebuild(void) {
     s.count = 0;
     s.firstCommunity = 0;
     if (store) {
-        s.count = crosspad::fwStoreOrder(*store, s.order, crosspad::kFwCatalogKits, &s.firstCommunity);
-        for (size_t i = 0; i < s.count; ++i) {
-            const crosspad::FwStoreKit& k = store->kits[s.order[i]];
+        // Official then community (fwStoreOrder), only this shelf's, community
+        // only with the switch on.
+        uint8_t all[crosspad::kFwCatalogKits];
+        size_t firstCommunity = 0;
+        const size_t n = crosspad::fwStoreOrder(*store, all, crosspad::kFwCatalogKits, &firstCommunity);
+        s.firstCommunity = SIZE_MAX;
+        for (size_t i = 0; i < n; ++i) {
+            const crosspad::FwStoreKit& k = store->kits[all[i]];
+            if (k.category != s_shelf) continue;
+            if (i >= firstCommunity && !s_community) break;
+            if (i >= firstCommunity && s.firstCommunity == SIZE_MAX) s.firstCommunity = s.count;
             const auto channel = fwViewService().channelBeta(k.kit) ? crosspad::FwChannel::Beta : crosspad::FwChannel::Stable;
-            s.shown[i] = static_cast<int8_t>(crosspad::fwShownVersion(k, channel));
+            s.order[s.count] = all[i];
+            s.shown[s.count] = static_cast<int8_t>(crosspad::fwShownVersion(k, channel));
+            ++s.count;
         }
+        if (s.firstCommunity == SIZE_MAX) s.firstCommunity = s.count;
     }
     lv_obj_t* focused = lv_group_get_focused(s.group);
     const bool onGrid = focused && lv_obj_get_parent(focused) == s.grid;
+    // With the switch off every tile is official: no title over them.
     const crosspad_gui::TileGridSection sections[kSectionCount] = {
-        {"Official", static_cast<uint32_t>(s.firstCommunity)},
+        {s_community ? "Official" : nullptr, static_cast<uint32_t>(s.firstCommunity)},
         {"Community", static_cast<uint32_t>(s.count - s.firstCommunity)},
     };
-    crosspad_gui::ui_tile_grid_set_sections(s.grid, sections, kSectionCount);
+    crosspad_gui::ui_tile_grid_set_sections(s.grid, sections, s_community ? kSectionCount : 1);
     publish();
     const int32_t sel = crosspad_gui::ui_tile_grid_selected(s.grid);
     if (s.count > 0 && !s.selectedOnce) {
@@ -202,6 +240,85 @@ static void rebuild(void) {
         crosspad_gui::ui_tile_grid_select(s.grid, sel >= 0 ? static_cast<uint32_t>(sel) : 0, onGrid);
     }
     window_cb(nullptr);
+}
+
+static void show_shelf(void) {
+    for (size_t i = 0; i < crosspad::kFwCategoryCount; ++i) {
+        lv_obj_t* b = s.shelfBtn[i];
+        if (!b) continue;
+        if (kShelves[i].category == s_shelf) lv_obj_add_state(b, LV_STATE_CHECKED);
+        else lv_obj_remove_state(b, LV_STATE_CHECKED);
+    }
+}
+
+/* A shelf or the switch changed: the grid starts again from its first tile. */
+static void refilter(void) {
+    show_shelf();
+    if (!s.built) return;   // the first catalog builds it
+    rebuild();
+    if (s.count > 0) crosspad_gui::ui_tile_grid_select(s.grid, 0, false);
+}
+
+static void shelf_cb(lv_event_t* e) {
+    const auto i = static_cast<size_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+    if (i >= crosspad::kFwCategoryCount) return;
+    s_shelf = kShelves[i].category;
+    refilter();
+}
+
+static void community_cb(lv_event_t* e) {
+    s_community = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+    refilter();
+}
+
+/* Music / Tools / Games as one segmented key, and the Community switch, before
+ * the grid in the encoder's order (the grid's tiles must be the group's last). */
+static void build_filters(lv_group_t* group) {
+    lv_obj_t* row = lv_obj_create(s.root);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_PCT(100), kFilterH);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, kFwPad, 0);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t* segments = lv_obj_create(row);
+    lv_obj_remove_style_all(segments);
+    lv_obj_set_size(segments, LV_SIZE_CONTENT, kFilterH);
+    lv_obj_set_style_bg_color(segments, kFwCell, 0);
+    lv_obj_set_style_bg_opa(segments, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(segments, kFwRadius, 0);
+    lv_obj_set_style_pad_all(segments, kSegmentInset, 0);
+    lv_obj_set_flex_flow(segments, LV_FLEX_FLOW_ROW);
+    lv_obj_remove_flag(segments, LV_OBJ_FLAG_SCROLLABLE);
+    for (size_t i = 0; i < crosspad::kFwCategoryCount; ++i) {
+        lv_obj_t* b = fw_button(segments, kShelves[i].title, FwButtonKind::Normal, group);
+        lv_obj_set_height(b, LV_PCT(100));
+        lv_obj_set_style_pad_hor(b, kShelfPadH, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(b, kFwDim, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_color(b, CROSSPAD_THEME_PRIMARY, LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(b, kFwBg, LV_STATE_CHECKED);
+        lv_obj_add_event_cb(b, shelf_cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+        s.shelfBtn[i] = b;
+    }
+    lv_obj_t* spacer = lv_obj_create(row);
+    lv_obj_remove_style_all(spacer);
+    lv_obj_set_flex_grow(spacer, 1);
+    lv_obj_t* label = lv_label_create(row);
+    lv_obj_add_style(label, fw_views_dim_style(), 0);
+    lv_label_set_text(label, "Community");
+    s.communitySw = lv_switch_create(row);
+    lv_obj_set_size(s.communitySw, kSwitchW, kSwitchH);
+    lv_obj_set_style_bg_color(s.communitySw, kFwCell, 0);
+    lv_obj_set_style_bg_color(s.communitySw, kFwWarn, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(s.communitySw, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(s.communitySw, kFwText, LV_PART_KNOB);
+    lv_obj_set_style_outline_color(s.communitySw, kFwText, LV_STATE_FOCUS_KEY);
+    if (s_community) lv_obj_add_state(s.communitySw, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(s.communitySw, community_cb, LV_EVENT_VALUE_CHANGED, nullptr);
+    if (group) lv_group_add_obj(group, s.communitySw);
+    show_shelf();
 }
 
 /* The view lets go of everything it holds: icons, the selection, the lease. */
@@ -234,8 +351,9 @@ void fw_store_view_build(lv_obj_t* parent, lv_group_t* group) {
     lv_obj_set_style_pad_row(s.root, kFwPad, 0);
     lv_obj_remove_flag(s.root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s.root, root_deleted_cb, LV_EVENT_DELETE, nullptr);
+    build_filters(group);
     s.status = lv_label_create(s.root);
-    lv_obj_add_style(s.status, fw_views_text_style(), 0);
+    lv_obj_add_style(s.status, fw_views_dim_style(), 0);
     lv_obj_set_size(s.status, LV_PCT(100), kStatusH);
     lv_label_set_long_mode(s.status, LV_LABEL_LONG_DOT);
     lv_label_set_text(s.status, "");
@@ -245,8 +363,8 @@ void fw_store_view_build(lv_obj_t* parent, lv_group_t* group) {
     cfg.clicked = clicked_cb;
     cfg.selected = selected_cb;
     cfg.window = window_cb;
-    cfg.emptyText = "No firmware in the store";
-    s.grid = fw_grid_create(s.root, group, cfg, lv_obj_get_content_height(s.root) - kStatusH - kFwPad);
+    cfg.emptyText = "Nothing on this shelf yet";
+    s.grid = fw_grid_create(s.root, group, cfg, lv_obj_get_content_height(s.root) - kFilterH - kStatusH - 2 * kFwPad);
     s.storeGen = fwViewService().storeGen();
     s.libGen = fwViewService().libraryGen();
     publish();

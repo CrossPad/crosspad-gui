@@ -179,5 +179,7 @@ public:
 /// The platform registers its service before a Firmware view is built.
 void setFwViewService(IFwViewService* service);
 IFwViewService& fwViewService();
+/// A platform registered one: views outside the Firmware app (More's firmware rows) are built only then.
+bool hasFwViewService();
 
 } // namespace crosspad_gui
