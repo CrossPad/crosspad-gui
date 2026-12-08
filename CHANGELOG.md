@@ -6,6 +6,19 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.17.0 — 2026-12-04
+
+- A finger on the screen before the platform is installed no longer resets
+  the board. The firmware attaches the touch callbacks while its boot splash
+  plays and calls `bootstrap()` only after it, up to 6 s later; a press in
+  between ran `gui_touchpad_event_cb()` into the assert of
+  `getGuiPlatform()` (a panic on the LVGL task; on the first boot after an
+  update it rolled the update back). The callback now ignores the touch, the
+  swipe recogniser recognises nothing, and `powerBack()` /
+  `powerToggleQuickSettings()` answer "nothing" until a platform is there.
+- `guiPlatformOrNull()` (`platform/IGuiPlatform.h`): the installed platform
+  or `nullptr`, for code LVGL can run before `setGuiPlatform()`.
+
 ## 2.16.1 — 2026-12-03
 
 - File explorer: "Go back..." scrolls the left pane to the folder it came out
