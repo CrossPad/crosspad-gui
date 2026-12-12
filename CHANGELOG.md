@@ -6,6 +6,16 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.19.0 — 2026-12-12
+
+Requires crosspad-core 2.52.0 (`kLcdBrightnessMinPct` / `kLcdBrightnessMaxPct`).
+
+- The two screen-brightness sliders (Settings -> Display, the quick-settings
+  drawer) read their range from core's `kLcdBrightnessMinPct` /
+  `kLcdBrightnessMaxPct` instead of the literals 5..100. The floor is 10 now:
+  below it the panel cannot be read (measured, see core's 2.52.0 entry), and
+  the loader and the settings import already clamp to the same constant.
+
 ## 2.18.0 — 2026-12-04
 
 Requires crosspad-core 2.51.0 (`FwCategory`, `FwKitDetail::appVersions`,
