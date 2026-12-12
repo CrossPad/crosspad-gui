@@ -11,6 +11,7 @@
 #include "crosspad-gui/components/ui_toast.h"
 #include "gui_test_platform.h"
 
+#include "crosspad/platform/IVibration.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/stm32/reg_map.h"
@@ -26,6 +27,17 @@ namespace {
 class StmGuiPlatform : public guitest::TestGuiPlatform {
 public:
     bool hasStmConfigWrite() override { return true; }
+};
+
+/// Haptics that came online, as on a board whose driver calibrated.
+class OnlineHaptics : public crosspad::IVibration {
+public:
+    bool isAvailable() const override { return true; }
+    void vibrate(crosspad::VibrationPreset) override {}
+    void stop() override {}
+    void startAudioToVibe() override {}
+    void stopAudioToVibe() override {}
+    void applySettings(const crosspad::VibrationSettings&) override {}
 };
 
 /// The first label under @p root whose text is @p text, or nullptr.
@@ -175,6 +187,8 @@ TEST_CASE("Settings: rows that did nothing are not offered", "[settings]")
     StmGuiPlatform stm;
     stm.encoder = f.gui.encoder;
     setGuiPlatform(&stm);
+    OnlineHaptics haptics;        // the Vibration rows are offered only with haptics online
+    crosspad::getPlatformServices().setVibration(&haptics);
     auto* s = crosspad::CrosspadSettings::getInstance();
     s->vibration.enable = true;   // On Error sat in the rows Vibration Enable hides
 
@@ -212,6 +226,39 @@ TEST_CASE("Settings: rows that did nothing are not offered", "[settings]")
     settings_ui_destroy();
 
     setGuiPlatform(&f.gui);
+    crosspad::getPlatformServices().setVibration(nullptr);
+}
+
+// The haptic driver starts only when its chip is found and calibrates. Without
+// it the page offered nine rows that changed nothing.
+TEST_CASE("Settings: Vibration offers its rows only with haptics online", "[settings]")
+{
+    guitest::GuiFixture f;
+    auto* s = crosspad::CrosspadSettings::getInstance();
+    s->vibration.enable = true;
+
+    crosspad::getPlatformServices().setVibration(nullptr);
+    lv_obj_t* content = open_settings(f, "Vibration");
+    CHECK(find_label(content, "Not available") != nullptr);
+    for (const char* row : {"Vibration Enable", "On Touch", "Audio to Vibe", "Debug Mode"}) {
+        INFO(row);
+        CHECK(find_label(content, row) == nullptr);
+    }
+    settings_ui_destroy();
+    lv_obj_delete(content);
+
+    OnlineHaptics haptics;
+    crosspad::getPlatformServices().setVibration(&haptics);
+    content = open_settings(f, "Vibration");
+    CHECK(find_label(content, "Not available") == nullptr);
+    for (const char* row : {"Vibration Enable", "On Touch", "Audio to Vibe", "Debug Mode"}) {
+        INFO(row);
+        CHECK(find_label(content, row) != nullptr);
+    }
+    settings_ui_destroy();
+    lv_obj_delete(content);
+
+    crosspad::getPlatformServices().setVibration(nullptr);
 }
 
 TEST_CASE("Settings: Sample Rate lists only the rates the platform can run", "[settings]")

@@ -40,6 +40,13 @@ void settings_detail::cat_build_vibration(lv_obj_t * parent, lv_group_t * group)
     auto* s = get_settings();
     if (!s) return;
 
+    // The platform sets a driver only once its chip answered and calibrated.
+    // Without one every row below changes a setting nothing reads.
+    if (!crosspad::getVibration().isAvailable()) {
+        settings_row_info(parent, "Haptics", "Not available");
+        return;
+    }
+
     settings_row_switch(parent, group, "Vibration Enable",
                         &s->vibration.enable, vibration_enable_cb);
 
