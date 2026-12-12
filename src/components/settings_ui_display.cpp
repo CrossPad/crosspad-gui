@@ -42,7 +42,7 @@ void settings_detail::cat_build_display(lv_obj_t * parent, lv_group_t * group) {
     auto* s = get_settings();
     if (!s) return;
 
-    settings_row_slider(parent, group, "Brightness", 5, 100,
+    settings_row_slider(parent, group, "Brightness", crosspad::kLcdBrightnessMinPct, crosspad::kLcdBrightnessMaxPct,
                         &s->LCDbrightness, lcd_brightness_hw_cb);
 
     // Build theme color options string from palette (bounded to prevent overflow)
