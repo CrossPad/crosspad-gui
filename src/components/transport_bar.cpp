@@ -303,7 +303,8 @@ void paint_readouts();
 bool begin_edit(uint8_t id)
 {
     if (id == B_BPM) {
-        if (crosspad::transportTempoFromHost()) {
+        /* A CrossPad leading the clock takes the edit (transportSetTempo asks it). */
+        if (crosspad::transportTempoFromHost() && !crosspad::transportTempoRequestable()) {
             ui_toast_show("Tempo follows the host's MIDI clock");
             return false;
         }
