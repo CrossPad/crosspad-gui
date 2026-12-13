@@ -6,6 +6,14 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.19.1 — 2026-12-13
+
+Requires crosspad-core 2.53.0 (sequences). No change to gui's own code: the
+pairing moves to the core the firmware builds with, so the minor-drift
+`#warning` of `crosspad/RequireVersion.hpp` goes. Built and run against core
+2.53.0 in platform-idf `feat/sequences` (PR #65) on a v2 board: smoke,
+app_churn and song_bounce pass.
+
 ## 2.19.0 — 2026-12-12
 
 Requires crosspad-core 2.52.0 (`kLcdBrightnessMinPct` / `kLcdBrightnessMaxPct`).
