@@ -6,6 +6,14 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.20.0 — 2026-12-13
+
+Requires crosspad-core 2.55.0 (`transportTempoRequestable()`).
+
+- The transport bar's BPM field takes an edit while the tempo follows another
+  CrossPad's clock: the edit goes to that board, and its ticks bring the new
+  tempo back. With any other host (a DAW) it still refuses with the toast.
+
 ## 2.19.0 — 2026-12-12
 
 Requires crosspad-core 2.52.0 (`kLcdBrightnessMinPct` / `kLcdBrightnessMaxPct`).
