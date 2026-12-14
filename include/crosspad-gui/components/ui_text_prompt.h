@@ -19,8 +19,10 @@ using TextPromptDone = void (*)(bool ok, const char* text, void* user);
 // Full-screen text entry on the overlay parent: title, one-line field,
 // keyboard. Touch types; the encoder walks the keys (the first one highlighted
 // on open) and a press presses; turning left from the first key reaches the
-// password eye, turning on from there goes back to the keys. A power click
-// cancels. The encoder group in place before is put back after.
+// password eye, turning on from there goes back to the keys. A touch on the
+// eye leaves the focus on the keys. A power click cancels. The encoder group
+// in place before is put back after. A hardware keyboard types into it through
+// text_keys.h.
 void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
                     size_t max_len, TextPromptDone done, void* user);
 
