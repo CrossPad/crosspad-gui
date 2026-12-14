@@ -7,6 +7,7 @@
 #include "settings_ui_internal.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
+#include "crosspad/midi/MidiClock.hpp"
 #include "crosspad/stm32/reg_map.h"
 
 using namespace crosspad;
@@ -36,9 +37,29 @@ static void stm_note_offset_cb(lv_event_t*) {
     crosspad_gui::getGuiPlatform().writeStmConfig8(REG_CTL_NOTE_OFFSET, (uint8_t)s->stm.noteOffset);
 }
 
+// The clock reads both bytes itself (platform, within ~20 ms). MIDI In only
+// hears TRS MIDI IN when the STM hands that stream to the ESP, so choosing it
+// turns that route on (the routing is pushed to the STM on its next sync).
+static void clock_source_cb(lv_event_t*) {
+    auto* s = get_settings(); if (!s) return;
+    if (s->midiClockSource == (uint8_t)MidiClock::Mode::MidiIn) s->stmRouting.Midi2ESP = true;
+}
+
 void settings_detail::cat_build_midi(lv_obj_t * parent, lv_group_t * group) {
     auto* s = get_settings();
     if (!s) return;
+
+    settings_section_header(parent, "MIDI Clock");
+
+    // Auto: the USB host's clock when it sends one, else the device's own.
+    // Internal: always the device's own (master). USB / MIDI In / BLE: that input only.
+    settings_row_dropdown(parent, group, "Clock Source", MidiClock::kModeLabels,
+                          &s->midiClockSource, clock_source_cb);
+
+    // How long the followed clock may stay silent before the device runs its own;
+    // Never waits for it instead.
+    settings_row_dropdown(parent, group, "Clock Fallback", MidiClock::kFallbackLabels,
+                          &s->midiClockFallback);
 
     settings_section_header(parent, "Keypad Routing");
 
