@@ -6,6 +6,12 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.21.0 — 2026-12-19
+
+- `IFwViewService::cardPresent()` (default `true`): Load App from SD says
+  "No SD card inserted" above the slots' images while no card is in, and reads
+  the card when one goes in. A platform overrides it where it can tell.
+
 ## 2.20.0 — 2026-12-13
 
 Requires crosspad-core 2.55.0 (`transportTempoRequestable()`).

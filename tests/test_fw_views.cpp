@@ -115,6 +115,31 @@ lv_obj_t* sd_row(lv_obj_t* root, const char* name) {
     return l ? lv_obj_get_parent(l) : nullptr;
 }
 
+TEST_CASE("fw sd kits: without a card the page says so and still lists the slots", "[fw_views]") {
+    FwFixture f;
+    f.svc.card = false;
+    f.svc.setSlot(0, FwSlotState::Confirmed, true, "", "sampler", "v1.1.0");
+    lv_obj_t* list = more_list(f.page);
+
+    fw_sd_kits_build(list, f.group);
+    lv_obj_t* line = find_label(list, "No SD card inserted");
+    REQUIRE(line != nullptr);
+    f.advance(kTickMs);
+    f.advance(kTickMs);
+    CHECK(find_label(fw_sd_kits_grid(), "ON THIS BOARD") != nullptr);
+    CHECK_FALSE(lv_obj_has_flag(line, LV_OBJ_FLAG_HIDDEN));
+
+    f.svc.card = true;   // a card goes in: the line goes, its packages are read
+    f.svc.addPackage("alpha", "1.0.0", "Alpha");
+    f.advance(kTickMs);
+    f.advance(kTickMs);
+    f.advance(kTickMs);
+    CHECK(lv_obj_has_flag(line, LV_OBJ_FLAG_HIDDEN));
+    CHECK(find_label(fw_sd_kits_grid(), "ON THE SD CARD") != nullptr);
+
+    fw_sd_kits_close();
+}
+
 TEST_CASE("fw sd kits: one row per kit at its newest version, the running kit first", "[fw_views]") {
     FwFixture f;
     f.svc.addPackage("alpha", "1.0.0", "Alpha");
