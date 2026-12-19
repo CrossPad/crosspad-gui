@@ -92,6 +92,9 @@ public:
     /// nullptr until the first scan landed; the Library view writes slot/running into it.
     virtual FwLibrarySnap* library() = 0;
     virtual uint32_t libraryGen() = 0;   ///< changes with every scan that landed
+    /// false while no card is in the slot: a view says so instead of showing an
+    /// empty library. A platform that cannot tell keeps the default.
+    virtual bool cardPresent() { return true; }
 
     virtual void loadStore() = 0;
     virtual void dropStore() = 0;                         ///< no view needs the catalog any more
