@@ -213,9 +213,13 @@ void build_header(lv_obj_t* wrap) {
     lv_label_set_long_mode(s_barKit, LV_LABEL_LONG_DOT);
     lv_obj_set_width(s_barKit, kHeaderKitW);
     lv_obj_align(s_barKit, LV_ALIGN_LEFT_MID, kHeaderKitX, 0);
-    s_kitShown = -2;
-    show_kit();
-    if (!s_kitTimer) s_kitTimer = lv_timer_create(kit_timer_cb, kKitPollMs, nullptr);
+    if (s_config.heading) {
+        lv_label_set_text(s_barKit, s_config.heading);
+    } else {
+        s_kitShown = -2;
+        show_kit();
+        if (!s_kitTimer) s_kitTimer = lv_timer_create(kit_timer_cb, kKitPollMs, nullptr);
+    }
 
     s_barPos = lv_label_create(bar);
     lv_obj_set_style_text_font(s_barPos, &lv_font_montserrat_10, 0);

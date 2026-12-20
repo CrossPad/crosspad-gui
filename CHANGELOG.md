@@ -6,6 +6,21 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.24.0 — 2026-12-20
+
+### Added
+
+- `LauncherConfig::heading` / `MainScreenConfig::list_heading`: the text of
+  the home list's heading. Left at `nullptr` the heading is the loaded sample
+  kit, as before. A firmware without the sample engine can load no kit, so
+  its list said "No kit" for good; it passes its own name instead.
+
+### Changed
+
+- `markdown_render()` leaves out `<!-- ... -->` on a line, and a line that is
+  only a comment. A page can carry marks for its build (the firmware's Help
+  has `<!-- kit: ... -->`) and still read clean where it is shown unfiltered.
+
 ## 2.23.3 — 2026-12-20
 
 ### Changed

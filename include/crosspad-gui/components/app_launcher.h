@@ -32,6 +32,11 @@ struct LauncherConfig {
     int icon_size = 32;                            // Icon render size (sources scaled to fit, aspect preserved)
     int button_spacing = 10;                       // Spacing between buttons
     bool show_names = true;                        // Show app name labels under icons
+    // Heading of the list (launcher_create_menu). nullptr: the loaded sample
+    // kit's name, followed as it changes ("No kit" without one). A firmware
+    // that can load no kit passes its own name here; "" leaves the heading
+    // empty. Kept as a pointer: the text must outlive the menu.
+    const char* heading = nullptr;
 };
 
 // Registry name of the Power OFF app (launcher-only action; see mode_more.h).
