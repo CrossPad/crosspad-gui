@@ -6,6 +6,19 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.23.1 — 2026-12-20
+
+### Fixed
+
+- New `components/text_keys.h`: `text_key_target()` and `text_key_type()`, where
+  a hardware keyboard's keys go. A text prompt is the whole encoder group that
+  holds its on-screen keyboard, so a key typed while the password eye has the
+  focus lands in the field (and takes the focus back to the keys), and a
+  platform asking whether a text field is open hears yes.
+- Text prompt: a touch on the password eye no longer takes the encoder focus
+  from the keys. Before, the tap left the focus on the eye: a USB keyboard
+  typed nothing and its pad-block keys played the pads.
+
 ## 2.23.0 — 2026-12-20
 
 Requires crosspad-core 2.59.0 (`MidiClock::Mode`).
