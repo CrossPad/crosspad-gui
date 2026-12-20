@@ -83,6 +83,7 @@ MainScreenResult build_main_screen(
     lc.button_size    = config.button_size;
     lc.button_spacing = config.button_spacing;
     lc.show_names     = config.show_names;
+    lc.heading        = config.list_heading;
 
     if (config.style == crosspad::LauncherStyle::List) {
         result.launcher_menu = launcher_create_menu(app_c, apps, app_count, &lc);

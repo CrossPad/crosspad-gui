@@ -4,6 +4,7 @@
 #include "crosspad-gui/components/app_launcher.h"
 #include "gui_test_platform.h"
 
+#include <string>
 #include <vector>
 
 using namespace crosspad_gui;
@@ -32,6 +33,29 @@ lv_obj_t* make_grid(guitest::GuiFixture& f, lv_obj_t* home, size_t count)
     lv_obj_t* grid = launcher_create_button_grid(home, infos.data(), infos.size(), &lc);
     f.advance(1);
     return grid;
+}
+
+lv_obj_t* make_menu(guitest::GuiFixture& f, lv_obj_t* home, const char* heading)
+{
+    static int apps[3];
+    std::vector<LauncherAppInfo> infos;
+    for (int& a : apps) infos.push_back({"App", nullptr, &a, false});
+    LauncherConfig lc;
+    lc.encoder_group = f.group;
+    lc.heading = heading;
+    lv_obj_t* menu = launcher_create_menu(home, infos.data(), infos.size(), &lc);
+    f.advance(1);
+    return menu;
+}
+
+bool shows(lv_obj_t* obj, const char* text)
+{
+    if (lv_obj_check_type(obj, &lv_label_class) &&
+        std::string(lv_label_get_text(obj)) == text) return true;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj); i++) {
+        if (shows(lv_obj_get_child(obj, i), text)) return true;
+    }
+    return false;
 }
 
 bool inside(lv_obj_t* tile, lv_obj_t* home)
@@ -80,4 +104,19 @@ TEST_CASE("Launcher grid: tiles that fit stay centred and do not scroll", "[laun
     const int32_t below = h.y2 - t.y2;
     CHECK(above - below <= 1);
     CHECK(below - above <= 1);
+}
+
+TEST_CASE("Launcher list: the heading is the loaded kit unless the firmware names itself",
+          "[launcher]")
+{
+    guitest::GuiFixture f;
+    lv_obj_t* home = make_home(f);
+
+    lv_obj_t* menu = make_menu(f, home, nullptr);
+    CHECK(shows(menu, "No kit"));
+    lv_obj_clean(home);
+
+    menu = make_menu(f, home, "CrossPad Minimal");
+    CHECK(shows(menu, "CrossPad Minimal"));
+    CHECK_FALSE(shows(menu, "No kit"));
 }

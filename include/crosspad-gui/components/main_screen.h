@@ -23,6 +23,9 @@ struct MainScreenConfig {
     int button_size  = 64;
     int button_spacing = 10;
     bool show_names  = true;
+    /// Heading of the home list (LauncherConfig::heading): nullptr shows the
+    /// loaded sample kit, a firmware without the sample engine names itself.
+    const char* list_heading = nullptr;
     lv_color_t bg_color = lv_color_make(26, 26, 46);
     /// The transport bar on top in place of the status bar, with MODE. The
     /// status bar is still built -- its drawer, loader and timers keep

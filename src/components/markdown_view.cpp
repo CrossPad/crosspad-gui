@@ -41,6 +41,22 @@ static std::vector<ParsedLine> parseMarkdown(const std::string& markdown)
         if (!line.empty() && line.back() == '\r')
             line.pop_back();
 
+        /* An HTML comment is a note to whoever edits or builds the page (the
+         * firmware's "<!-- kit: ... -->" marks), never text: it goes, with
+         * the spaces before it, and a line that was only a comment leaves no
+         * gap behind. */
+        bool hadComment = false;
+        for (size_t open = line.find("<!--"); open != std::string::npos; open = line.find("<!--")) {
+            const size_t close = line.find("-->", open);
+            if (close == std::string::npos) break;
+            line.erase(open, close + 3 - open);
+            hadComment = true;
+        }
+        if (hadComment) {
+            while (!line.empty() && line.back() == ' ') line.pop_back();
+            if (line.empty()) continue;
+        }
+
         if (line.empty()) {
             lines.push_back({LineType::BLANK, ""});
         } else if (line.rfind("## ", 0) == 0) {
