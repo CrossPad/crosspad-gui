@@ -54,6 +54,7 @@ struct SdKits {
     uint32_t updaterGen;
     uint32_t storeGen;
     bool built;
+    bool card;   ///< cardPresent() as the page last showed it
     uint8_t scanTries;
     uint32_t lastScanTick;
     size_t rowCount;
@@ -370,6 +371,8 @@ static void mark_updates(size_t n) {
     }
 }
 
+static const char* const kNoCardText = "No SD card inserted";
+
 static void rebuild(void) {
     FwLibrarySnap* lib = fwViewService().library();
     if (!lib || !s.grid) return;
@@ -384,7 +387,13 @@ static void rebuild(void) {
     if (s.rowCount > s.boardCount) sections[n++] = {"ON THE SD CARD", static_cast<uint32_t>(s.rowCount - s.boardCount)};
     crosspad_gui::ui_tile_grid_set_sections(s.grid, sections, n);   // keeps the selection, clamped
     crosspad_gui::ui_tile_grid_refill_all(s.grid);
-    lv_obj_add_flag(s.status, LV_OBJ_FLAG_HIDDEN);
+    // Without a card the slots' images are still listed: the line says why nothing else is.
+    if (s.card) {
+        lv_obj_add_flag(s.status, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_label_set_text(s.status, kNoCardText);
+        lv_obj_remove_flag(s.status, LV_OBJ_FLAG_HIDDEN);
+    }
     fwViewService().uiItems(static_cast<uint32_t>(s.rowCount));
     window_cb(nullptr);
 }
@@ -402,7 +411,7 @@ static void focus_first_tile(void) {
 static void retry_first_scan(void) {
     if (fwViewService().library() || fwViewService().dataBusy()) return;
     if (s.scanTries >= kScanTries) {
-        lv_label_set_text(s.status, "Could not read the SD card");
+        lv_label_set_text(s.status, s.card ? "Could not read the SD card" : kNoCardText);
         return;
     }
     if (lv_tick_elaps(s.lastScanTick) < (kScanRetryMs << (s.scanTries - 1))) return;
@@ -417,6 +426,12 @@ static void tick_cb(lv_timer_t*) {
     const uint32_t gen = fwViewService().libraryGen();
     const uint32_t updaterGen = fw_views_updater_gen();
     const uint32_t storeGen = fwViewService().storeGen();
+    const bool card = fwViewService().cardPresent();
+    if (card != s.card) {   // a card went in or came out: its packages appear or go
+        s.card = card;
+        s.built = false;
+        fwViewService().scanLibrary();
+    }
     if (gen != s.libGen || updaterGen != s.updaterGen || storeGen != s.storeGen || !s.built) {
         if (!fwViewService().library()) {
             retry_first_scan();
@@ -445,7 +460,8 @@ void fw_sd_kits_build(lv_obj_t* parent, lv_group_t* group) {
     s.group = group;
     s.status = lv_label_create(parent);
     lv_obj_add_style(s.status, fw_views_dim_style(), 0);
-    lv_label_set_text(s.status, "Reading the SD card...");
+    s.card = fwViewService().cardPresent();
+    lv_label_set_text(s.status, s.card ? "Reading the SD card..." : kNoCardText);
     crosspad_gui::TileGridConfig cfg;
     cfg.fill = fill_cb;
     cfg.clicked = clicked_cb;
