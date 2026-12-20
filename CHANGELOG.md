@@ -6,12 +6,72 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
-## 2.18.1 — 2026-12-12
+## 2.23.3 — 2026-12-20
+
+### Changed
 
 - Settings > Vibration: with no haptic driver online (`getVibration()
   .isAvailable()` false: no chip, a calibration that failed, the simulator)
   the page is one line, "Haptics: Not available". It offered nine rows that
   changed settings nothing read.
+
+## 2.23.1 — 2026-12-20
+
+### Fixed
+
+- New `components/text_keys.h`: `text_key_target()` and `text_key_type()`, where
+  a hardware keyboard's keys go. A text prompt is the whole encoder group that
+  holds its on-screen keyboard, so a key typed while the password eye has the
+  focus lands in the field (and takes the focus back to the keys), and a
+  platform asking whether a text field is open hears yes.
+- Text prompt: a touch on the password eye no longer takes the encoder focus
+  from the keys. Before, the tap left the focus on the eye: a USB keyboard
+  typed nothing and its pad-block keys played the pads.
+
+## 2.23.0 — 2026-12-20
+
+Requires crosspad-core 2.59.0 (`MidiClock::Mode`).
+
+### Added
+
+- Settings -> MIDI: a "MIDI Clock" section, Clock Source (Auto, Internal, USB,
+  MIDI In, BLE) and Clock Fallback (1 / 2 / 5 / 10 / 30 s, Never). Choosing
+  MIDI In switches on the STM's Midi2ESP route, which is now a switch of its
+  own under STM32 Routing ("MIDI -> CrossPad"), so it can be seen and turned
+  off again.
+## 2.22.0 — 2026-12-20
+
+Requires crosspad-core 2.58.0.
+
+### Added
+
+- `transportbar_set_hidden()` / `transportbar_hidden()`: the whole top row (transport and
+  status pages) off the screen, the app container growing into its 40 px, for an app that
+  draws a transport of its own.
+
+## 2.21.0 — 2026-12-19
+
+- `IFwViewService::cardPresent()` (default `true`): Load App from SD says
+  "No SD card inserted" above the slots' images while no card is in, and reads
+  the card when one goes in. A platform overrides it where it can tell.
+
+## 2.20.0 — 2026-12-13
+
+Requires crosspad-core 2.55.0 (`transportTempoRequestable()`).
+
+- The transport bar's BPM field takes an edit while the tempo follows another
+  CrossPad's clock: the edit goes to that board, and its ticks bring the new
+  tempo back. With any other host (a DAW) it still refuses with the toast.
+
+## 2.19.0 — 2026-12-12
+
+Requires crosspad-core 2.52.0 (`kLcdBrightnessMinPct` / `kLcdBrightnessMaxPct`).
+
+- The two screen-brightness sliders (Settings -> Display, the quick-settings
+  drawer) read their range from core's `kLcdBrightnessMinPct` /
+  `kLcdBrightnessMaxPct` instead of the literals 5..100. The floor is 10 now:
+  below it the panel cannot be read (measured, see core's 2.52.0 entry), and
+  the loader and the settings import already clamp to the same constant.
 
 ## 2.18.0 — 2026-12-04
 
