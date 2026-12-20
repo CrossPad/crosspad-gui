@@ -6,6 +6,16 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.23.2 — 2026-12-20
+
+### Changed
+
+- `lv_label_update_text()` and `lv_label_update_text_fmt()`
+  (`widgets/gui_helpers.h`): the periodic timers set a label's text only when
+  it differs, so an unchanged label is no longer invalidated every tick.
+- The status bar's icon row is built by one function per part.
+- The text prompt and the WiFi bars compile without warnings.
+
 ## 2.23.1 — 2026-12-20
 
 ### Fixed
