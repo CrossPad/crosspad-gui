@@ -84,6 +84,14 @@ void transportbar_set_mode_handler(void (*handler)());
 void transportbar_show(bool show);
 /// True while the transport bar (not the status bar) is the one shown.
 bool transportbar_shown();
+/// Take the whole row (transport and status pages) off the screen, or put
+/// it back. The row is the first item of the main screen's column, so the
+/// app container under it grows into its 40 px: for an app that draws a
+/// transport of its own (the Sequencer). An app that hides it shows it again
+/// in its destroy function. Its keys drop out of the encoder's rotation
+/// while hidden, as any hidden object does.
+void transportbar_set_hidden(bool hidden);
+bool transportbar_hidden();
 
 /// One of the bar's readouts, for measuring the layout from the host.
 struct TransportBarReadout {
