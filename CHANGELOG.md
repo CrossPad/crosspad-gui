@@ -6,6 +6,17 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.23.0 — 2026-12-20
+
+Requires crosspad-core 2.59.0 (`MidiClock::Mode`).
+
+### Added
+
+- Settings -> MIDI: a "MIDI Clock" section, Clock Source (Auto, Internal, USB,
+  MIDI In, BLE) and Clock Fallback (1 / 2 / 5 / 10 / 30 s, Never). Choosing
+  MIDI In switches on the STM's Midi2ESP route, which is now a switch of its
+  own under STM32 Routing ("MIDI -> CrossPad"), so it can be seen and turned
+  off again.
 ## 2.22.0 — 2026-12-20
 
 Requires crosspad-core 2.58.0.
