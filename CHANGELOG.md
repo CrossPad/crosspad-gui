@@ -6,6 +6,15 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.23.3 — 2026-12-20
+
+### Changed
+
+- Settings > Vibration: with no haptic driver online (`getVibration()
+  .isAvailable()` false: no chip, a calibration that failed, the simulator)
+  the page is one line, "Haptics: Not available". It offered nine rows that
+  changed settings nothing read.
+
 ## 2.23.2 — 2026-12-20
 
 ### Changed
