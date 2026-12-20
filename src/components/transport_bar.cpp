@@ -999,6 +999,21 @@ void transportbar_show(bool show)
     lv_obj_scroll_to_x(T.row, show ? 0 : lv_obj_get_width(T.row), LV_ANIM_ON);
 }
 
+void transportbar_set_hidden(bool hidden)
+{
+    if (!T.row || hidden == transportbar_hidden()) return;
+    if (hidden) lv_obj_add_flag(T.row, LV_OBJ_FLAG_HIDDEN);
+    else        lv_obj_remove_flag(T.row, LV_OBJ_FLAG_HIDDEN);
+    /* The column reflows now, so an app laying itself out next sees the
+     * container at its new height. */
+    if (lv_obj_t * parent = lv_obj_get_parent(T.row)) lv_obj_update_layout(parent);
+}
+
+bool transportbar_hidden()
+{
+    return T.row && lv_obj_has_flag(T.row, LV_OBJ_FLAG_HIDDEN);
+}
+
 uint8_t transportbar_probe(TransportBarReadout * out, uint8_t max)
 {
     if (!out || !T.bar) return 0;

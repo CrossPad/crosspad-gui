@@ -15,7 +15,7 @@
 #include "crosspad/CrosspadCoreVersion.hpp"
 
 #define CROSSPAD_GUI_VERSION_MAJOR 2
-#define CROSSPAD_GUI_VERSION_MINOR 21
+#define CROSSPAD_GUI_VERSION_MINOR 22
 #define CROSSPAD_GUI_VERSION_PATCH 0
 
 /* Built from the triple, never written out: the literal had drifted two bumps
@@ -28,7 +28,7 @@
     CROSSPAD_GUI_VERSION_MAJOR, CROSSPAD_GUI_VERSION_MINOR, CROSSPAD_GUI_VERSION_PATCH)
 
 #define CROSSPAD_GUI_REQUIRES_CORE_MAJOR 2
-#define CROSSPAD_GUI_REQUIRES_CORE_MINOR 55
+#define CROSSPAD_GUI_REQUIRES_CORE_MINOR 58
 #define CROSSPAD_GUI_REQUIRES_CORE_PATCH 0
 
 namespace crosspad_gui {

@@ -6,6 +6,16 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.22.0 — 2026-12-20
+
+Requires crosspad-core 2.58.0.
+
+### Added
+
+- `transportbar_set_hidden()` / `transportbar_hidden()`: the whole top row (transport and
+  status pages) off the screen, the app container growing into its 40 px, for an app that
+  draws a transport of its own.
+
 ## 2.21.0 — 2026-12-19
 
 - `IFwViewService::cardPresent()` (default `true`): Load App from SD says
