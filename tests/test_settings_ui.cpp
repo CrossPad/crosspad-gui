@@ -16,6 +16,7 @@
 #include "crosspad/stm32/reg_map.h"
 
 #include <cstring>
+#include <string>
 
 using namespace crosspad_gui;
 
@@ -214,6 +215,56 @@ TEST_CASE("Settings: rows that did nothing are not offered", "[settings]")
     setGuiPlatform(&f.gui);
 }
 
+TEST_CASE("Settings: Sample Rate lists only the rates the platform can run", "[settings]")
+{
+    // The board's I2S and USB audio stop at 48 kHz; with 96000 offered and
+    // picked, kits played an octave down after the restart.
+    struct CappedPlatform : guitest::TestGuiPlatform {
+        uint32_t cap = 0;
+        uint32_t maxAudioSampleRate() override { return cap; }
+    };
+    auto rate_options = [](lv_obj_t* content) -> std::string {
+        lv_obj_t* label = find_label(content, "Sample Rate");
+        REQUIRE(label != nullptr);
+        lv_obj_t* row = lv_obj_get_parent(label);
+        for (uint32_t i = 0; i < lv_obj_get_child_count(row); ++i) {
+            lv_obj_t* child = lv_obj_get_child(row, (int32_t)i);
+            if (lv_obj_check_type(child, &lv_dropdown_class)) {
+                char sel[16] = "";
+                lv_dropdown_get_selected_str(child, sel, sizeof(sel));
+                return std::string(lv_dropdown_get_options(child)) + " [" + sel + "]";
+            }
+        }
+        return "no dropdown";
+    };
+    guitest::GuiFixture f;
+    CappedPlatform plat;
+    plat.encoder = f.gui.encoder;
+    setGuiPlatform(&plat);
+    auto* s = crosspad::CrosspadSettings::getInstance();
+    const uint32_t saved = s->audioEngine.sampleRate;
+
+    struct Case { uint32_t cap; uint32_t stored; const char* shown; };
+    const Case cases[] = {
+        {0,     96000, "44100\n48000\n96000 [96000]"},   // no cap: every core rate
+        {48000, 44100, "44100\n48000 [44100]"},
+        {48000, 96000, "44100\n48000 [48000]"},          // a rate off the list reads as 48000
+        {44100, 48000, "44100 [44100]"},
+    };
+    for (const Case& c : cases) {
+        INFO(c.cap << " / " << c.stored);
+        plat.cap = c.cap;
+        s->audioEngine.sampleRate = c.stored;
+        lv_obj_t* content = open_settings(f, "Audio");
+        CHECK(rate_options(content) == c.shown);
+        settings_ui_destroy();
+        lv_obj_delete(content);
+    }
+
+    s->audioEngine.sampleRate = saved;
+    setGuiPlatform(&f.gui);
+}
+
 TEST_CASE("Settings: a power-off hold that is not a preset is shown as the nearest one and written back", "[settings]")
 {
     // A v1.1.1 backup carries the old 4000 ms default; the STM runs it as 3.7 s.
@@ -300,4 +351,58 @@ TEST_CASE("Settings: leaving Settings with the notice open closes it", "[setting
 
     CHECK_FALSE(ui_back_has_overlay());
     CHECK(lv_obj_get_child_count(lv_layer_top()) == 0);
+}
+
+namespace {
+
+/// @p label lies wholly inside its parent: nothing of the line is clipped.
+void check_label_not_clipped(lv_obj_t* label)
+{
+    REQUIRE(label != nullptr);
+    lv_obj_update_layout(label);
+    lv_area_t l, p;
+    lv_obj_get_coords(label, &l);
+    lv_obj_get_coords(lv_obj_get_parent(label), &p);
+    CHECK(l.y1 >= p.y1);
+    CHECK(l.y2 <= p.y2);
+}
+
+/// The first label under @p root whose text ends with @p tail, or nullptr.
+lv_obj_t* find_label_ending(lv_obj_t* root, const char* tail)
+{
+    if (!root) return nullptr;
+    if (lv_obj_check_type(root, &lv_label_class)) {
+        const char* t = lv_label_get_text(root);
+        const size_t n = std::strlen(t), m = std::strlen(tail);
+        if (n >= m && std::strcmp(t + n - m, tail) == 0) return root;
+    }
+    const uint32_t n = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < n; ++i) {
+        if (lv_obj_t* hit = find_label_ending(lv_obj_get_child(root, (int32_t)i), tail)) return hit;
+    }
+    return nullptr;
+}
+
+} // namespace
+
+// The theme's 8 px vertical button padding left the header row 16 px for a
+// 17 px line: "Exit Settinas", "Displav".
+TEST_CASE("Settings: the header button's text keeps its g/y/p tails", "[settings]")
+{
+    guitest::GuiFixture f;
+    lv_obj_t* content = open_settings(f, "");
+    check_label_not_clipped(find_label(content, "Exit Settings"));
+    settings_ui_destroy();
+
+    lv_obj_delete(content);
+
+    for (const char* page : {"Display", "Audio", "Pads & LEDs", "Vibration", "MIDI",
+                             "Backup (SD)", "Programming", "Info", "System"}) {
+        INFO(page);
+        content = open_settings(f, page);
+        check_label_not_clipped(find_label_ending(content, page));
+        settings_ui_destroy();
+        lv_obj_delete(content);
+    }
+    lv_indev_set_group(f.gui.encoder, f.group);
 }

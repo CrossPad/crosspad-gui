@@ -53,19 +53,24 @@ TEST_CASE("More skips null names and is empty when every app has a pad", "[mode_
     REQUIRE(mode_more_apps(kMap, 3, reg).empty());
 }
 
-TEST_CASE("The list has one row per app and a click picks that app", "[mode_more]")
+TEST_CASE("More has a key per app, two a row, and a click picks that app", "[mode_more]")
 {
     lv_obj_t* scr = fresh_screen();
+    lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
     lv_group_t* group = lv_group_create();
-    const std::vector<const char*> names{"HelloScreen", "PadsLeds"};
+    const std::vector<const char*> names{"HelloScreen", "PadsLeds", "Motion"};
     g_picked = nullptr;
 
-    lv_obj_t* list = mode_more_build(scr, names, pick, group);
+    lv_obj_t* keys = mode_more_build(scr, names, pick, group);
 
-    REQUIRE(lv_obj_get_child_count(list) == 2);
-    REQUIRE(lv_group_get_obj_count(group) == 2);
-    REQUIRE(lv_group_get_focused(group) == lv_obj_get_child(list, 0));
-    lv_obj_send_event(lv_obj_get_child(list, 1), LV_EVENT_CLICKED, nullptr);
+    REQUIRE(keys != nullptr);
+    REQUIRE(lv_obj_get_child_count(keys) == 3);
+    REQUIRE(lv_group_get_obj_count(group) == 3);
+    REQUIRE(lv_group_get_focused(group) == lv_obj_get_child(keys, 0));
+    lv_obj_update_layout(scr);
+    REQUIRE(lv_obj_get_y(lv_obj_get_child(keys, 0)) == lv_obj_get_y(lv_obj_get_child(keys, 1)));   // side by side
+    REQUIRE(lv_obj_get_y(lv_obj_get_child(keys, 2)) > lv_obj_get_y(lv_obj_get_child(keys, 0)));
+    lv_obj_send_event(lv_obj_get_child(keys, 1), LV_EVENT_CLICKED, nullptr);
     REQUIRE(g_picked != nullptr);
     REQUIRE(std::string(g_picked) == "PadsLeds");
 
@@ -73,18 +78,13 @@ TEST_CASE("The list has one row per app and a click picks that app", "[mode_more
     lv_obj_delete(scr);
 }
 
-TEST_CASE("An empty list says so and picks nothing", "[mode_more]")
+TEST_CASE("No other apps: nothing is added", "[mode_more]")
 {
     lv_obj_t* scr = fresh_screen();
     g_picked = nullptr;
 
-    lv_obj_t* list = mode_more_build(scr, {}, pick, nullptr);
-
-    REQUIRE(lv_obj_get_child_count(list) == 1);
-    lv_obj_t* row = lv_obj_get_child(list, 0);
-    REQUIRE(std::string(lv_label_get_text(row)) == "No other apps");
-    lv_obj_send_event(row, LV_EVENT_CLICKED, nullptr);
-    REQUIRE(g_picked == nullptr);
+    REQUIRE(mode_more_build(scr, {}, pick, nullptr) == nullptr);
+    REQUIRE(lv_obj_get_child_count(scr) == 0);
 
     lv_obj_delete(scr);
 }
@@ -93,6 +93,8 @@ TEST_CASE("More never lists launcher-only actions", "[mode_more]")
 {
     // "Power OFF" is registered for the launcher grid; one encoder click on a
     // More row would power the board off. The power button already offers it.
-    const std::vector<const char*> reg{"Power OFF", "HelloScreen", "power off"};
+    // "Load App from SD" is the grid's and the list's way to the SD card's
+    // firmware; More shows those tiles itself.
+    const std::vector<const char*> reg{"Power OFF", "HelloScreen", "power off", "Load App from SD"};
     REQUIRE(strings(mode_more_apps(kMap, 3, reg)) == std::vector<std::string>{"HelloScreen"});
 }

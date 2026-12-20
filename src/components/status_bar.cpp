@@ -1494,7 +1494,8 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
     lv_create_my_switch(cont, LV_SYMBOL_VOLUME_MID, "Speaker",
                         &(platformSettings().masterFX.speakersEnabled));
     lv_create_my_slider(cont, LV_SYMBOL_KEYBOARD, "Pads", 0, 255, &(platformSettings().RGBbrightness), rgb_apply);
-    lv_create_my_slider(cont, LV_SYMBOL_EYE_OPEN, "Screen", 5, 100, &(platformSettings().LCDbrightness), lcd_apply);
+    lv_create_my_slider(cont, LV_SYMBOL_EYE_OPEN, "Screen", crosspad::kLcdBrightnessMinPct, crosspad::kLcdBrightnessMaxPct,
+                        &(platformSettings().LCDbrightness), lcd_apply);
 
     /* Memory, small and dim, and the way back up. */
     lv_obj_t * footer = lv_obj_create(cont);

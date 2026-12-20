@@ -56,17 +56,39 @@ struct PendingJob {
     Pending kind;
     uint32_t gen;
     FwNetTab tab;
+    bool queued;   // a step of Update all: its end starts the next one
     char kit[crosspad::kFwKitMax];
     char version[32];
 };
 
-/* The questions before an install, in this order. */
-enum Step : uintptr_t { kStepCommunity, kStepOlder, kStepFinal };
+/* Update all: the updater runs one job at a time, so the updates go one after
+ * the other -- downloads first, the running kit's install (and the restart into
+ * it) last. Lives while the host does: closing the app drops what is not
+ * started yet. */
+struct QueueItem {
+    char kit[crosspad::kFwKitMax];
+    char version[crosspad::kFwPkgVersionMax];
+    bool install;
+    bool community;
+};
+struct UpdateQueue {
+    uint8_t count;
+    uint8_t next;
+    uint8_t done;
+    uint8_t failed;
+    char lastError[kFwuErrorMax];
+    QueueItem items[crosspad::kFwCatalogKits];
+};
+
+/* The question before an install or a switch: only the community warning is
+ * asked as such; the rest is a warning that exists for this one target. */
+enum Step : uintptr_t { kStepCommunity, kStepFinal };
 
 /* PSRAM: LVGL-thread text and state nothing needs fast; internal RAM gates the radio. */
 CROSSPAD_GUI_PSRAM_BSS static PendingJob s_pending;
 CROSSPAD_GUI_PSRAM_BSS static FwTarget s_target;   // what the open dialogs are about
 CROSSPAD_GUI_PSRAM_BSS static char s_message[kMessageMax];
+CROSSPAD_GUI_PSRAM_BSS static UpdateQueue s_queue;
 static crosspad_gui::FwCardAct s_act = crosspad_gui::kFwActDownload;
 static FwNetTab s_tab = kFwNetTabStore;
 static lv_group_t* s_group;      // nullptr: the host closed, nothing is asked any more
@@ -94,8 +116,8 @@ const char* fw_action_label(crosspad_gui::FwCardAct act) {
     switch (act) {
         case crosspad_gui::kFwActDownload:   return "Download";
         case crosspad_gui::kFwActResume:     return "Resume download";
-        case crosspad_gui::kFwActInstallRun: return "Install and run";
-        case crosspad_gui::kFwActInstall:    return "Install";
+        case crosspad_gui::kFwActInstallRun: return "Run";
+        case crosspad_gui::kFwActInstall:    return "Install and run";
         case crosspad_gui::kFwActRun:        return "Run";
         case crosspad_gui::kFwActRunNew:     return "Run the new version";
         case crosspad_gui::kFwActPin:        return "Pin";
@@ -115,10 +137,11 @@ static void ask(const char* title, const char* message, const char* yes, const c
     s_dialog = ui_modal_confirm(title, message, yes, no, cb, user, group);
 }
 
-static void track(Pending kind, FwNetTab tab) {
+static void track(Pending kind, FwNetTab tab, bool queuedStep = false) {
     s_pending.kind = kind;
     s_pending.gen = fw_views_updater_gen();
     s_pending.tab = tab;
+    s_pending.queued = queuedStep;
     crosspad_gui::fw_text::copy(s_pending.kit, kind == Pending::Check ? "" : s_target.kit, sizeof s_pending.kit);
     crosspad_gui::fw_text::copy(s_pending.version, kind == Pending::Check ? "" : s_target.version, sizeof s_pending.version);
     fw_views_job_started();
@@ -141,8 +164,8 @@ static const crosspad::FwSlotInfo& other_slot(void) {
 
 /* "\n\n<note>" after the first `n` bytes of s_message, when it fits; the new length. */
 static int append_note(int n, const char* note) {
-    if (n <= 0 || n >= static_cast<int>(sizeof s_message)) return n;
-    return n + snprintf(s_message + n, sizeof s_message - static_cast<size_t>(n), "\n\n%s", note);
+    if (n < 0 || n >= static_cast<int>(sizeof s_message)) return n;
+    return n + snprintf(s_message + n, sizeof s_message - static_cast<size_t>(n), n ? "\n\n%s" : "%s", note);
 }
 
 static int append_rollback_note(int n) { return fwViewService().rollbackSupported() ? n : append_note(n, kNoRollbackWarning); }
@@ -163,11 +186,41 @@ void fw_actions_track_check(FwNetTab tab) { track(Pending::Check, tab); }
 
 void fw_actions_forget(void) {
     s_pending.kind = Pending::None;
+    s_queue.count = 0;
+    s_queue.next = 0;
     s_group = nullptr;
     ++s_hostGen;
     s_communityAccepted = false;
     // Answered "no" for the user: a confirm left over a closed app would act on it.
     if (s_dialog) ui_modal_confirm_dismiss(s_dialog, false);
+}
+
+/* The package as the card holds it now; nullptr when it is gone. */
+static const FwLibItem* card_item(const char* pkg) {
+    const FwLibrarySnap* lib = fwViewService().library();
+    if (!lib || !pkg || !pkg[0]) return nullptr;
+    for (size_t i = 0; i < lib->count; ++i)
+        if (crosspad_gui::fw_text::casecmp(lib->items[i].name, pkg) == 0) return &lib->items[i];
+    return nullptr;
+}
+
+/* Writing the other slot loses what it holds only when the card has no copy:
+ * an empty or rolled-back slot, the same kit (an update of itself) or a
+ * complete package on the card is replaced without a word. */
+static bool replace_loses_other(const char* kit) {
+    const crosspad::FwSlotInfo& other = other_slot();
+    if (other.state == crosspad::FwSlotState::Empty || other.state == crosspad::FwSlotState::RolledBack) return false;
+    if (kit[0] && strcmp(other.kit, kit) == 0) return false;
+    const FwLibItem* copy = card_item(other.package);
+    return !(copy && copy->complete);
+}
+
+static int replace_note(int n) {
+    const crosspad::FwSlotInfo& other = other_slot();
+    char note[160];
+    snprintf(note, sizeof note, "Slot %c holds %s %s, which is not on the SD card: it will be gone.", other.label,
+             other.kit[0] ? other.kit : "another firmware", other.version);
+    return append_note(n, note);
 }
 
 // ── Switching: the existing overlay, one LVGL cycle after the dialog ─────
@@ -180,41 +233,32 @@ static void switch_async(void* clearRollback) {
         ui_toast_show("Could not start the switch", kFwToastMs, UI_TOAST_WARNING);
 }
 
-static void run_new_cb(bool yes, void*) {
-    s_dialog = nullptr;
-    if (yes) lv_async_call(switch_async, nullptr);
-}
-
-static void ask_run_new(lv_group_t* group) {
-    char ver[kFwuVersionMax];
-    fwViewService().updaterReadyVersion(ver, sizeof ver);
-    append_rollback_note(
-        snprintf(s_message, sizeof s_message, "%s is installed in the other slot. Run the new version now?", ver));
-    ask("Run the new version now?", s_message, "Run", "Later", run_new_cb, nullptr, group);
-}
-
-static void run_cb(bool yes, void* clearRollback) {
-    s_dialog = nullptr;
-    if (yes) lv_async_call(switch_async, clearRollback);
-}
-
-static void ask_run(void) {
-    const crosspad::FwSlotInfo& other = other_slot();
+static void switch_now(void) {
     // A rolled-back slot is offered again rather than locked out: what failed
     // (a missing card, a flat battery) may since have been fixed.
-    const bool retry = other.state == crosspad::FwSlotState::RolledBack;
-    int n;
-    if (retry) {
-        n = snprintf(s_message, sizeof s_message, "Slot %c did not start last time. Try it once more?", other.label);
-    } else {
-        n = snprintf(s_message, sizeof s_message,
-                     "The CrossPad restarts into %s. This firmware's settings are saved to its package.",
-                     other.package[0] ? other.package : "the other slot");
-        if (!other.hasDesc) n = append_note(n, kNoDescWarning);
+    const bool retry = other_slot().state == crosspad::FwSlotState::RolledBack;
+    remember_community();
+    lv_async_call(switch_async, retry ? reinterpret_cast<void*>(kClearRollback) : nullptr);
+}
+
+static void run_cb(bool yes, void*) {
+    s_dialog = nullptr;
+    if (yes) switch_now();
+}
+
+/* Running what the other slot holds loses nothing, so it is only asked when
+ * there is something to warn about. */
+static void run_other(void) {
+    const crosspad::FwSlotInfo& other = other_slot();
+    int n = 0;
+    s_message[0] = '\0';
+    if (!other.hasDesc) n = append_note(n, kNoDescWarning);
+    n = append_rollback_note(n);
+    if (n == 0) {
+        switch_now();
+        return;
     }
-    append_rollback_note(n);
-    ask(retry ? "Try this slot again" : "Switch firmware", s_message, retry ? "Try again" : "Restart", "Cancel",
-        run_cb, retry ? reinterpret_cast<void*>(kClearRollback) : nullptr, live(s_group));
+    ask("Switch firmware", s_message, "Restart", "Cancel", run_cb, nullptr, live(s_group));
 }
 
 // ── Installing ───────────────────────────────────────────────────────────
@@ -227,6 +271,29 @@ static void install_from_card_async(void*) {
 static void install_from_card_cb(bool yes, void*) {
     s_dialog = nullptr;
     if (yes) lv_async_call(install_from_card_async, nullptr);
+}
+
+/* A package on the card into the other slot, then a restart into it. Asked
+ * only for what could go wrong: an image that cannot be verified, an older
+ * pad-controller protocol, a bootloader without rollback, or a slot whose
+ * firmware is not on the card. */
+static void install_from_card(void) {
+    const crosspad::FwSlotInfo& other = other_slot();
+    int n = 0;
+    s_message[0] = '\0';
+    if (s_target.unknownBuild) {
+        n = snprintf(s_message, sizeof s_message,
+                     "\"%s\" could not be verified against this board. Installing it to slot %c "
+                     "anyway may leave that slot unbootable.", s_target.pkg, other.label);
+    }
+    if (s_target.stmProtoOlder) n = append_note(n, kStmProtoOlderWarning);
+    if (replace_loses_other(s_target.kit)) n = replace_note(n);
+    n = append_rollback_note(n);
+    if (n == 0) {
+        lv_async_call(install_from_card_async, nullptr);
+        return;
+    }
+    ask("Install firmware", s_message, "Install", "Cancel", install_from_card_cb, nullptr, live(s_group));
 }
 
 static void download_and_install(void) {
@@ -250,55 +317,23 @@ static void replace_cb(bool yes, void*) {
     if (yes) lv_async_call(download_and_install_async, queued(0));
 }
 
-/* The newest version of `kit` in the user's channel for it (the Store tile's),
- * or on the card; "" when none. */
-static void newest_known(const char* kit, char* out, size_t n) {
-    out[0] = '\0';
-    if (const crosspad::FwStore* store = fwViewService().store()) {
-        if (const crosspad::FwStoreKit* k = crosspad::fwStoreFind(*store, kit)) {
-            const auto channel = fwViewService().channelBeta(kit) ? crosspad::FwChannel::Beta : crosspad::FwChannel::Stable;
-            const int v = crosspad::fwShownVersion(*k, channel);
-            if (v >= 0) crosspad_gui::fw_text::copy(out, k->versions[v].version, n);
-        }
-    }
-    if (const FwLibrarySnap* lib = fwViewService().library()) {
-        for (size_t i = 0; i < lib->count; ++i) {
-            const FwLibItem& it = lib->items[i];
-            if (strcmp(it.kit, kit) == 0 && crosspad::compareVersionText(it.version, out) > 0)
-                crosspad_gui::fw_text::copy(out, it.version, n);
-        }
-    }
-}
-
 static void final_step(void) {
-    if (s_act == crosspad_gui::kFwActInstallRun) {
-        const crosspad::FwSlotInfo& other = other_slot();
-        int n;
-        if (s_target.unknownBuild) {
-            n = snprintf(s_message, sizeof s_message,
-                         "\"%s\" could not be verified against this board. Installing it to slot %c "
-                         "anyway may leave that slot unbootable.", s_target.pkg, other.label);
-        } else {
-            n = snprintf(s_message, sizeof s_message, "Install \"%s\" (%s, %s) to slot %c and restart into it.",
-                         s_target.pkg, s_target.kit[0] ? s_target.kit : "-", s_target.version, other.label);
-        }
-        if (s_target.stmProtoOlder) n = append_note(n, kStmProtoOlderWarning);
-        append_rollback_note(n);
-        ask("Install firmware", s_message, "Install", "Cancel", install_from_card_cb, nullptr, live(s_group));
-        return;
+    switch (s_act) {
+        case crosspad_gui::kFwActInstallRun:
+            install_from_card();
+            return;
+        case crosspad_gui::kFwActRun:
+            run_other();
+            return;
+        default:
+            break;
     }
-    // Install: the slot not running may hold another kit (the DAW firmware,
-    // say) -- that is the user's to give up, so it is asked. An empty or
-    // rolled-back slot, or one with this kit, is replaced without a question.
-    const crosspad::FwSlotInfo& other = other_slot();
-    const bool anotherKit = other.state != crosspad::FwSlotState::Empty && other.state != crosspad::FwSlotState::RolledBack &&
-                            strcmp(other.kit, s_target.kit) != 0;
-    if (!anotherKit) {
+    // Install: download, write the other slot, restart into it once it is there.
+    if (!replace_loses_other(s_target.kit)) {
         download_and_install();
         return;
     }
-    snprintf(s_message, sizeof s_message, "The other slot holds %s %s. Installing %s %s replaces it.",
-             other.kit[0] ? other.kit : "another firmware", other.version, s_target.kit, s_target.version);
+    replace_note(0);
     ask("Replace the other firmware?", s_message, "Replace", "Cancel", replace_cb, nullptr, live(s_group));
 }
 
@@ -316,31 +351,123 @@ static void step_cb(bool yes, void* step) {
     lv_async_call(next_step_async, queued(static_cast<uintptr_t>(done) + 1));
 }
 
+/* Official firmware runs without a question; a community build is warned
+ * about once per kit (accepting is remembered on the card). */
 static void next_step(Step from) {
     if (from <= kStepCommunity && s_target.community && !fwViewService().communityOk(s_target.kit)) {
         ask("Community firmware", kCommunityText, "Continue", "Cancel", step_cb,
             reinterpret_cast<void*>(kStepCommunity), live(s_group));
         return;
     }
-    if (from <= kStepOlder) {
-        char newest[kFwuVersionMax];
-        newest_known(s_target.kit, newest, sizeof newest);
-        if (newest[0] && crosspad::compareVersionText(s_target.version, newest) < 0) {
-            snprintf(s_message, sizeof s_message, "%s is older than %s. Install it anyway?", s_target.version, newest);
-            ask("Older version", s_message, "Install", "Cancel", step_cb, reinterpret_cast<void*>(kStepOlder),
-                live(s_group));
-            return;
-        }
-    }
     final_step();
 }
+
+// ── Update all ───────────────────────────────────────────────────────────
+
+static void queue_finish(void) {
+    const unsigned total = s_queue.count;
+    const unsigned failed = s_queue.failed;
+    s_queue.count = 0;
+    s_queue.next = 0;
+    if (failed == 0) {
+        ui_toast_show(total == 1 ? "Update downloaded" : "All updates downloaded", kFwToastMs, UI_TOAST_INFO);
+        return;
+    }
+    snprintf(s_message, sizeof s_message, "%u of %u updates failed: %s", failed, total,
+             fw_updates_error_text(s_queue.lastError));
+    ui_toast_show(s_message, kFwToastMs * 2, UI_TOAST_WARNING);
+}
+
+/* The next update in line; false when the updater is busy with something
+ * else (the next tick tries again). */
+static bool queue_start_next(void) {
+    while (s_queue.next < s_queue.count) {
+        const QueueItem& q = s_queue.items[s_queue.next];
+        s_target = FwTarget{};
+        crosspad_gui::fw_text::copy(s_target.kit, q.kit, sizeof s_target.kit);
+        crosspad_gui::fw_text::copy(s_target.version, q.version, sizeof s_target.version);
+        s_target.community = q.community;
+        char why[kFwuErrorMax];
+        if (fwViewService().downloadStart(q.kit, q.version, q.install, why, sizeof why)) {
+            ++s_queue.next;
+            if (q.community) fwViewService().ackCommunity(q.kit);   // accepted for the whole batch
+            track(q.install ? Pending::Install : Pending::Download, s_tab, true);
+            return true;
+        }
+        if (strcmp(why, kBusy) == 0) return false;
+        if (fw_updates_is_no_mem(why)) {   // nothing after it would get the memory either
+            s_queue.count = 0;
+            s_queue.next = 0;
+            fw_action_refused(why, s_tab, s_group);
+            return true;
+        }
+        ++s_queue.next;
+        ++s_queue.failed;
+        crosspad_gui::fw_text::copy(s_queue.lastError, why, sizeof s_queue.lastError);
+    }
+    queue_finish();
+    return true;
+}
+
+static void drop_community_from_queue(void) {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < s_queue.count; ++i)
+        if (!s_queue.items[i].community || fwViewService().communityOk(s_queue.items[i].kit)) s_queue.items[n++] = s_queue.items[i];
+    s_queue.count = n;
+}
+
+static void queue_community_cb(bool yes, void*) {
+    s_dialog = nullptr;
+    if (!yes) drop_community_from_queue();
+    if (s_queue.count == 0) return;
+    queue_start_next();
+}
+
+void fw_actions_update_all(const FwUpdateAllItem* items, size_t n, FwNetTab tab, lv_group_t* group) {
+    if (s_queue.count > 0 || s_pending.kind != Pending::None) {
+        ui_toast_show("Busy - try again in a moment", kFwToastMs, UI_TOAST_INFO);
+        return;
+    }
+    s_queue = UpdateQueue{};
+    s_tab = tab;
+    s_group = group;
+    unsigned community = 0;
+    // Downloads first, the running kit's install last: its restart ends the batch.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (size_t i = 0; i < n && s_queue.count < crosspad::kFwCatalogKits; ++i) {
+            if (items[i].install != (pass == 1)) continue;
+            QueueItem& q = s_queue.items[s_queue.count++];
+            crosspad_gui::fw_text::copy(q.kit, items[i].kit, sizeof q.kit);
+            crosspad_gui::fw_text::copy(q.version, items[i].version, sizeof q.version);
+            q.install = items[i].install;
+            q.community = items[i].community;
+            if (q.community && !fwViewService().communityOk(q.kit)) ++community;
+        }
+    }
+    if (s_queue.count == 0) return;
+    if (community > 0) {
+        snprintf(s_message, sizeof s_message,
+                 "%u of these updates %s community firmware. CrossPad CI built it from community code; the "
+                 "CrossPad team has not tested it. Update %s too?",
+                 community, community == 1 ? "is" : "are", community == 1 ? "it" : "them");
+        ask("Community firmware", s_message, "Update all", "Skip them", queue_community_cb, nullptr, live(group));
+        return;
+    }
+    queue_start_next();
+}
+
+bool fw_actions_update_all_running(void) { return s_queue.count > 0; }
 
 /* Dialogs from here open on their own, over whatever is in front: they give
  * the encoder back to the group current now (nullptr), which is right even
  * when another modal is up. */
 void fw_actions_tick(void) {
-    if (s_pending.kind == Pending::None || fwViewService().updaterBusy()) return;
     if (s_dialog) return;   // asked once the user has answered ours
+    if (s_pending.kind == Pending::None) {
+        if (s_queue.count > 0 && s_queue.next < s_queue.count && !fwViewService().updaterBusy()) queue_start_next();
+        return;
+    }
+    if (fwViewService().updaterBusy()) return;
     if (fw_views_updater_gen() == s_pending.gen) return;   // its job's end not seen yet
     const PendingJob job = s_pending;
     s_pending.kind = Pending::None;
@@ -349,10 +476,28 @@ void fw_actions_tick(void) {
     fwViewService().updaterError(err, sizeof err);
     const FwUpdaterState st = fwViewService().updaterState();
     if (st == FwUpdaterState::Failed && fw_updates_is_no_mem(err)) {   // the job's lease, or the radio's own gate after it
+        s_queue.count = 0;
+        s_queue.next = 0;
         if (!fwViewService().networkMode()) fwViewService().offerNetworkMode(job.tab, nullptr);
         return;
     }
-    if (job.kind == Pending::Install && st == FwUpdaterState::ReadyToRestart) ask_run_new(nullptr);
+    if (job.queued) {
+        if (st == FwUpdaterState::Failed) {
+            ++s_queue.failed;
+            crosspad_gui::fw_text::copy(s_queue.lastError, err, sizeof s_queue.lastError);
+        }
+        if (s_queue.next >= s_queue.count) {
+            const bool restart = job.kind == Pending::Install && st == FwUpdaterState::ReadyToRestart;
+            queue_finish();
+            if (restart) lv_async_call(switch_async, nullptr);
+            return;
+        }
+        queue_start_next();
+        return;
+    }
+    // Install and run: the user asked for the new version, so it runs as soon
+    // as it is in the other slot -- while the app that asked is still open.
+    if (job.kind == Pending::Install && st == FwUpdaterState::ReadyToRestart) lv_async_call(switch_async, nullptr);
 }
 
 // ── Pin, delete, download ────────────────────────────────────────────────
@@ -363,15 +508,6 @@ static void start_download(void) {
         track(Pending::Download, s_tab);
     else
         fw_action_refused(why, s_tab, s_group);
-}
-
-/* The package as the card holds it now; nullptr when it is gone. */
-static const FwLibItem* card_item(const char* pkg) {
-    const FwLibrarySnap* lib = fwViewService().library();
-    if (!lib) return nullptr;
-    for (size_t i = 0; i < lib->count; ++i)
-        if (strcmp(lib->items[i].name, pkg) == 0) return &lib->items[i];
-    return nullptr;
 }
 
 /* Deletable now, not only when the dialog opened: a pin, a slot, an install
@@ -408,13 +544,11 @@ void fw_action_start(crosspad_gui::FwCardAct act, const FwTarget& t, FwNetTab ta
             break;
         case crosspad_gui::kFwActInstallRun:
         case crosspad_gui::kFwActInstall:
+        case crosspad_gui::kFwActRun:
             next_step(kStepCommunity);
             break;
-        case crosspad_gui::kFwActRun:
-            ask_run();
-            break;
         case crosspad_gui::kFwActRunNew:
-            ask_run_new(live(group));
+            lv_async_call(switch_async, nullptr);
             break;
         case crosspad_gui::kFwActPin:
             fwViewService().setPinned(t.pkg, true);

@@ -38,10 +38,15 @@ crosspad_gui::FileItem GetCurrentFolder();
 // @param startPath  Initial directory path
 // @param cb         Callback for Load button (receives LV_EVENT_CLICKED)
 // @param user_data  User data passed to the callback
+// @param rememberAs Who opens it (an app's name): it opens again in the folder
+//                   it was left in under that name -- for as long as the
+//                   board runs, and on startPath when that folder is gone.
+//                   nullptr: always on startPath.
 // @return Container object, or NULL if already opened
 lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
                                   const std::string & startPath,
-                                  lv_event_cb_t cb, void * user_data = nullptr);
+                                  lv_event_cb_t cb, void * user_data = nullptr,
+                                  const char * rememberAs = nullptr);
 
 // Optional: set a callback to preview files on focus (e.g. audio playback)
 // @param cb Called with the full file path when a file is focused/clicked,

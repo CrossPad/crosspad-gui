@@ -47,6 +47,10 @@ struct Grid {
     /// The tile the focus just left (its DEFOCUSED), read by the next tile's FOCUSED:
     /// LVGL sends the two back to back, so it tells a step inside the grid from an entry.
     lv_obj_t* leftTile;
+    /// The tile a press is held on past the long-press time, until it is released.
+    lv_obj_t* heldTile;
+    /// That release was reported as `held`: the click LVGL sends after it is not.
+    bool heldReported;
 };
 
 Grid* grid_of(lv_obj_t* obj) { return obj ? static_cast<Grid*>(lv_obj_get_user_data(obj)) : nullptr; }
@@ -306,8 +310,42 @@ void tile_clicked_cb(lv_event_t* e) {
     lv_obj_t* tile = lv_event_get_target_obj(e);
     Grid* g = grid_of(lv_obj_get_parent(tile));
     const uint32_t index = index_of(tile);
-    if (!g || index == kUnused || !g->cfg.clicked) return;
+    if (!g) return;
+    if (g->heldReported) {
+        g->heldReported = false;
+        return;
+    }
+    if (index == kUnused || !g->cfg.clicked) return;
     g->cfg.clicked(index, g->cfg.user);
+}
+
+/// A long press is reported when it ends, not when it is recognised: under a
+/// held encoder, a screen opened at once would get the release, and the
+/// encoder's release clicks whatever its new group has focused.
+void tile_press_cb(lv_event_t* e) {
+    lv_obj_t* tile = lv_event_get_target_obj(e);
+    Grid* g = grid_of(lv_obj_get_parent(tile));
+    if (!g || !g->cfg.held) return;
+    switch (lv_event_get_code(e)) {
+    case LV_EVENT_PRESSED:
+        g->heldTile = nullptr;
+        g->heldReported = false;
+        break;
+    case LV_EVENT_LONG_PRESSED:
+        g->heldTile = tile;
+        break;
+    case LV_EVENT_RELEASED: {
+        if (g->heldTile != tile) break;
+        g->heldTile = nullptr;
+        const uint32_t index = index_of(tile);
+        if (index == kUnused) break;
+        g->heldReported = true;
+        g->cfg.held(index, g->cfg.user);
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 /// A step from tile to tile moves the selection by one. The walk that comes
@@ -385,6 +423,9 @@ lv_obj_t* make_tile(Grid* g) {
     lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN);
     if (g->cfg.create) g->cfg.create(t, g->cfg.user);
     lv_obj_add_event_cb(t, tile_clicked_cb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(t, tile_press_cb, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(t, tile_press_cb, LV_EVENT_LONG_PRESSED, nullptr);
+    lv_obj_add_event_cb(t, tile_press_cb, LV_EVENT_RELEASED, nullptr);
     lv_obj_add_event_cb(t, tile_focused_cb, LV_EVENT_FOCUSED, nullptr);
     lv_obj_add_event_cb(t, tile_defocused_cb, LV_EVENT_DEFOCUSED, nullptr);
     if (g->group) lv_group_add_obj(g->group, t);

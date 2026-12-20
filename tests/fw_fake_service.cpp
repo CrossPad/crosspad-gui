@@ -6,6 +6,18 @@
 #include <cstdlib>
 
 #include "crosspad-gui/fw/fw_icons.h"
+#include "crosspad/app/AppVersions.hpp"
+
+/* The build-time app table (generated on every platform): two apps of this "firmware". */
+namespace crosspad {
+static const AppVersion kTestAppVersions[] = {
+    {"crosspad-core", "", "c7072af", "main", false, "2.50.0"},
+    {"crosspad-sampler", "sampler", "3a9c689", "", false, "0.24.3"},
+    {"crosspad-pong", "pong", "3de9fbb", "", false, ""},
+};
+std::size_t appVersionCount() { return sizeof kTestAppVersions / sizeof kTestAppVersions[0]; }
+const AppVersion* appVersionGet(std::size_t idx) { return idx < appVersionCount() ? &kTestAppVersions[idx] : nullptr; }
+}  // namespace crosspad
 
 namespace guitest {
 

@@ -35,6 +35,7 @@ struct Fixture {
     int fills = 0;
     int unused = 0;
     std::vector<uint32_t> clicks;
+    std::vector<uint32_t> holds;
     std::vector<uint32_t> selections;
     int refillsFromSelected = 0;
     int windows = 0;
@@ -57,6 +58,7 @@ struct Fixture {
         };
         cfg.unused = [](lv_obj_t*, void* user) { static_cast<Fixture*>(user)->unused++; };
         cfg.clicked = [](uint32_t index, void* user) { static_cast<Fixture*>(user)->clicks.push_back(index); };
+        cfg.held = [](uint32_t index, void* user) { static_cast<Fixture*>(user)->holds.push_back(index); };
         cfg.selected = [](uint32_t index, void* user) {
             auto* f = static_cast<Fixture*>(user);
             f->selections.push_back(index);
@@ -435,4 +437,24 @@ TEST_CASE("snapshots of the grid as the device draws it", "[tile_grid]") {
 
     lv_obj_delete(screen);
     lv_group_delete(group);
+}
+
+TEST_CASE("a held press is reported on its release, and its click is not", "[tile_grid]") {
+    Fixture f(9);
+    lv_obj_t* tile = ui_tile_grid_tile_of(f.grid, 4);
+    REQUIRE(tile != nullptr);
+
+    lv_obj_send_event(tile, LV_EVENT_PRESSED, nullptr);
+    lv_obj_send_event(tile, LV_EVENT_LONG_PRESSED, nullptr);
+    CHECK(f.holds.empty());   // not while it is held: the release would land on what it opened
+    lv_obj_send_event(tile, LV_EVENT_RELEASED, nullptr);
+    lv_obj_send_event(tile, LV_EVENT_CLICKED, nullptr);
+    CHECK(f.holds == std::vector<uint32_t>{4});
+    CHECK(f.clicks.empty());
+
+    lv_obj_send_event(tile, LV_EVENT_PRESSED, nullptr);   // the next, short press is a click again
+    lv_obj_send_event(tile, LV_EVENT_RELEASED, nullptr);
+    lv_obj_send_event(tile, LV_EVENT_CLICKED, nullptr);
+    CHECK(f.clicks == std::vector<uint32_t>{4});
+    CHECK(f.holds.size() == 1);
 }

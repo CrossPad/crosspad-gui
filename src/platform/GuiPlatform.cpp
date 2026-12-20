@@ -21,6 +21,10 @@ IGuiPlatform & getGuiPlatform() {
     return *s_guiPlatform;
 }
 
+IGuiPlatform * guiPlatformOrNull() {
+    return s_guiPlatform;
+}
+
 void setOverlayParent(lv_obj_t * parent) {
     s_overlayParent = parent;
 }

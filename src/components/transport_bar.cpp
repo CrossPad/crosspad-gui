@@ -303,7 +303,8 @@ void paint_readouts();
 bool begin_edit(uint8_t id)
 {
     if (id == B_BPM) {
-        if (crosspad::transportTempoFromHost()) {
+        /* A CrossPad leading the clock takes the edit (transportSetTempo asks it). */
+        if (crosspad::transportTempoFromHost() && !crosspad::transportTempoRequestable()) {
             ui_toast_show("Tempo follows the host's MIDI clock");
             return false;
         }
@@ -996,6 +997,21 @@ void transportbar_show(bool show)
      * leave the row between the two. */
     set_page(!show);
     lv_obj_scroll_to_x(T.row, show ? 0 : lv_obj_get_width(T.row), LV_ANIM_ON);
+}
+
+void transportbar_set_hidden(bool hidden)
+{
+    if (!T.row || hidden == transportbar_hidden()) return;
+    if (hidden) lv_obj_add_flag(T.row, LV_OBJ_FLAG_HIDDEN);
+    else        lv_obj_remove_flag(T.row, LV_OBJ_FLAG_HIDDEN);
+    /* The column reflows now, so an app laying itself out next sees the
+     * container at its new height. */
+    if (lv_obj_t * parent = lv_obj_get_parent(T.row)) lv_obj_update_layout(parent);
+}
+
+bool transportbar_hidden()
+{
+    return T.row && lv_obj_has_flag(T.row, LV_OBJ_FLAG_HIDDEN);
 }
 
 uint8_t transportbar_probe(TransportBarReadout * out, uint8_t max)

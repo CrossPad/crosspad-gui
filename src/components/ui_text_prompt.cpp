@@ -198,6 +198,10 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
         eye = lv_button_create(row);
         ctx->eye = eye;
         lv_obj_set_size(eye, kEyeW, kFieldH);
+        // A touch shows the password and nothing else: the focus stays on the
+        // keys, so the encoder is where it was and a hardware keyboard goes on
+        // typing (a focused eye is the encoder's doing only).
+        lv_obj_remove_flag(eye, LV_OBJ_FLAG_CLICK_FOCUSABLE);
         lv_obj_add_event_cb(eye, eye_clicked_cb, LV_EVENT_CLICKED, ctx);
         ctx->eye_label = lv_label_create(eye);
         lv_label_set_text(ctx->eye_label, LV_SYMBOL_EYE_OPEN);

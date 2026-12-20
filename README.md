@@ -170,9 +170,10 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 | **ui_modal** | Confirm, choice and selection dialogs, closed by the power button's back |
 | **ui_toast** | Temporary info/success/warning/error messages |
 | **ui_text_prompt** | Full-screen text entry (touch keyboard, encoder walk, password mode) |
+| **text_keys** | Where a hardware keyboard's keys go: the text field of the open prompt, or nowhere |
 | **ui_tile_grid** | Virtual grid of tiles: LVGL objects only for the rows in view |
 | **ui_wifi_bars** | Four-bar WiFi level indicator |
-| **file_explorer** | Filesystem browser with type filters and preview |
+| **file_explorer** | The file picker every app uses: two panes (folders, what the highlighted one holds), sorted by name, 40 rows a page, the folder each app left it in (`rememberAs`), type filters and preview |
 | **markdown_view** | Renders headings, bullets, tables and text into a flex column |
 | **scope_view** | Oscilloscope of a live audio stream (crosspad::ScopeTap), with an RMS history mode |
 | **vu_meter** | Stereo levels with logarithmic scaling and peak hold |
@@ -180,6 +181,7 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 | **dfu_panel** | Firmware update info screen |
 | **midi_ble_panel** | The Settings "BLE MIDI" page (role, transposes, state, scan, devices, connect, monitor) over `MidiBleCallbacks`; rows without a callback are not shown |
 | **stm_pad_editor** | Per-pad analog tuning (logic + screen) |
+| **encoder_accel** | A fast turn of the navigation encoder steps x2/x4/x8 where Settings → Display → Encoder speed-up allows it; `kOwnEncoderSteps` keeps a control's own FINE/FAST as it is |
 | **touch_gesture** | Screen-wide swipes, recognised beneath LVGL's object layer |
 | **app_icon** | Icon path resolution against the platform's asset prefix |
 | **settings_app** | The Settings app shell around settings_ui |

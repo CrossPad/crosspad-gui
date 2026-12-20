@@ -36,12 +36,13 @@ static void lcd_brightness_hw_cb(lv_event_t * e) {
 /* The home screen's style through the dropdown's uint8_t. */
 static uint8_t s_launcherStyleIdx = 0;
 static uint8_t s_touchSensIdx = 0;
+static uint8_t s_encoderAccelIdx = 0;
 
 void settings_detail::cat_build_display(lv_obj_t * parent, lv_group_t * group) {
     auto* s = get_settings();
     if (!s) return;
 
-    settings_row_slider(parent, group, "Brightness", 5, 100,
+    settings_row_slider(parent, group, "Brightness", crosspad::kLcdBrightnessMinPct, crosspad::kLcdBrightnessMaxPct,
                         &s->LCDbrightness, lcd_brightness_hw_cb);
 
     // Build theme color options string from palette (bounded to prevent overflow)
@@ -80,6 +81,14 @@ void settings_detail::cat_build_display(lv_obj_t * parent, lv_group_t * group) {
                               get_settings()->touchSensitivity = (crosspad::TouchSensitivity)s_touchSensIdx;
                               save_settings();
                               crosspad_gui::getGuiPlatform().setTouchSensitivity(get_settings()->touchSensitivity);
+                          });
+
+    /* In crosspad::EncoderAccel's order. */
+    s_encoderAccelIdx = (uint8_t)s->encoderAccel;
+    settings_row_dropdown(parent, group, "Encoder speed-up", "Off\nEditing\nAlways",
+                          &s_encoderAccelIdx,
+                          [](lv_event_t *) {
+                              get_settings()->encoderAccel = (crosspad::EncoderAccel)s_encoderAccelIdx;
                           });
 
     settings_row_switch(parent, group, "Quick Settings Drawer",

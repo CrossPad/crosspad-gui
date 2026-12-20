@@ -3,10 +3,12 @@
 
 /**
  * @file fw_app.h
- * @brief The Firmware app: a launcher of firmware kits in tabs -- Library
- *        (the SD card and the slots), Store and Updates -- with pad LED
- *        feedback. A tile opens its kit card: download, install, run/switch,
- *        pin, delete. A tab's page exists only while it is shown. The
+ * @brief The Firmware app: the Store (kits on shelves -- Music, Tools,
+ *        Games -- community builds behind a switch) and Updates (every kit on
+ *        the card or in a slot with a newer version, Update all), with pad LED
+ *        feedback. A tile opens its kit card: download, install and run,
+ *        run/switch, pin, delete. What is on the SD card is run from More on
+ *        the home map (fw_sd_kits.h). A tab's page exists only while it is shown. The
  *        platform registers the app (REGISTER_APP_PL, pad logic "Firmware")
  *        around these two calls and may end the Updates tab with a block of
  *        its own (the board's Over USB block). LVGL thread only.

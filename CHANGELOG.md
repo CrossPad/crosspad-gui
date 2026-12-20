@@ -6,6 +6,183 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.23.1 — 2026-12-20
+
+### Fixed
+
+- New `components/text_keys.h`: `text_key_target()` and `text_key_type()`, where
+  a hardware keyboard's keys go. A text prompt is the whole encoder group that
+  holds its on-screen keyboard, so a key typed while the password eye has the
+  focus lands in the field (and takes the focus back to the keys), and a
+  platform asking whether a text field is open hears yes.
+- Text prompt: a touch on the password eye no longer takes the encoder focus
+  from the keys. Before, the tap left the focus on the eye: a USB keyboard
+  typed nothing and its pad-block keys played the pads.
+
+## 2.23.0 — 2026-12-20
+
+Requires crosspad-core 2.59.0 (`MidiClock::Mode`).
+
+### Added
+
+- Settings -> MIDI: a "MIDI Clock" section, Clock Source (Auto, Internal, USB,
+  MIDI In, BLE) and Clock Fallback (1 / 2 / 5 / 10 / 30 s, Never). Choosing
+  MIDI In switches on the STM's Midi2ESP route, which is now a switch of its
+  own under STM32 Routing ("MIDI -> CrossPad"), so it can be seen and turned
+  off again.
+## 2.22.0 — 2026-12-20
+
+Requires crosspad-core 2.58.0.
+
+### Added
+
+- `transportbar_set_hidden()` / `transportbar_hidden()`: the whole top row (transport and
+  status pages) off the screen, the app container growing into its 40 px, for an app that
+  draws a transport of its own.
+
+## 2.21.0 — 2026-12-19
+
+- `IFwViewService::cardPresent()` (default `true`): Load App from SD says
+  "No SD card inserted" above the slots' images while no card is in, and reads
+  the card when one goes in. A platform overrides it where it can tell.
+
+## 2.20.0 — 2026-12-13
+
+Requires crosspad-core 2.55.0 (`transportTempoRequestable()`).
+
+- The transport bar's BPM field takes an edit while the tempo follows another
+  CrossPad's clock: the edit goes to that board, and its ticks bring the new
+  tempo back. With any other host (a DAW) it still refuses with the toast.
+
+## 2.19.0 — 2026-12-12
+
+Requires crosspad-core 2.52.0 (`kLcdBrightnessMinPct` / `kLcdBrightnessMaxPct`).
+
+- The two screen-brightness sliders (Settings -> Display, the quick-settings
+  drawer) read their range from core's `kLcdBrightnessMinPct` /
+  `kLcdBrightnessMaxPct` instead of the literals 5..100. The floor is 10 now:
+  below it the panel cannot be read (measured, see core's 2.52.0 entry), and
+  the loader and the settings import already clamp to the same constant.
+
+## 2.18.0 — 2026-12-04
+
+Requires crosspad-core 2.51.0 (`FwCategory`, `FwKitDetail::appVersions`,
+`AppVersion::version`).
+
+- Firmware views in the home map's look (2026-12-08): its palette and
+  shapes shared through `fw_views_common.h` (`kFwBg`/`kFwCell`/`kFwText`/
+  `kFwDim`/`kFwWarn`, `fw_button()`, `fw_panel()`, `fw_section_label()`,
+  `fw_tag()`, `fw_stripe()`); flat tabs; Store shelves as one segmented key
+  and a Community switch, 2 wide tiles a row (icon beside the name), an edge
+  for on-the-card and community; Updates as a headline panel (`n updates`,
+  status, progress bar, Check now, Update all) over rows with `have > new`;
+  the kit card's keys under its head with tier/channel/size tags; More's
+  firmware rows with the state in words. An unasked network-mode offer is not
+  repeated for 10 minutes (a tab flipped back asked again each time).
+- More as a page (2026-12-08): a head, the apps no pad opens as keys two a row
+  (none: nothing, no "No other apps"), then the SD card's firmware as the
+  Store's tiles with icons, under *On this board* (the slots) and *On the SD
+  card*. The same tiles are **Load App from SD** (`fw_sd_app_create()` /
+  `fw_sd_app_destroy()`, `FW_SD_APP_NAME`) for the grid and list home screens;
+  More leaves that entry out. `fw_sd_kits_build()` now takes a flex column and
+  adds a status line and the grid; `fw_sd_kits_grid()`. `mode_more_build()`
+  returns the keys' container, nullptr when there are no apps.
+  `TileGridConfig::held` (a long press, reported on its release, its click
+  swallowed), `FwTileView::edge` (`FwEdge`, was `onCard`/`community`),
+  `fw_short_version()` (`1.1.5-5-gaf6d0d8-dirty` -> `1.1.5+5*`),
+  `fw_page_head()`. The list home screen shows the entry after Firmware
+  (`ic_sd.png`); on the icon grid a name wider than its tile ends in dots and
+  scrolls whole while the tile has the focus.
+- Firmware app: the **Library tab is gone**. What is on the SD card is run
+  from More on the home map (`fw/fw_sd_kits.h`): one row per kit at its newest
+  version on the card or in a slot, the running kit first; a click runs it (a
+  switch when the other slot holds it, else an install into the other slot and
+  a restart), a long press opens the kit card (pin, delete, details). The app
+  has two tabs, Store and Updates. `fw_library_view.h` is removed.
+- Fewer questions (`fw_actions`): official firmware runs without one. Asked
+  are only the community warning (once per kit, now also before a switch to a
+  community build), "replace the other firmware?" when the slot to be written
+  holds firmware the SD card has no copy of, and the warnings that exist for one
+  target (an unverifiable image, an older pad-controller protocol, no rollback
+  in the bootloader). Gone: "older version?", the switch confirmation, the
+  install confirmation and "Run the new version now?" -- an *Install and run*
+  (was *Install*) runs the new version as soon as it is in the other slot, while
+  the app is open. The card's *Install and run* for a package on the card is
+  now *Run*.
+- Updates: **Update all** (two or more updates) downloads every kit's update
+  one after the other and ends with the running kit's install and the restart
+  into it (`fw_actions_update_all()`); a single row's *Update* installs and runs
+  the running kit's update and downloads any other kit's. A *This firmware*
+  section lists the running kit's version and every app's own version.
+- Store: shelves **Music / Tools / Games** (the catalog's per-kit `category`)
+  and a **Community** switch (off: official kits only); both stay as left for
+  the boot. The status is one line; a grid with less than two rows of room
+  scrolls (`fw_grid_create`).
+- Kit card: each app chip shows the app's own version (the kit's
+  `app_versions`, else for the running image the build's `AppVersion` table).
+- `hasFwViewService()`; `fw_running_app()` (an app id to its registered app)
+  moved from the kit card to `fw_views_common.h`.
+
+## 2.17.0 — 2026-12-04
+
+- A finger on the screen before the platform is installed no longer resets
+  the board. The firmware attaches the touch callbacks while its boot splash
+  plays and calls `bootstrap()` only after it, up to 6 s later; a press in
+  between ran `gui_touchpad_event_cb()` into the assert of
+  `getGuiPlatform()` (a panic on the LVGL task; on the first boot after an
+  update it rolled the update back). The callback now ignores the touch, the
+  swipe recogniser recognises nothing, and `powerBack()` /
+  `powerToggleQuickSettings()` answer "nothing" until a platform is there.
+- `guiPlatformOrNull()` (`platform/IGuiPlatform.h`): the installed platform
+  or `nullptr`, for code LVGL can run before `setGuiPlatform()`.
+
+## 2.16.1 — 2026-12-03
+
+- File explorer: "Go back..." scrolls the left pane to the folder it came out
+  of. The row was highlighted and its contents listed on the right, but a row
+  below the pane's first screenful stayed out of view (from the sixth folder
+  down on the board): no row lit, and with the encoder no cursor until the
+  next detent. The row is focused in the call that creates it, and the
+  into-view test read its coordinates before the list had placed it.
+- Settings: the green header button ("Exit Settings", "< Display", ...) no
+  longer cuts the tails of g, y and p. The theme's 8 px vertical padding left
+  the label row 16 px for a 17 px line; the button now has no vertical
+  padding and the text centres in its 32 px.
+
+## 2.16.0 — 2026-12-02
+
+- Encoder speed-up (`components/encoder_accel.h`): a fast turn of the
+  navigation encoder steps x2, x4 or x8 by its detent rate (averaged over
+  ~200 ms; a reversal or the first detent after 0.5 s is one unit).
+  Settings → Display → "Encoder speed-up": Off, Editing (default) or Always
+  (the focus walk too), `CrosspadSettings::encoderAccel`. A control
+  with its own FINE or FAST sets `kOwnEncoderSteps` (`LV_OBJ_FLAG_USER_3`)
+  and is never multiplied while edited. The platform's encoder read calls
+  `encoder_accel_steps()`. Requires core 2.49.0.
+
+## 2.15.0 — 2026-12-02
+
+- The file explorer (`lv_CreateFileExplorer`) is every app's file picker: a
+  listing is one block of names (not a string a row, which on the board is
+  internal RAM), folders then files each by name, 40 rows a pane a page
+  ("earlier" / "N more"), and `rememberAs` (last argument) reopens it in the
+  folder each app left it in.
+
+## 2.14.0 — 2026-11-25
+
+- Settings → Programming → DFU Mode: the DFU screen has a way out. It said
+  "Press encoder to exit DFU mode", but in the ROM bootloader the STM reads
+  neither the encoder nor the power button, and nothing listened. The screen
+  is now a panel on the overlay layer (above Settings, which it no longer
+  wipes); a tap asks "Leave DFU mode?" (a tap during a USB update would cut
+  it off) and Leave calls `ISettingsUI::leaveStm32Dfu()` and closes the
+  panel. The text no longer sends the player to an ST-LINK: a failed update
+  is run again over USB DFU. Requires core 2.47.0.
+- `IGuiPlatform::maxAudioSampleRate()` (default 0 = no limit): Settings →
+  Audio, "Sample Rate" lists only the `AudioEngineSettings::kSampleRates` the
+  platform can run, instead of a fixed "44100 / 48000 / 96000". The board
+  stops at 48 kHz; with 96000 picked its kits played an octave down.
+
 ## 2.13.2 — 2026-11-10
 
 - Settings → USB, "Recording Source": the read-only "Custom" entry's index is

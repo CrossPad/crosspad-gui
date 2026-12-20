@@ -3,6 +3,7 @@
 
 #include "crosspad-gui/components/mode_more.h"
 #include "crosspad-gui/components/app_launcher.h"
+#include "crosspad-gui/fw/fw_sd_kits.h"
 
 namespace crosspad_gui {
 
@@ -11,6 +12,12 @@ namespace {
 const lv_color_t kRow  = lv_color_hex(0x20242A);
 const lv_color_t kText = lv_color_hex(0xE8EAED);
 const lv_color_t kDim  = lv_color_hex(0x7B828B);
+constexpr int32_t kChipH = 30;
+constexpr int32_t kChipGap = 4;
+constexpr int32_t kChipPadH = 10;
+constexpr int32_t kRadius = 5;
+constexpr int32_t kFocusRing = 2;
+constexpr int32_t kPressedLighten = 40;
 
 /// Same rule as mode_overlay.cpp's same_name(): ASCII case-insensitive, no
 /// <strings.h> (MSVC builds crosspad-pc).
@@ -34,11 +41,12 @@ bool on_map(const ModeEntry* map, size_t count, const char* name)
     return false;
 }
 
-/// Launcher-only actions never appear in More: one encoder click on a row
-/// would run them (Power OFF powers the board off); the power button offers it.
+/// Launcher-only entries never appear in More: one encoder click on a row
+/// would run them (Power OFF powers the board off; the power button offers
+/// it), and More holds the SD card's firmware itself.
 bool launcher_only(const char* name)
 {
-    return same_name(name, kPowerOffAppName);
+    return same_name(name, kPowerOffAppName) || same_name(name, FW_SD_APP_NAME);
 }
 
 void on_row_clicked(lv_event_t* e)
@@ -64,45 +72,57 @@ std::vector<const char*> mode_more_apps(const ModeEntry* map, size_t count,
 lv_obj_t* mode_more_build(lv_obj_t* parent, const std::vector<const char*>& names,
                           ModeMorePickFn onPick, lv_group_t* group)
 {
-    lv_obj_t* list = lv_obj_create(parent);
-    lv_obj_remove_style_all(list);
-    lv_obj_set_size(list, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(list, 4, 0);
-    lv_obj_set_style_pad_row(list, 4, 0);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    if (names.empty()) return nullptr;
 
-    if (names.empty()) {
-        lv_obj_t* l = lv_label_create(list);
-        lv_obj_set_style_text_color(l, kDim, 0);
-        lv_label_set_text(l, "No other apps");
-        return list;
-    }
+    lv_obj_t* head = lv_label_create(parent);
+    lv_obj_set_style_text_font(head, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(head, kDim, 0);
+    lv_obj_set_style_pad_left(head, kChipGap, 0);
+    lv_label_set_text(head, "APPS");
+
+    // Two keys a row, as the kit tiles below; more than two rows scroll.
+    lv_obj_t* chips = lv_obj_create(parent);
+    lv_obj_remove_style_all(chips);
+    lv_obj_set_size(chips, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(chips, 2 * kChipH + kChipGap, 0);
+    lv_obj_set_flex_flow(chips, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(chips, kChipGap, 0);
+    lv_obj_set_style_pad_column(chips, kChipGap, 0);
+    lv_obj_set_scroll_dir(chips, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(chips, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_update_layout(chips);
+    const int32_t chipW = (lv_obj_get_content_width(chips) - kChipGap) / 2;
 
     for (const char* name : names) {
-        lv_obj_t* row = lv_button_create(list);
-        lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, LV_PCT(100), 32);
-        lv_obj_set_style_radius(row, 5, 0);
-        lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(row, kRow, 0);
-        lv_obj_set_style_bg_color(row, lv_color_lighten(kRow, 40), LV_STATE_PRESSED);
-        lv_obj_set_style_border_color(row, kText, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_border_width(row, 2, LV_STATE_FOCUS_KEY);
-        lv_obj_set_user_data(row, const_cast<char*>(name));
-        lv_obj_add_event_cb(row, on_row_clicked, LV_EVENT_CLICKED,
+        lv_obj_t* chip = lv_button_create(chips);
+        lv_obj_remove_style_all(chip);
+        lv_obj_set_size(chip, chipW, kChipH);
+        lv_obj_set_style_radius(chip, kRadius, 0);
+        lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(chip, kRow, 0);
+        lv_obj_set_style_bg_color(chip, lv_color_lighten(kRow, kPressedLighten), LV_STATE_PRESSED);
+        // An outline inside the key: a border would move the label when it thickens.
+        lv_obj_set_style_outline_color(chip, kText, LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_outline_width(chip, kFocusRing, LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_outline_pad(chip, -kFocusRing, LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_pad_hor(chip, kChipPadH, 0);
+        lv_obj_set_user_data(chip, const_cast<char*>(name));
+        lv_obj_add_event_cb(chip, on_row_clicked, LV_EVENT_CLICKED,
                             reinterpret_cast<void*>(onPick));
 
-        lv_obj_t* l = lv_label_create(row);
+        lv_obj_t* l = lv_label_create(chip);
         lv_obj_set_style_text_color(l, kText, 0);
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(l, LV_PCT(100));
         lv_label_set_text(l, name);
-        lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, 0);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
         lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
 
-        if (group) lv_group_add_obj(group, row);
+        if (group) lv_group_add_obj(group, chip);
     }
-    if (group) lv_group_focus_obj(lv_obj_get_child(list, 0));
-    return list;
+    if (group) lv_group_focus_obj(lv_obj_get_child(chips, 0));
+    return chips;
 }
 
 } // namespace crosspad_gui

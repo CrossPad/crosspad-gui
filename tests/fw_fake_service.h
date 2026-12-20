@@ -34,6 +34,7 @@ public:
     crosspad::FwKitDetail detailData{};
     crosspad::FwSlotInfo slots[2]{};
     bool scanFails = false;      ///< a scan lands nothing (no card)
+    bool card = true;            ///< cardPresent()
     bool iconsValid = false;     ///< every icon request answers with a valid icon
 
     crosspad_gui::FwUpdaterState state = crosspad_gui::FwUpdaterState::Idle;
@@ -53,6 +54,7 @@ public:
     int leases = 0;
     std::vector<std::string> downloads;   ///< "kit@version[+install]"
     std::vector<std::string> pins;        ///< "pkg=1/0"
+    std::vector<std::string> flows;       ///< "install:<pkg>" / "switch": a restart into other firmware
     std::vector<crosspad_gui::FwNetTab> offers;
     std::string uiHostV = "-", uiTabV = "-", uiCardV = "-", uiStoreV = "-", uiSelKey = "-";
     uint32_t uiItemsV = 0;
@@ -67,6 +69,7 @@ public:
     void scanLibrary() override { if (open_) scanWanted_ = true; }
     crosspad_gui::FwLibrarySnap* library() override { return open_ && libReady_ ? lib.get() : nullptr; }
     uint32_t libraryGen() override { return open_ ? libGen_ : 0; }
+    bool cardPresent() override { return card; }
     void loadStore() override { if (open_) storeWanted_ = true; }
     void dropStore() override { storeLoaded_ = false; ++storeGen_; }
     const crosspad::FwStore* store() override {
@@ -92,8 +95,8 @@ public:
     bool rollbackSupported() override { return true; }
     bool installWriting() override { return false; }
     bool flowActive() override { return false; }
-    bool flowInstallAndRestart(const char*, bool) override { return true; }
-    bool flowSwitchAndRestart(bool) override { return true; }
+    bool flowInstallAndRestart(const char* pkg, bool) override { flows.push_back(std::string("install:") + pkg); return true; }
+    bool flowSwitchAndRestart(bool) override { flows.push_back("switch"); return true; }
     const char* runningVersion() override { return "v1.2.0"; }
 
     crosspad_gui::FwUpdaterState updaterState() override { return state; }

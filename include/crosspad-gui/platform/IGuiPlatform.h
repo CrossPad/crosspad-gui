@@ -247,6 +247,10 @@ public:
     /// /crosspad/kits), is on crosspad::getFileSystem(); the path itself by
     /// default. The explorer's rows keep the path it was handed.
     virtual std::string storagePath(const std::string & path) { return path; }
+
+    /// Highest audio engine rate this platform can run, in Hz; Settings lists
+    /// no rate above it. 0 = every rate in AudioEngineSettings::kSampleRates.
+    virtual uint32_t maxAudioSampleRate() { return 0; }
 };
 
 /// Install the platform implementation (call once at start-up).
@@ -254,5 +258,10 @@ void setGuiPlatform(IGuiPlatform * platform);
 
 /// The platform implementation installed with setGuiPlatform().
 IGuiPlatform & getGuiPlatform();
+
+/// The same, or nullptr while none is installed. For code LVGL can run before
+/// the platform exists: an input device's callbacks fire from the first read,
+/// and a firmware attaches them while its boot splash still plays.
+IGuiPlatform * guiPlatformOrNull();
 
 } // namespace crosspad_gui

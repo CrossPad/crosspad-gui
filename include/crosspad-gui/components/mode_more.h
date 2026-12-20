@@ -21,7 +21,7 @@ namespace crosspad_gui {
 
 /// The names in @p registered (registry order) that no entry of @p map opens.
 /// Compared case-insensitively, like the map's own lookup. Null names are
-/// skipped, and so are launcher-only actions (Power OFF); the pointers are
+/// skipped, and so are launcher-only entries (Power OFF, Load App from SD); the pointers are
 /// returned, not copied.
 std::vector<const char*> mode_more_apps(const ModeEntry* map, size_t count,
                                         const std::vector<const char*>& registered);
@@ -29,8 +29,10 @@ std::vector<const char*> mode_more_apps(const ModeEntry* map, size_t count,
 /// Called with the chosen app's name.
 using ModeMorePickFn = void (*)(const char* name);
 
-/// The list, a child of @p parent that fills it: one button per name, or one
-/// label "No other apps". Buttons join @p group (if not null), the first focused.
+/// An "APPS" head and the keys under it, two a row (more than two rows
+/// scroll), appended to @p parent (a flex column); the keys' container is
+/// returned, nullptr and nothing added when @p names is empty. Keys join
+/// @p group (if not null), the first focused.
 lv_obj_t* mode_more_build(lv_obj_t* parent, const std::vector<const char*>& names,
                           ModeMorePickFn onPick, lv_group_t* group);
 

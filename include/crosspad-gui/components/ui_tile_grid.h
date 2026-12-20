@@ -54,6 +54,9 @@ struct TileGridConfig {
     /// let go of what `fill` attached to it, an image buffer above all.
     void (*unused)(lv_obj_t* tile, void* user) = nullptr;
     void (*clicked)(uint32_t index, void* user) = nullptr;
+    /// A press held past LVGL's long-press time, called when it is released;
+    /// the click that release makes is not reported. nullptr: a held press is a click.
+    void (*held)(uint32_t index, void* user) = nullptr;
     /// The selection moved (encoder focus, a select call, or a drag that left it out of view).
     void (*selected)(uint32_t index, void* user) = nullptr;
     /// Rows were rebuilt or a scroll came to rest: which items are visible may have changed.
