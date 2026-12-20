@@ -49,7 +49,7 @@ static_assert(crosspad::AudioSong::kTracks == 8, "update Arrange's \"8 tracks\" 
 
 const ModeEntry kDefaultMap[] = {
     // pad, label,      hint,        colour,   kind,            app
-    {  1, "Sampler",  "play",  kTheme,   ModeKind::Core,  "Sampler",      nullptr, nullptr },
+    {  1, "Perform",  "play",  kTheme,   ModeKind::Core,  "Sampler",      nullptr, nullptr },
     {  2, "Seq",      "record",  kTheme,   ModeKind::Core,  "Sequencer",    nullptr, nullptr },
     {  3, "Song",     "blocks",     kTheme,   ModeKind::Core,  "Song",         nullptr, nullptr },
     {  4, "Arrange",  "8 tracks",   kTheme,   ModeKind::Core,  "Arrange",      nullptr, nullptr },

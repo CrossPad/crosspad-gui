@@ -6,6 +6,15 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.27.0 — 2026-12-26
+
+### Changed
+
+- The live pad mode is called **Perform** on the home screen's mode pads and
+  in the app menu (it was "Sampler"). Only the shown label changed: the app
+  still registers as "Sampler", so `mode_overlay_open_app("Sampler")`, the
+  pad logic, the mixer channel and host scripts are unaffected.
+
 ## 2.26.0 — 2026-12-23
 
 - `twin/state_feed.h`: what the screens show that no input decides goes to the computer that follows this

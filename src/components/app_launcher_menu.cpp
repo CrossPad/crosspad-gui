@@ -66,7 +66,7 @@ struct MenuLook {
 
 const MenuLook kLooks[] = {
     {"KitSelector",  "Kits",         "ic_kits.png"},
-    {"Sampler",      "Sampler",      "ic_sampler.png"},
+    {"Sampler",      "Perform",      "ic_sampler.png"},   // the live pad mode; registered as "Sampler"
     {"Sequencer",    "Sequencer",    "ic_sequencer.png"},
     {"Song",         "Song",         "ic_song.png"},
     {"Arrange",      "Arrange",      "ic_arrange.png"},
