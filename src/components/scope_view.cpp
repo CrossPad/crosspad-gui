@@ -124,6 +124,10 @@ struct ScopeState {
     uint32_t  historyCount = 0;
     int32_t   w = 0;
     int32_t   h = 0;
+    /// The canvas at the display's own pixels, when the UI is scaled up
+    /// (cp_ui_scale() > 1); null otherwise, and the canvas holds `pixels`.
+    /// SPECTRUM still draws `pixels` (w x h) and is enlarged into it.
+    uint8_t*  fine    = nullptr;
     float     samples[kSnapshotSamples];
     char      text[40];
 };
@@ -209,7 +213,7 @@ void spectrum_reset(SpectrumState* sp) {
 /// The bars and their held ticks over a faint grid of -24 / -48 dB and the
 /// decades 100 Hz, 1 kHz, 10 kHz. Paints nothing when the frame is as silent as
 /// the one before.
-void draw_spectrum(ScopeState* st, uint32_t got, uint32_t rate) {
+void draw_spectrum(ScopeState* st, const Pixels& px, uint32_t got, uint32_t rate) {
     SpectrumState* sp = st->spectrum;
     constexpr uint32_t n = crosspad::dsp::kSpectrumFftSize;
 
@@ -270,7 +274,6 @@ void draw_spectrum(ScopeState* st, uint32_t got, uint32_t rate) {
     // The canvas is PSRAM: repainting all of it every frame cost ~2.4 ms on the
     // board. A column is repainted only where its bar or tick moved since the
     // last frame; the first frame after a mode change paints everything.
-    const Pixels px = pixels_of(st->canvas);
     const uint16_t bg   = lv_color_to_u16(color_from_hex(kBgColor));
     const uint16_t axis = lv_color_to_u16(color_from_hex(kAxisColor));
     const uint16_t bar  = lv_color_to_u16(color_from_hex(kTraceColor));
@@ -327,6 +330,86 @@ void draw_spectrum(ScopeState* st, uint32_t got, uint32_t rate) {
     }
 }
 
+/// SPECTRUM's w x h picture, enlarged into the canvas' finer pixels.
+void enlarge(const ScopeState* st) {
+    const Pixels dst = pixels_of(st->canvas);
+    const uint32_t srcStride = lv_draw_buf_width_to_stride(static_cast<uint32_t>(st->w),
+                                                           LV_COLOR_FORMAT_RGB565);
+    for (int32_t y = 0; y < dst.h; ++y) {
+        const auto* src = reinterpret_cast<const uint16_t*>(
+            st->pixels + static_cast<uint32_t>(y * st->h / dst.h) * srcStride);
+        auto* row = reinterpret_cast<uint16_t*>(dst.data + static_cast<uint32_t>(y) * dst.stride);
+        for (int32_t x = 0; x < dst.w; ++x) row[x] = src[x * st->w / dst.w];
+    }
+}
+
+/// The RMS history at the canvas' own columns: the same entries over the same
+/// width, the columns between two of them interpolated.
+void draw_history_fine(const ScopeState* st, const Pixels& px, uint16_t trace) {
+    const int32_t midY = px.h / 2;
+    const uint32_t capacity = static_cast<uint32_t>(st->w);
+    const uint32_t count = st->historyCount;
+    const uint32_t oldest = count == capacity ? st->historyHead : 0;
+    const float firstX = static_cast<float>(st->w - static_cast<int32_t>(count));
+
+    auto level = [&](uint32_t i) {   // -60 dB .. 0 dBFS -> 0 .. 1
+        const float value = st->history[(oldest + i) % capacity];
+        if (value <= 0.001f) return 0.0f;
+        const float norm = (20.0f * log10f(value) + 60.0f) / 60.0f;
+        return norm < 0.0f ? 0.0f : norm > 1.0f ? 1.0f : norm;
+    };
+
+    for (int32_t x = 0; x < px.w; ++x) {
+        float pos = (static_cast<float>(x) + 0.5f) * static_cast<float>(st->w) /
+                    static_cast<float>(px.w) - firstX - 0.5f;
+        if (pos < -0.5f) continue;
+        if (pos < 0.0f) pos = 0.0f;
+        const uint32_t i = static_cast<uint32_t>(pos);
+        const float frac = pos - static_cast<float>(i);
+        float norm = level(i < count ? i : count - 1);
+        if (i + 1 < count) norm += (level(i + 1) - norm) * frac;
+        int32_t mag = static_cast<int32_t>(norm * static_cast<float>(midY));
+        if (mag < 1) mag = 1;
+        vspan(px, x, midY - mag, midY + mag, trace);
+    }
+}
+
+/// The triggered window as a connected line: every column spans the samples
+/// that fall in it, the line between samples where there are fewer than columns.
+void draw_live_fine(const ScopeState* st, const Pixels& px, const crosspad::ScopeWindow& win,
+                    float gain, int32_t thick, uint16_t trace) {
+    const int32_t midY = px.h / 2;
+    const float scale = static_cast<float>(midY) * gain;
+    const float step = static_cast<float>(win.length - 1) / static_cast<float>(px.w);
+    const float* s = st->samples + win.start;
+
+    auto at = [&](float pos) {
+        const uint32_t i = static_cast<uint32_t>(pos);
+        if (i + 1 >= win.length) return s[win.length - 1];
+        return s[i] + (s[i + 1] - s[i]) * (pos - static_cast<float>(i));
+    };
+
+    for (int32_t x = 0; x < px.w; ++x) {
+        const float a = static_cast<float>(x) * step;
+        const float b = static_cast<float>(x + 1) * step;
+        float lo = at(a), hi = lo;
+        auto take = [&](float v) {
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+        };
+        take(at(b));
+        for (uint32_t i = static_cast<uint32_t>(a) + 1;
+             i < win.length && static_cast<float>(i) < b; ++i) take(s[i]);
+        int32_t top = midY - static_cast<int32_t>(hi * scale);
+        int32_t bottom = midY - static_cast<int32_t>(lo * scale);
+        if (top < 0) top = 0;
+        if (top > px.h - 1) top = px.h - 1;
+        if (bottom < 0) bottom = 0;
+        if (bottom > px.h - 1) bottom = px.h - 1;
+        vspan(px, x, top - thick / 2, bottom + (thick - 1) / 2, trace);
+    }
+}
+
 void draw_frame(ScopeState* st) {
     lv_obj_t* canvas = st->canvas;
 
@@ -345,7 +428,17 @@ void draw_frame(ScopeState* st) {
     }
 
     if (st->mode == crosspad_gui::ScopeViewMode::Spectrum) {
-        draw_spectrum(st, got, rate);
+        if (!st->fine) {
+            draw_spectrum(st, pixels_of(st->canvas), got, rate);
+            return;
+        }
+        // The spectrum repaints only what moved, so it keeps its own picture.
+        const Pixels own{ st->pixels,
+                          lv_draw_buf_width_to_stride(static_cast<uint32_t>(st->w),
+                                                      LV_COLOR_FORMAT_RGB565),
+                          st->w, st->h };
+        draw_spectrum(st, own, got, rate);
+        enlarge(st);
         return;
     }
 
@@ -398,12 +491,19 @@ void draw_frame(ScopeState* st) {
     st->wasSilent = silent;
 
     const Pixels px = pixels_of(canvas);
+    const int32_t thick = st->fine ? LV_MAX(1, static_cast<int32_t>(cp_ui_scale() * 0.45f + 0.5f)) : 1;
     fill(px, lv_color_to_u16(color_from_hex(kBgColor)));
     // Centre line first, so the trace draws over it.
-    hline(px, midY, lv_color_to_u16(color_from_hex(kAxisColor)));
+    for (int32_t i = 0; i < thick; ++i) {
+        hline(px, (st->fine ? px.h / 2 : midY) + i, lv_color_to_u16(color_from_hex(kAxisColor)));
+    }
     const uint16_t trace = lv_color_to_u16(color_from_hex(kTraceColor));
 
-    if (st->mode == crosspad_gui::ScopeViewMode::HistoryRms && st->historyCount > 0) {
+    if (st->fine && st->mode == crosspad_gui::ScopeViewMode::HistoryRms && st->historyCount > 0) {
+        draw_history_fine(st, px, trace);
+    } else if (st->fine && st->mode == crosspad_gui::ScopeViewMode::Live && win.length >= 2) {
+        draw_live_fine(st, px, win, gain, thick, trace);
+    } else if (st->mode == crosspad_gui::ScopeViewMode::HistoryRms && st->historyCount > 0) {
         const uint32_t capacity = static_cast<uint32_t>(st->w);
         const uint32_t oldest = st->historyCount == capacity ? st->historyHead : 0;
         const int32_t firstX = st->w - static_cast<int32_t>(st->historyCount);
@@ -486,6 +586,7 @@ void scope_delete_cb(lv_event_t* e) {
     free(st->history);
     if (st->spectrum) spectrum_free(st->spectrum);
     lv_free(st->pixels);
+    lv_free(st->fine);
     lv_free(st);
 }
 
@@ -564,7 +665,16 @@ lv_obj_t* create_scope_view(lv_obj_t* parent, int32_t w, int32_t h) {
     lv_obj_set_user_data(cont, st);
 
     st->canvas = lv_canvas_create(cont);
-    lv_canvas_set_buffer(st->canvas, st->pixels, w, h, LV_COLOR_FORMAT_RGB565);
+    // Scaled up, the canvas is at the display's own pixels; without the memory
+    // for that it stays the w x h picture.
+    int32_t cw = w, ch = h;
+    if (cp_ui_scale() > 1.0f) {
+        cw = CP_S(w);
+        ch = CP_S(h);
+        st->fine = static_cast<uint8_t*>(lv_malloc(LV_CANVAS_BUF_SIZE(cw, ch, 16, 1)));
+        if (!st->fine) { cw = w; ch = h; }
+    }
+    lv_canvas_set_buffer(st->canvas, st->fine ? st->fine : st->pixels, cw, ch, LV_COLOR_FORMAT_RGB565);
     lv_obj_set_size(st->canvas, CP_S(w), CP_S(h));
     lv_obj_align(st->canvas, LV_ALIGN_TOP_LEFT, 0, 0);
     lv_obj_clear_flag(st->canvas, LV_OBJ_FLAG_CLICKABLE);
