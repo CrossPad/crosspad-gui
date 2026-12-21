@@ -16,6 +16,10 @@ are described in their commits.
 - The transport bar, the boot splash and the home screens fill a panel wider than 320 px.
 - `IGuiPlatform::getPowerSource()`: a platform with no battery shows "AC" in the battery, one on mains a bolt
   beside it. The default draws the battery from `CrosspadStatus` alone, as before.
+- `IGuiPlatform::getHostStats()`: a program on a computer shows its processor time and memory -- with the
+  render's load in a tile of its own on a transport bar of 400 px or more, and in the status bar in the PSRAM's
+  place. The default shows neither.
+- `VoiceMeter::unlimited`: the voice count alone, without a ceiling.
 - `design/cp_shapes.h`: anti-aliased triangles for glyphs which are 1 px boxes at scale 1. Above it the play
   triangle, the drawer's chevrons and the status bar's logo are drawn smooth.
 

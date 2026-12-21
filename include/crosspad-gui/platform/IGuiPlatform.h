@@ -69,6 +69,9 @@ struct VoiceMeter {
     /// One engine at its own ceiling: with several engines up (a song's kit
     /// tracks and its Pitch track) the sums above can be under the total.
     bool    full      = false;
+    /// A platform with voices to spare: the count alone is shown, always, and
+    /// `limit` and `full` say nothing.
+    bool    unlimited = false;
 };
 
 /// What the USB Audio host records, and where each codec sends its output.
@@ -99,6 +102,14 @@ enum class InteractionEvent : uint8_t {
 struct PowerSource {
     bool noBattery = false;   ///< no cell at all: the indicator reads "AC"
     bool external = false;    ///< on mains: a bolt beside the transport bar's battery
+};
+
+/// What the program itself takes of a computer it runs on (the PC simulator),
+/// where a core's and a chip's figures (PerfStats) mean nothing.
+struct HostStats {
+    bool     measured = false;   ///< false: not on a computer, nothing is shown
+    uint32_t cpuPct   = 0;       ///< processor time, 100 = one core busy
+    uint32_t ramMb    = 0;       ///< resident memory
 };
 
 /**
@@ -262,6 +273,11 @@ public:
     /// What the battery indicators cannot read from CrosspadStatus. The
     /// default draws them from the status alone.
     virtual PowerSource getPowerSource() { return {}; }
+
+    /// The program's share of the computer it runs on: a tile of its own on a
+    /// transport bar wide enough for one, and a column of the status bar in
+    /// the PSRAM's place. The default shows neither.
+    virtual HostStats getHostStats() { return {}; }
 };
 
 /// Install the platform implementation (call once at start-up).

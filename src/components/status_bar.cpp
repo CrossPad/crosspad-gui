@@ -372,15 +372,16 @@ static void voice_meter_timer_cb(lv_timer_t * timer) {
     (void)timer;
     if (!s_voice_meter) return;
     const crosspad_gui::VoiceMeter m = crosspad_gui::getGuiPlatform().getVoiceMeter();
-    if (m.limit == 0 || m.active == 0) {
+    if ((m.limit == 0 && !m.unlimited) || m.active == 0) {
         lv_obj_add_flag(s_voice_meter, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_remove_flag(s_voice_meter, LV_OBJ_FLAG_HIDDEN);
-    lv_label_update_text_fmt(s_voice_meter, "%u/%u", (unsigned)m.active, (unsigned)m.limit);
+    if (m.unlimited) lv_label_update_text_fmt(s_voice_meter, "%u\nVOX", (unsigned)m.active);
+    else             lv_label_update_text_fmt(s_voice_meter, "%u/%u", (unsigned)m.active, (unsigned)m.limit);
     /* At the ceiling the next hit costs an older voice, which is worth
      * saying in a colour rather than in a number nobody is reading. */
-    const bool full = m.full || m.active >= m.limit;
+    const bool full = !m.unlimited && (m.full || m.active >= m.limit);
     lv_obj_set_style_text_color(s_voice_meter,
         full ? lv_palette_main(LV_PALETTE_AMBER)
              : lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY), 0);
@@ -448,8 +449,12 @@ static void perf_stats_timer_cb(lv_timer_t * timer) {
         }
     }
     /* PSRAM always, whatever the flags: it is what the UI and every app run
-     * out of first, and the sample engine now takes it as it needs it. */
-    if (s_perf_ps_col) {
+     * out of first, and the sample engine now takes it as it needs it. On a
+     * computer there is none: the program's own share of it instead. */
+    const crosspad_gui::HostStats hs = crosspad_gui::getGuiPlatform().getHostStats();
+    if (s_perf_ps_col && hs.measured) {
+        lv_label_update_text_fmt(s_perf_ps_col, "CPU %" LV_PRIu32 "%%\nRAM %" LV_PRIu32 "M", hs.cpuPct, hs.ramMb);
+    } else if (s_perf_ps_col) {
         lv_label_update_text_fmt(s_perf_ps_col, "PS %s\nBLK %s",
                               perf_kb(a, sizeof(a), ps.psram_free_kb), perf_kb(b, sizeof(b), ps.psram_block_kb));
         perf_paint(s_perf_ps_col, ps.psram_block_kb && ps.psram_block_kb < kPerfPsramWarnKb);
