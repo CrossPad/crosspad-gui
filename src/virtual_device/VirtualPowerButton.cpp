@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "crosspad-gui/components/power_gesture.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -14,14 +15,14 @@ namespace crosspad_gui {
 void VirtualPowerButton::create(lv_obj_t* parent, int32_t x, int32_t y, int32_t size)
 {
     lv_obj_t* btn = lv_obj_create(parent);
-    lv_obj_set_pos(btn, x, y);
-    lv_obj_set_size(btn, size, size);
+    lv_obj_set_pos(btn, CP_S(x), CP_S(y));
+    lv_obj_set_size(btn, CP_S(size), CP_S(size));
     lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(btn, lv_color_hex(0x3A3A3A), 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(btn, 2, 0);
+    lv_obj_set_style_border_width(btn, CP_S(2), 0);
     lv_obj_set_style_border_color(btn, lv_color_hex(0x555555), 0);
-    lv_obj_set_style_shadow_width(btn, 6, 0);
+    lv_obj_set_style_shadow_width(btn, CP_S(6), 0);
     lv_obj_set_style_shadow_color(btn, lv_color_hex(0x000000), 0);
     lv_obj_set_style_shadow_opa(btn, LV_OPA_40, 0);
     lv_obj_set_style_pad_all(btn, 0, 0);

@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -156,9 +157,9 @@ lv_obj_t * box(lv_obj_t * p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t
 {
     lv_obj_t * o = lv_obj_create(p);
     lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
-    lv_obj_set_style_radius(o, r, 0);
+    lv_obj_set_pos(o, CP_S(x), CP_S(y));
+    lv_obj_set_size(o, CP_S(w), CP_S(h));
+    lv_obj_set_style_radius(o, CP_S(r), 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
     return o;
@@ -185,7 +186,7 @@ lv_obj_t * line(lv_obj_t * p, const lv_point_precise_t * pts, uint32_t n, int32_
 {
     lv_obj_t * l = lv_line_create(p);
     lv_line_set_points(l, pts, n);
-    lv_obj_set_style_line_width(l, w, 0);
+    lv_obj_set_style_line_width(l, CP_S(w), 0);
     lv_obj_set_style_line_rounded(l, true, 0);
     lv_obj_set_style_line_color(l, INK, 0);
     lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
@@ -212,7 +213,7 @@ lv_obj_t * stack(lv_obj_t * tile, const char * caption, const lv_font_t * font, 
 void set_fitted(lv_obj_t * l, const char * text, int32_t room, const lv_font_t * big, const lv_font_t * small)
 {
     lv_point_t sz;
-    const int32_t ls = lv_obj_get_style_text_letter_space(l, LV_PART_MAIN);
+    const int32_t ls = cp_unscale(lv_obj_get_style_text_letter_space(l, LV_PART_MAIN));
     lv_text_get_size(&sz, text, big, ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const lv_font_t * f = sz.x <= room ? big : small;
     if (lv_obj_get_style_text_font(l, LV_PART_MAIN) != f) lv_obj_set_style_text_font(l, f, 0);
@@ -282,7 +283,7 @@ lv_obj_t * tile(uint8_t id, int32_t x, int32_t w)
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
     lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, 2, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(o, CP_S(2), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     /* A finger on a key must not take the encoder off the screen: the next
@@ -398,13 +399,13 @@ lv_obj_t * value_tile(uint8_t id, int32_t x, int32_t w)
 {
     lv_obj_t * o = lv_CreateEditableButton(T.bar);
     lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, bx(x), TILE_Y);
-    lv_obj_set_size(o, bw(x, w), TILE_H);
-    lv_obj_set_style_radius(o, TILE_R, 0);
+    lv_obj_set_pos(o, CP_S(bx(x)), CP_S(TILE_Y));
+    lv_obj_set_size(o, CP_S(bw(x, w)), CP_S(TILE_H));
+    lv_obj_set_style_radius(o, CP_S(TILE_R), 0);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
     lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, 2, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(o, CP_S(2), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
@@ -533,11 +534,11 @@ void paint_readouts()
          * thing that had one. */
         snprintf(buf, sizeof(buf), "--");
     }
-    set_fitted(T.bpm_v, buf, lv_obj_get_width(T.btn[B_BPM]) - 2, F14, F10);
+    set_fitted(T.bpm_v, buf, cp_unscale(lv_obj_get_width(T.btn[B_BPM])) - 2, F14, F10);
 
     const crosspad::TransportPos p = crosspad::transportPosition();
     snprintf(buf, sizeof(buf), "%u.%u", (unsigned)p.bar, (unsigned)p.beat);
-    set_fitted(T.pos_v, buf, lv_obj_get_width(T.btn[B_POS]) - 2, F16, F14);
+    set_fitted(T.pos_v, buf, cp_unscale(lv_obj_get_width(T.btn[B_POS])) - 2, F16, F14);
 
     /* Sounding / the kit's ceiling. Dim with nothing sounding, and inverted
      * -- an ink chip, the number in the bar colour -- at the ceiling, because
@@ -576,7 +577,7 @@ void paint_readouts()
     if (pct > 100) pct = 100;
     int32_t w = (kBatFill * (int32_t)pct) / 100;
     if (w < 1) w = 1;
-    if (lv_obj_get_width(T.bat_fill) != w) lv_obj_set_width(T.bat_fill, w);
+    if (cp_unscale(lv_obj_get_width(T.bat_fill)) != w) lv_obj_set_width(T.bat_fill, CP_S(w));
     lv_obj_set_style_bg_color(T.bat_fill, pct < 15 ? C_RED : INK, 0);
 }
 
@@ -758,7 +759,7 @@ void row_scroll_cb(lv_event_t * e)
         }
         return;
     }
-    set_page(lv_obj_get_scroll_x(T.row) > lv_obj_get_width(T.row) / 2);
+    set_page(cp_unscale(lv_obj_get_scroll_x(T.row)) > cp_unscale(lv_obj_get_width(T.row)) / 2);
 }
 
 void bar_delete_cb(lv_event_t *)
@@ -797,12 +798,12 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
      * be: that veto is any horizontally scrollable ancestor with somewhere
      * to go. */
     lv_obj_update_layout(parent);
-    s_bar_w = lv_obj_get_content_width(parent);
+    s_bar_w = cp_unscale(lv_obj_get_content_width(parent));
     if (s_bar_w < kDesignW) s_bar_w = kDesignW;
 
     T.row = lv_obj_create(parent);
     lv_obj_remove_style_all(T.row);
-    lv_obj_set_size(T.row, s_bar_w, TB_H);
+    lv_obj_set_size(T.row, CP_S(s_bar_w), CP_S(TB_H));
     lv_obj_set_flex_flow(T.row, LV_FLEX_FLOW_ROW);
     lv_obj_set_scroll_dir(T.row, LV_DIR_HOR);
     lv_obj_set_scroll_snap_x(T.row, LV_SCROLL_SNAP_START);
@@ -817,7 +818,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
 
     /* BPM */
     T.bpm_v = stack(value_tile(B_BPM, 2, 40), "BPM", F14, nullptr);
-    lv_obj_set_style_text_letter_space(T.bpm_v, -1, 0);
+    lv_obj_set_style_text_letter_space(T.bpm_v, CP_S(-1), 0);
 
     /* POS: the state word over bar.beat */
     T.pos_v = stack(value_tile(B_POS, 44, 38), "STOP", F16, &T.pos_l);
@@ -828,7 +829,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_center(grid);
     for (int i = 0; i < 4; i++) {
         lv_obj_t * s = box(grid, (i % 2) * 12, (i / 2) * 12, 9, 9, 2);
-        lv_obj_set_style_border_width(s, 2, 0);
+        lv_obj_set_style_border_width(s, CP_S(2), 0);
         lv_obj_set_style_border_color(s, INK, 0);
         T.mode_sq[i] = s;
     }
@@ -837,24 +838,24 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_t * r = tile(B_REC, 124, 38);
     T.rec_dot = box(r, 0, 0, 16, 16, LV_RADIUS_CIRCLE);
     lv_obj_center(T.rec_dot);
-    lv_obj_set_style_border_width(T.rec_dot, 2, 0);
+    lv_obj_set_style_border_width(T.rec_dot, CP_S(2), 0);
     lv_obj_set_style_border_color(T.rec_dot, INK, 0);
 
     /* DUB: an open ring and a filled dot -- a layer on what is there --
      * over the word */
     lv_obj_t * d = tile(B_DUB, 164, 38);
     lv_obj_t * dg = box(d, 0, 0, 20, 11, 0);
-    lv_obj_align(dg, LV_ALIGN_CENTER, 0, -6);
+    lv_obj_align(dg, LV_ALIGN_CENTER, 0, CP_S(-6));
     T.dub_ring = box(dg, 1, 1, 9, 9, LV_RADIUS_CIRCLE);
-    lv_obj_set_style_border_width(T.dub_ring, 2, 0);
+    lv_obj_set_style_border_width(T.dub_ring, CP_S(2), 0);
     T.dub_dot = box(dg, 10, 1, 9, 9, LV_RADIUS_CIRCLE);
     T.dub_l = label(d, F10, "DUB");
-    lv_obj_align(T.dub_l, LV_ALIGN_CENTER, 0, 7);
+    lv_obj_align(T.dub_l, LV_ALIGN_CENTER, 0, CP_S(7));
 
     /* PLAY / STOP: a 14 x 16 triangle of 1 px columns, or a 13 px square */
     lv_obj_t * p = tile(B_PLAY, 204, 38);
     T.play_tri = box(p, 0, 0, 14, 16, 0);
-    lv_obj_align(T.play_tri, LV_ALIGN_CENTER, 2, 0);
+    lv_obj_align(T.play_tri, LV_ALIGN_CENTER, CP_S(2), 0);
     for (int x = 0; x < 14; x++) {
         int32_t h = 16 - (x * 16) / 14;
         if (h < 2) h = 2;
@@ -883,7 +884,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     fill(T.bat, INK, kWash);
     lv_obj_set_style_bg_opa(T.bat, kPressed, LV_STATE_PRESSED);
     lv_obj_set_style_outline_color(T.bat, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(T.bat, 2, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(T.bat, CP_S(2), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_outline_pad(T.bat, 0, LV_STATE_FOCUS_KEY);
     lv_obj_add_flag(T.bat, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(T.bat, LV_OBJ_FLAG_CLICK_FOCUSABLE);
@@ -893,18 +894,18 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     T.cpu = label(col, F10, "VOICES");
     lv_obj_set_style_bg_color(T.cpu, INK, 0);
-    lv_obj_set_style_radius(T.cpu, 3, 0);
-    lv_obj_set_style_pad_hor(T.cpu, 1, 0);
+    lv_obj_set_style_radius(T.cpu, CP_S(3), 0);
+    lv_obj_set_style_pad_hor(T.cpu, CP_S(1), 0);
     lv_obj_set_style_text_line_space(T.cpu, 0, 0);
     T.vox = label(col, F14, "--");
-    lv_obj_set_style_text_letter_space(T.vox, -1, 0);
+    lv_obj_set_style_text_letter_space(T.vox, CP_S(-1), 0);
     lv_obj_set_style_text_line_space(T.vox, 0, 0);
     lv_obj_set_style_bg_color(T.vox, INK, 0);
-    lv_obj_set_style_radius(T.vox, 3, 0);
-    lv_obj_set_style_pad_hor(T.vox, 1, 0);
+    lv_obj_set_style_radius(T.vox, CP_S(3), 0);
+    lv_obj_set_style_pad_hor(T.vox, CP_S(1), 0);
     lv_obj_t * bw = box(col, 0, 0, 20, 8, 0);
     lv_obj_t * bat = box(bw, 0, 0, 18, 8, 2);
-    lv_obj_set_style_border_width(bat, 1, 0);
+    lv_obj_set_style_border_width(bat, CP_S(1), 0);
     lv_obj_set_style_border_color(bat, INK, 0);
     T.bat_fill = box(bat, 2, 2, kBatFill, 4, 1);
     fill(T.bat_fill, INK, LV_OPA_COVER);
@@ -920,7 +921,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
             lv_obj_t * ln = lv_observer_get_target_obj(o);
             const int32_t v = lv_subject_get_int(sj);
             if (v < 0) { lv_obj_add_flag(ln, LV_OBJ_FLAG_HIDDEN); return; }
-            lv_obj_set_width(ln, (s_bar_w * (v > 100 ? 100 : v)) / 100);
+            lv_obj_set_width(ln, CP_S((s_bar_w * (v > 100 ? 100 : v)) / 100));
             lv_obj_remove_flag(ln, LV_OBJ_FLAG_HIDDEN);
         }, T.loading, nullptr);
     }
@@ -928,7 +929,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     if (status_bar) {
         lv_obj_move_to_index(T.row, lv_obj_get_index(status_bar));
         lv_obj_set_parent(status_bar, T.row);
-        lv_obj_set_height(status_bar, TB_H);
+        lv_obj_set_height(status_bar, CP_S(TB_H));
         lv_obj_remove_flag(status_bar, LV_OBJ_FLAG_HIDDEN);
         statusbar_set_drawer_anchor(T.row);
     }
@@ -1009,7 +1010,7 @@ void transportbar_show(bool show)
      * the page is already the one asked for -- a drag let go half way can
      * leave the row between the two. */
     set_page(!show);
-    lv_obj_scroll_to_x(T.row, show ? 0 : lv_obj_get_width(T.row), LV_ANIM_ON);
+    lv_obj_scroll_to_x(T.row, CP_S(show ? 0 : cp_unscale(lv_obj_get_width(T.row))), LV_ANIM_ON);
 }
 
 void transportbar_set_hidden(bool hidden)
@@ -1056,7 +1057,7 @@ uint8_t transportbar_probe(TransportBarReadout * out, uint8_t max)
 
 int32_t transportbar_row_scroll()
 {
-    return T.row ? lv_obj_get_scroll_x(T.row) : -1;
+    return T.row ? cp_unscale(lv_obj_get_scroll_x(T.row)) : -1;
 }
 
 bool transportbar_has_focus()

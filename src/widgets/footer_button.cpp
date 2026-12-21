@@ -3,6 +3,7 @@
 
 #include "crosspad-gui/widgets/footer_button.h"
 #include "crosspad-gui/styles/styles.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 lv_obj_t * lv_CreateFooterButton(lv_obj_t * parent, const char * text, int xOffset, lv_event_cb_t cb, void * user_data)
 {
@@ -14,7 +15,7 @@ lv_obj_t * lv_CreateFooterButton(lv_obj_t * parent, const char * text, int xOffs
     lv_obj_add_style(btn, &styleButtonPressed, LV_STATE_PRESSED);
     lv_obj_add_style(btn, &styleButtonInactive, LV_STATE_DISABLED);
     const int bottomOffset = 5;
-    lv_obj_align(btn, LV_ALIGN_BOTTOM_MID, xOffset, -bottomOffset);
+    lv_obj_align(btn, LV_ALIGN_BOTTOM_MID, CP_S(xOffset), CP_S(-bottomOffset));
     if (cb) lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, user_data);
     lv_obj_add_event_cb(btn, [](lv_event_t * e) {
         LV_LOG_WARN("Button %p pressed", lv_event_get_user_data(e));

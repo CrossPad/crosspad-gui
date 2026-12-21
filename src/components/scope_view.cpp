@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace {
 
@@ -551,10 +552,10 @@ lv_obj_t* create_scope_view(lv_obj_t* parent, int32_t w, int32_t h) {
     if (!st->pixels) { lv_free(st); return nullptr; }
 
     lv_obj_t* cont = lv_obj_create(parent);
-    lv_obj_set_size(cont, w, h);
+    lv_obj_set_size(cont, CP_S(w), CP_S(h));
     lv_obj_set_style_bg_color(cont, color_from_hex(kBgColor), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(cont, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(cont, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_width(cont, CP_S(1), LV_PART_MAIN);
     lv_obj_set_style_border_color(cont, color_from_hex(kBorderColor), LV_PART_MAIN);
     lv_obj_set_style_radius(cont, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(cont, 0, LV_PART_MAIN);
@@ -564,7 +565,7 @@ lv_obj_t* create_scope_view(lv_obj_t* parent, int32_t w, int32_t h) {
 
     st->canvas = lv_canvas_create(cont);
     lv_canvas_set_buffer(st->canvas, st->pixels, w, h, LV_COLOR_FORMAT_RGB565);
-    lv_obj_set_size(st->canvas, w, h);
+    lv_obj_set_size(st->canvas, CP_S(w), CP_S(h));
     lv_obj_align(st->canvas, LV_ALIGN_TOP_LEFT, 0, 0);
     lv_obj_clear_flag(st->canvas, LV_OBJ_FLAG_CLICKABLE);
     lv_canvas_fill_bg(st->canvas, color_from_hex(kBgColor), LV_OPA_COVER);
@@ -573,7 +574,7 @@ lv_obj_t* create_scope_view(lv_obj_t* parent, int32_t w, int32_t h) {
     lv_obj_set_style_text_color(st->label, color_from_hex(kTraceColor), 0);
     lv_obj_set_style_text_opa(st->label, LV_OPA_70, 0);
     lv_label_set_text_static(st->label, st->text);
-    lv_obj_align(st->label, LV_ALIGN_TOP_LEFT, 2, 1);
+    lv_obj_align(st->label, LV_ALIGN_TOP_LEFT, CP_S(2), CP_S(1));
     lv_obj_clear_flag(st->label, LV_OBJ_FLAG_CLICKABLE);
 
     st->timer = lv_timer_create(scope_timer_cb, kRefreshMs, st);

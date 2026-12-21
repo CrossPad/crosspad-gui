@@ -31,6 +31,7 @@
 #include <atomic>
 #include <cmath>
 #include <initializer_list>
+#include "crosspad-gui/design/cp_scale.h"
 
 extern "C" const lv_image_dsc_t boot_splash_logo;
 
@@ -311,7 +312,7 @@ void faded_out()
 }
 
 void opa_cb(void* o, int32_t v) { lv_obj_set_style_image_opa(static_cast<lv_obj_t*>(o), (lv_opa_t)v, 0); }
-void y_cb(void* o, int32_t v) { lv_obj_set_y(static_cast<lv_obj_t*>(o), v); }
+void y_cb(void* o, int32_t v) { lv_obj_set_y(static_cast<lv_obj_t*>(o), CP_S(v)); }
 
 void animate(lv_obj_t* o, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, uint32_t ms)
 {
@@ -364,7 +365,7 @@ void floor_cb(lv_timer_t*)
     s_phase = (uint16_t)((s_phase + 9) & 0xFF);
     for (int i = 0; i < kHLines; ++i) {
         const int32_t u = (i * 256 + s_phase) / kHLines;                 // 0..255
-        lv_obj_set_y(s_hline[i], s_horizonY + (s_floorH * u * u) / (256 * 256));
+        lv_obj_set_y(s_hline[i], CP_S(s_horizonY + (s_floorH * u * u) / (256 * 256)));
         lv_obj_set_style_line_opa(s_hline[i], (lv_opa_t)(u * 120 / 256), 0);
     }
 }
@@ -373,7 +374,7 @@ lv_obj_t* floor_line(lv_obj_t* parent)
 {
     lv_obj_t* l = lv_line_create(parent);
     lv_obj_set_style_line_color(l, kPurple, 0);
-    lv_obj_set_style_line_width(l, 1, 0);
+    lv_obj_set_style_line_width(l, CP_S(1), 0);
     lv_obj_set_pos(l, 0, 0);
     return l;
 }
@@ -433,8 +434,8 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
     s_bigGlowBuf = make_sprite(2 * kGlowR, 2 * kGlowR, big_glow_alpha);
 
     lv_obj_update_layout(parent);
-    const int32_t W = LV_MAX(kW, lv_obj_get_content_width(parent));
-    const int32_t H = LV_MAX(kH, lv_obj_get_content_height(parent));
+    const int32_t W = LV_MAX(kW, cp_unscale(lv_obj_get_content_width(parent)));
+    const int32_t H = LV_MAX(kH, cp_unscale(lv_obj_get_content_height(parent)));
     const int32_t ox = (W - kW) / 2, oy = (H - kH) / 2;
     s_horizonY = oy + kHorizonY;
     s_floorH = H - s_horizonY;
@@ -442,7 +443,7 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
 
     s_root = plain(parent);
     lv_obj_add_flag(s_root, LV_OBJ_FLAG_FLOATING);
-    lv_obj_set_size(s_root, W, H);
+    lv_obj_set_size(s_root, CP_S(W), CP_S(H));
     lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s_root, kBgTop, 0);
     lv_obj_set_style_bg_grad_color(s_root, kBg, 0);
@@ -452,7 +453,7 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
     lv_obj_add_event_cb(s_root, root_deleted_cb, LV_EVENT_DELETE, nullptr);
 
     lv_obj_t* floor = plain(s_root);
-    lv_obj_set_size(floor, W, H);
+    lv_obj_set_size(floor, CP_S(W), CP_S(H));
     for (int k = 0; k < kVLines; ++k) {
         const int32_t off = k - kVLines / 2;
         s_vpts[k][0] = {(lv_value_precise_t)(W / 2 + off * 12), (lv_value_precise_t)s_horizonY};
@@ -468,12 +469,12 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
 
     /* The picture itself, at the design's coordinates. */
     lv_obj_t* stage = plain(s_root);
-    lv_obj_set_size(stage, kW, kH);
-    lv_obj_set_pos(stage, ox, oy);
+    lv_obj_set_size(stage, CP_S(kW), CP_S(kH));
+    lv_obj_set_pos(stage, CP_S(ox), CP_S(oy));
 
     const int32_t gridW = 4 * kPadSize + 3 * kPadGap;
     s_glow = sprite(stage, s_bigGlowBuf, kPurple, 40);
-    lv_obj_set_pos(s_glow, kGridX + gridW / 2 - kGlowR, kGridY + gridW / 2 - kGlowR);
+    lv_obj_set_pos(s_glow, CP_S(kGridX + gridW / 2 - kGlowR), CP_S(kGridY + gridW / 2 - kGlowR));
 
     /* 13 14 15 16 / 9..12 / 5..8 / 1..4, as the pads are numbered; every glow
      * first, so none is drawn over a neighbouring pad. */
@@ -481,15 +482,15 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
         const int col = (n - 1) % 4, row = 3 - (n - 1) / 4;
         s_pads[n] = Pad{};
         s_pads[n].glow = sprite(stage, s_padGlowBuf, kPadOff, LV_OPA_TRANSP);
-        lv_obj_set_pos(s_pads[n].glow, kGridX + col * (kPadSize + kPadGap) - kPadGlow,
-                       kGridY + row * (kPadSize + kPadGap) - kPadGlow);
+        lv_obj_set_pos(s_pads[n].glow, CP_S(kGridX + col * (kPadSize + kPadGap) - kPadGlow),
+                       CP_S(kGridY + row * (kPadSize + kPadGap) - kPadGlow));
     }
     for (int n = 1; n <= 16; ++n) {
         const int col = (n - 1) % 4, row = 3 - (n - 1) / 4;
         lv_obj_t* p = plain(stage);
-        lv_obj_set_size(p, kPadSize, kPadSize);
-        lv_obj_set_pos(p, kGridX + col * (kPadSize + kPadGap), kGridY + row * (kPadSize + kPadGap));
-        lv_obj_set_style_radius(p, 4, 0);
+        lv_obj_set_size(p, CP_S(kPadSize), CP_S(kPadSize));
+        lv_obj_set_pos(p, CP_S(kGridX + col * (kPadSize + kPadGap)), CP_S(kGridY + row * (kPadSize + kPadGap)));
+        lv_obj_set_style_radius(p, CP_S(4), 0);
         lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
         lv_obj_set_user_data(p, (void*)(intptr_t)n);
         s_pads[n].obj = p;
@@ -498,7 +499,7 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
 
     s_logo = sprite(stage, nullptr, kLime, LV_OPA_TRANSP);
     lv_image_set_src(s_logo, &boot_splash_logo);
-    lv_obj_set_pos(s_logo, (kW - (int32_t)boot_splash_logo.header.w) / 2, kLogoY + 8);
+    lv_obj_set_pos(s_logo, CP_S((kW - (int32_t)boot_splash_logo.header.w) / 2), CP_S(kLogoY + 8));
 
     s_active = true;
     s_padAnim = crosspad::PadAnimator::kNoAnim;

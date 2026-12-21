@@ -6,6 +6,7 @@
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "themes/lv_theme_private.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 /*      styles      */
 lv_style_t styleStatusBar;
@@ -90,14 +91,14 @@ void initStyles() {
     lv_style_set_image_recolor(&styleAppPicker, lv_color_white());
     lv_style_set_image_recolor_opa(&styleAppPicker, LV_OPA_COVER);
     lv_style_set_image_opa(&styleAppPicker, LV_OPA_100);
-    lv_style_set_border_width(&styleAppPicker, 2);
+    lv_style_set_border_width(&styleAppPicker, CP_S(2));
     lv_style_set_border_color(&styleAppPicker, lv_color_make(51, 51, 51));
-    lv_style_set_radius(&styleAppPicker, 8);
-    lv_style_set_shadow_width(&styleAppPicker, 10);
+    lv_style_set_radius(&styleAppPicker, CP_S(8));
+    lv_style_set_shadow_width(&styleAppPicker, CP_S(10));
     lv_style_set_shadow_color(&styleAppPicker, lv_color_black());
     lv_style_set_shadow_opa(&styleAppPicker, LV_OPA_50);
-    lv_style_set_shadow_spread(&styleAppPicker, 3);
-    lv_style_set_pad_all(&styleAppPicker, 6);
+    lv_style_set_shadow_spread(&styleAppPicker, CP_S(3));
+    lv_style_set_pad_all(&styleAppPicker, CP_S(6));
 
     // app picker pressed/focused style
     lv_style_init(&styleAppPickerPressed);
@@ -107,13 +108,13 @@ void initStyles() {
     lv_style_set_image_recolor(&styleAppPickerPressed, lv_color_white());
     lv_style_set_image_recolor_opa(&styleAppPickerPressed, LV_OPA_COVER);
     lv_style_set_image_opa(&styleAppPickerPressed, LV_OPA_100);
-    lv_style_set_border_width(&styleAppPickerPressed, 2);
+    lv_style_set_border_width(&styleAppPickerPressed, CP_S(2));
     lv_style_set_border_color(&styleAppPickerPressed, CROSSPAD_THEME_PRIMARY);
-    lv_style_set_shadow_width(&styleAppPickerPressed, 20);
+    lv_style_set_shadow_width(&styleAppPickerPressed, CP_S(20));
     lv_style_set_shadow_color(&styleAppPickerPressed, CROSSPAD_THEME_PRIMARY);
     lv_style_set_shadow_opa(&styleAppPickerPressed, LV_OPA_30);
-    lv_style_set_shadow_spread(&styleAppPickerPressed, 6);
-    lv_style_set_pad_all(&styleAppPickerPressed, 6);
+    lv_style_set_shadow_spread(&styleAppPickerPressed, CP_S(6));
+    lv_style_set_pad_all(&styleAppPickerPressed, CP_S(6));
 
     // app picker inactive style
     lv_style_init(&styleAppPickerInactive);
@@ -123,7 +124,7 @@ void initStyles() {
     lv_style_set_bg_color(&styleButton, CROSSPAD_THEME_SECONDARY);
     lv_style_set_text_color(&styleButton, TEXT_COLOR_ON_SECONDARY);
     lv_style_set_text_font(&styleButton, &lv_font_montserrat_14);
-    lv_style_set_radius(&styleButton, 10);
+    lv_style_set_radius(&styleButton, CP_S(10));
 
     // button pressed style
     lv_style_init(&styleButtonPressed);
@@ -146,9 +147,9 @@ void initStyles() {
     lv_style_init(&styleBackButton);
     lv_style_set_bg_color(&styleBackButton, lv_color_white());
     lv_style_set_text_color(&styleBackButton, lv_color_black());
-    lv_style_set_pad_all(&styleBackButton, 8);
-    lv_style_set_radius(&styleBackButton, 6);
-    lv_style_set_border_width(&styleBackButton, 1);
+    lv_style_set_pad_all(&styleBackButton, CP_S(8));
+    lv_style_set_radius(&styleBackButton, CP_S(6));
+    lv_style_set_border_width(&styleBackButton, CP_S(1));
     lv_style_set_border_color(&styleBackButton, lv_color_make(51, 51, 51));
 
     // primary image recolor style
@@ -163,8 +164,8 @@ void initStyles() {
     lv_style_init(&styleLoadingArc);
     lv_style_set_border_color(&styleLoadingArc, TEXT_COLOR_ON_PRIMARY);
     lv_style_set_border_width(&styleLoadingArc, 0);
-    lv_style_set_radius(&styleLoadingArc, 1);
-    lv_style_set_pad_all(&styleLoadingArc, 2);
+    lv_style_set_radius(&styleLoadingArc, CP_S(1));
+    lv_style_set_pad_all(&styleLoadingArc, CP_S(2));
 
     // spinbox style
     lv_style_init(&styleSpinbox);
@@ -177,12 +178,12 @@ void initStyles() {
     // file explorer list style
     lv_style_init(&styleFileExplorerList);
     lv_style_set_bg_color(&styleFileExplorerList, CROSSPAD_THEME_PRIMARY);
-    lv_style_set_border_width(&styleFileExplorerList, 1);
+    lv_style_set_border_width(&styleFileExplorerList, CP_S(1));
     lv_style_set_border_color(&styleFileExplorerList, lv_color_black());
     lv_style_set_pad_all(&styleFileExplorerList, 0);
     lv_style_set_clip_corner(&styleFileExplorerList, false);
     lv_style_set_radius(&styleFileExplorerList, 0);
-    lv_style_set_text_line_space(&styleFileExplorerList, 2);
+    lv_style_set_text_line_space(&styleFileExplorerList, CP_S(2));
 
     // file explorer entry style
     lv_style_init(&styleFileExplorerEntry);
@@ -198,13 +199,13 @@ void initStyles() {
     lv_style_set_bg_opa(&styleFileExplorerEntrySelected, LV_OPA_COVER);
     lv_style_set_bg_color(&styleFileExplorerEntrySelected, CROSSPAD_THEME_ACCENT);
     lv_style_set_border_side(&styleFileExplorerEntrySelected, lv_border_side_t(LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM));
-    lv_style_set_border_width(&styleFileExplorerEntrySelected, 2);
+    lv_style_set_border_width(&styleFileExplorerEntrySelected, CP_S(2));
     lv_style_set_border_opa(&styleFileExplorerEntrySelected, LV_OPA_100);
 
     // file explorer scrollbar style
     lv_style_init(&styleFileExplorerScrollbar);
     lv_style_set_bg_color(&styleFileExplorerScrollbar, lv_color_black());
-    lv_style_set_border_width(&styleFileExplorerScrollbar, 1);
+    lv_style_set_border_width(&styleFileExplorerScrollbar, CP_S(1));
     lv_style_set_border_color(&styleFileExplorerScrollbar, lv_color_black());
     lv_style_set_border_opa(&styleFileExplorerScrollbar, LV_OPA_100);
 
@@ -213,17 +214,17 @@ void initStyles() {
     lv_style_set_bg_color(&styleSettingsRow, lv_color_make(20, 20, 20));
     lv_style_set_bg_opa(&styleSettingsRow, LV_OPA_COVER);
     lv_style_set_border_side(&styleSettingsRow, LV_BORDER_SIDE_LEFT);
-    lv_style_set_border_width(&styleSettingsRow, 3);
+    lv_style_set_border_width(&styleSettingsRow, CP_S(3));
     lv_style_set_border_color(&styleSettingsRow, CROSSPAD_THEME_PRIMARY);
-    lv_style_set_radius(&styleSettingsRow, 8);
-    lv_style_set_pad_hor(&styleSettingsRow, 10);
-    lv_style_set_pad_ver(&styleSettingsRow, 6);
+    lv_style_set_radius(&styleSettingsRow, CP_S(8));
+    lv_style_set_pad_hor(&styleSettingsRow, CP_S(10));
+    lv_style_set_pad_ver(&styleSettingsRow, CP_S(6));
     lv_style_set_text_color(&styleSettingsRow, lv_color_white());
     lv_style_set_text_font(&styleSettingsRow, &lv_font_montserrat_14);
 
     // settings row focused state
     lv_style_init(&styleSettingsRowFocused);
-    lv_style_set_outline_width(&styleSettingsRowFocused, 2);
+    lv_style_set_outline_width(&styleSettingsRowFocused, CP_S(2));
     lv_style_set_outline_color(&styleSettingsRowFocused, CROSSPAD_THEME_PRIMARY);
     lv_style_set_bg_color(&styleSettingsRowFocused, lv_color_make(35, 35, 35));
 
@@ -232,32 +233,32 @@ void initStyles() {
     lv_style_set_bg_color(&styleSettingsHeader, CROSSPAD_THEME_PRIMARY);
     lv_style_set_text_color(&styleSettingsHeader, lv_color_black());
     lv_style_set_text_font(&styleSettingsHeader, &lv_font_montserrat_14);
-    lv_style_set_pad_all(&styleSettingsHeader, 6);
-    lv_style_set_radius(&styleSettingsHeader, 6);
+    lv_style_set_pad_all(&styleSettingsHeader, CP_S(6));
+    lv_style_set_radius(&styleSettingsHeader, CP_S(6));
 
     // settings section header style
     lv_style_init(&styleSettingsSection);
     lv_style_set_text_color(&styleSettingsSection, CROSSPAD_THEME_PRIMARY);
     lv_style_set_text_font(&styleSettingsSection, &lv_font_montserrat_14);
-    lv_style_set_pad_top(&styleSettingsSection, 8);
-    lv_style_set_pad_bottom(&styleSettingsSection, 2);
-    lv_style_set_pad_left(&styleSettingsSection, 4);
+    lv_style_set_pad_top(&styleSettingsSection, CP_S(8));
+    lv_style_set_pad_bottom(&styleSettingsSection, CP_S(2));
+    lv_style_set_pad_left(&styleSettingsSection, CP_S(4));
 
     // slider focus ring: same accent used for focus everywhere else in the
     // app, but wider and opaque instead of the stock theme's 50%-opacity
     // sliver, so the ring is visible against the knob it surrounds.
     lv_style_init(&styleSliderFocusRing);
     lv_style_set_outline_color(&styleSliderFocusRing, CROSSPAD_THEME_PRIMARY);
-    lv_style_set_outline_width(&styleSliderFocusRing, 5);
-    lv_style_set_outline_pad(&styleSliderFocusRing, 4);
+    lv_style_set_outline_width(&styleSliderFocusRing, CP_S(5));
+    lv_style_set_outline_pad(&styleSliderFocusRing, CP_S(4));
     lv_style_set_outline_opa(&styleSliderFocusRing, LV_OPA_90);
 
     // slider edit ring/knob: a fixed accent unrelated to the (user-picked)
     // primary color, so "armed for editing" never blends into "focused".
     lv_style_init(&styleSliderEditRing);
     lv_style_set_outline_color(&styleSliderEditRing, CROSSPAD_THEME_ACCENT);
-    lv_style_set_outline_width(&styleSliderEditRing, 5);
-    lv_style_set_outline_pad(&styleSliderEditRing, 4);
+    lv_style_set_outline_width(&styleSliderEditRing, CP_S(5));
+    lv_style_set_outline_pad(&styleSliderEditRing, CP_S(4));
     lv_style_set_outline_opa(&styleSliderEditRing, LV_OPA_COVER);
 
     lv_style_init(&styleSliderEditKnob);

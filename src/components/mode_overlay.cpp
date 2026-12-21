@@ -24,6 +24,7 @@
 #include <cstring>
 #include <memory>
 #include <vector>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -341,20 +342,20 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
 
     lv_obj_t* c = lv_button_create(parent);
     lv_obj_remove_style_all(c);
-    lv_obj_set_pos(c, x, y);
-    lv_obj_set_size(c, w, h);
-    lv_obj_set_style_radius(c, 5, 0);
+    lv_obj_set_pos(c, CP_S(x), CP_S(y));
+    lv_obj_set_size(c, CP_S(w), CP_S(h));
+    lv_obj_set_style_radius(c, CP_S(5), 0);
     lv_obj_set_style_bg_opa(c, toggle ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(c, kCell, 0);
     lv_obj_set_style_bg_color(c, lv_color_lighten(kCell, 40), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_set_style_border_color(c, col, 0);
-    lv_obj_set_style_border_width(c, toggle ? 1 : 0, 0);
+    lv_obj_set_style_border_width(c, CP_S(toggle ? 1 : 0), 0);
     lv_obj_set_style_outline_color(c, lv_color_white(), 0);
     lv_obj_set_style_outline_width(c, 0, 0);
     lv_obj_set_style_outline_pad(c, 0, 0);
     lv_obj_set_style_border_color(c, kText, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(c, 2, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_border_width(c, CP_S(2), LV_STATE_FOCUS_KEY);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(c, on_cell_clicked, LV_EVENT_CLICKED,
@@ -363,8 +364,8 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
     if (!toggle) {
         lv_obj_t* stripe = lv_obj_create(c);
         lv_obj_remove_style_all(stripe);
-        lv_obj_set_size(stripe, 4, h);
-        lv_obj_set_style_radius(stripe, 2, 0);
+        lv_obj_set_size(stripe, CP_S(4), CP_S(h));
+        lv_obj_set_style_radius(stripe, CP_S(2), 0);
         lv_obj_set_style_bg_opa(stripe, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(stripe, col, 0);
         lv_obj_remove_flag(stripe, LV_OBJ_FLAG_CLICKABLE);
@@ -373,19 +374,19 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
     /* Name on top; the hint and the pad number share the bottom line. */
     const lv_color_t labelCol = (e.kind == ModeKind::Rare) ? kText : col;
     lv_obj_t* l = label(c, &lv_font_montserrat_14, labelCol, e.label);
-    lv_obj_set_width(l, w - 12);
-    lv_obj_set_pos(l, 9, 4);
+    lv_obj_set_width(l, CP_S(w - 12));
+    lv_obj_set_pos(l, CP_S(9), CP_S(4));
 
     if (e.hint && *e.hint && h >= 36) {
         lv_obj_t* hl = label(c, &lv_font_montserrat_10, kDim, e.hint);
-        lv_obj_set_width(hl, w - 26);
-        lv_obj_set_pos(hl, 9, h - 15);
+        lv_obj_set_width(hl, CP_S(w - 26));
+        lv_obj_set_pos(hl, CP_S(9), CP_S(h - 15));
     }
 
     char num[4];
     lv_snprintf(num, sizeof num, "%u", static_cast<unsigned>(e.pad));
     lv_obj_t* n = label(c, &lv_font_montserrat_10, kDim, num);
-    lv_obj_align(n, LV_ALIGN_BOTTOM_RIGHT, -5, -3);
+    lv_obj_align(n, LV_ALIGN_BOTTOM_RIGHT, CP_S(-5), CP_S(-3));
     return c;
 }
 
@@ -395,7 +396,7 @@ void paint_cells(const std::array<lv_obj_t*, kPads>& cells)
         lv_obj_t* c = cells[i];
         const ModeEntry* e = entry_for_pad(i + 1);
         if (!c || !e) continue;
-        lv_obj_set_style_outline_width(c, is_running(*e) ? 2 : 0, 0);
+        lv_obj_set_style_outline_width(c, CP_S(is_running(*e) ? 2 : 0), 0);
         if (e->kind == ModeKind::Toggle) {
             const bool on = e->isOn && e->isOn();
             lv_obj_set_style_bg_opa(c, on ? LV_OPA_30 : LV_OPA_TRANSP, 0);
@@ -411,14 +412,14 @@ lv_obj_t* build_map(lv_obj_t* parent, int32_t w, int32_t h, std::array<lv_obj_t*
 {
     lv_obj_t* o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
-    lv_obj_set_size(o, w, h);
+    lv_obj_set_size(o, CP_S(w), CP_S(h));
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(o, kBg, 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);   // swallow taps between cells
 
     lv_obj_t* head = label(o, &lv_font_montserrat_10, kDim, "MODE  -  hit a pad or tap");
-    lv_obj_set_pos(head, 8, 4);
+    lv_obj_set_pos(head, CP_S(8), CP_S(4));
 
     constexpr int32_t kMargin = 4, kGap = 4, kHead = 18;
     const int32_t cw = (w - 2 * kMargin - 3 * kGap) / 4;
@@ -537,8 +538,8 @@ void open_more(lv_obj_t* over)
     lv_obj_set_size(s.more, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_opa(s.more, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s.more, kBg, 0);
-    lv_obj_set_style_pad_all(s.more, kMorePad, 0);
-    lv_obj_set_style_pad_row(s.more, kMorePad, 0);
+    lv_obj_set_style_pad_all(s.more, CP_S(kMorePad), 0);
+    lv_obj_set_style_pad_row(s.more, CP_S(kMorePad), 0);
     lv_obj_set_flex_flow(s.more, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(s.more, LV_OBJ_FLAG_SCROLLABLE);   // the kit tiles scroll, not the page
     lv_obj_add_flag(s.more, LV_OBJ_FLAG_CLICKABLE);
@@ -619,8 +620,8 @@ lv_obj_t* mode_overlay_create_home(lv_obj_t* parent, lv_group_t* group)
 {
     if (!parent) return nullptr;
     lv_obj_update_layout(parent);
-    s.home = build_map(parent, lv_obj_get_content_width(parent),
-                       lv_obj_get_content_height(parent), s.homeCells);
+    s.home = build_map(parent, cp_unscale(lv_obj_get_content_width(parent)),
+                       cp_unscale(lv_obj_get_content_height(parent)), s.homeCells);
     lv_obj_add_event_cb(s.home, on_home_delete, LV_EVENT_DELETE, nullptr);
     if (group) join_cells(group, s.homeCells);
     schedule_check();   // the pads are the map's once nothing is over it

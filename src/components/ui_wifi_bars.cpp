@@ -4,6 +4,7 @@
 #include "crosspad-gui/components/ui_wifi_bars.h"
 
 #include "crosspad-gui/widgets/gui_helpers.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -28,16 +29,16 @@ uintptr_t key_of(const crosspad::WifiBarsLook& look) {
 lv_obj_t* ui_wifi_bars_create(lv_obj_t* parent) {
     lv_obj_t* box = lv_obj_create(parent);
     lv_obj_remove_style_all(box);
-    lv_obj_set_size(box, kBoxW, kBoxH);
+    lv_obj_set_size(box, CP_S(kBoxW), CP_S(kBoxH));
     lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    lv_obj_set_style_pad_column(box, kBarGap, 0);
+    lv_obj_set_style_pad_column(box, CP_S(kBarGap), 0);
     lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
     for (int32_t h : kBarH) {
         lv_obj_t* bar = lv_obj_create(box);
         lv_obj_remove_style_all(bar);
-        lv_obj_set_size(bar, kBarW, h);
+        lv_obj_set_size(bar, CP_S(kBarW), CP_S(h));
         lv_obj_set_style_bg_color(bar, lv_color_white(), 0);
         lv_obj_set_style_bg_opa(bar, kDimOpa, 0);
         lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);

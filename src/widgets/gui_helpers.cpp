@@ -8,6 +8,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 lv_color_t lv_color_bw_from_color(lv_color_t color) {
     return ((color.red + color.green + color.blue) / 3) > 0x7F ? lv_color_black() : lv_color_white();
@@ -106,7 +107,7 @@ lv_obj_t * lv_CreateEditableButton(lv_obj_t * parent) {
     /* The theme styles a button by its class, and this one is not
      * lv_button_class: without these it has no background at all. */
     lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(obj, 6, 0);
+    lv_obj_set_style_radius(obj, CP_S(6), 0);
     return obj;
 }
 

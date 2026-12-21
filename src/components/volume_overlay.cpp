@@ -8,6 +8,7 @@
 #include "crosspad-gui/platform/GuiServices.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/settings/ISettingsUI.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -90,14 +91,14 @@ static void show(int mode) {
     s_mode = mode;
 
     s_overlay = lv_obj_create(crosspad_gui::getOverlayParent());
-    lv_obj_set_size(s_overlay, 280, 55);
+    lv_obj_set_size(s_overlay, CP_S(280), CP_S(55));
     lv_obj_align(s_overlay, LV_ALIGN_CENTER, 0, 0);
     lv_obj_set_style_bg_color(s_overlay, lv_color_hex(0x1A1A1A), 0);
     lv_obj_set_style_bg_opa(s_overlay, LV_OPA_90, 0);
     lv_obj_set_style_border_color(s_overlay, lv_color_hex(0x444444), 0);
-    lv_obj_set_style_border_width(s_overlay, 1, 0);
-    lv_obj_set_style_radius(s_overlay, 8, 0);
-    lv_obj_set_style_pad_all(s_overlay, 8, 0);
+    lv_obj_set_style_border_width(s_overlay, CP_S(1), 0);
+    lv_obj_set_style_radius(s_overlay, CP_S(8), 0);
+    lv_obj_set_style_pad_all(s_overlay, CP_S(8), 0);
     lv_obj_clear_flag(s_overlay, LV_OBJ_FLAG_SCROLLABLE);
 
     s_label = lv_label_create(s_overlay);
@@ -112,8 +113,8 @@ static void show(int mode) {
 
     s_slider = lv_slider_create(s_overlay);
     lv_slider_set_range(s_slider, 0, 100);  // codec volume range
-    lv_obj_set_width(s_slider, 256);
-    lv_obj_set_height(s_slider, 10);
+    lv_obj_set_width(s_slider, CP_S(256));
+    lv_obj_set_height(s_slider, CP_S(10));
     lv_obj_align(s_slider, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_add_event_cb(s_slider, slider_cb, LV_EVENT_VALUE_CHANGED, nullptr);
 

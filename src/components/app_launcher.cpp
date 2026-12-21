@@ -11,6 +11,7 @@
 #include "crosspad/app/AppRegistry.hpp"
 #include <cstring>
 #include <cstdio>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -177,7 +178,7 @@ lv_obj_t* launcher_create_button_grid(
     lv_obj_set_style_bg_opa(btn_wrap, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(btn_wrap, 0, 0);
     lv_obj_set_style_pad_all(btn_wrap, 0, 0);
-    lv_obj_set_style_pad_ver(btn_wrap, s_config.button_spacing, 0);
+    lv_obj_set_style_pad_ver(btn_wrap, CP_S(s_config.button_spacing), 0);
     // Rows from the top, scrolled vertically when there are more than fit:
     // the encoder's focus and a drag reach every row. Centred rows that do
     // not fit start above the wrap, where no scroll goes.
@@ -185,8 +186,8 @@ lv_obj_t* launcher_create_button_grid(
     lv_obj_set_scroll_dir(btn_wrap, LV_DIR_VER);
     lv_obj_set_flex_flow(btn_wrap, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(btn_wrap, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(btn_wrap, s_config.button_spacing, 0);
-    lv_obj_set_style_pad_column(btn_wrap, s_config.button_spacing, 0);
+    lv_obj_set_style_pad_row(btn_wrap, CP_S(s_config.button_spacing), 0);
+    lv_obj_set_style_pad_column(btn_wrap, CP_S(s_config.button_spacing), 0);
 
     for (size_t i = 0; i < app_count; i++) {
         const auto& info = apps[i];
@@ -206,7 +207,7 @@ lv_obj_t* launcher_create_button_grid(
         if (img) {
             lv_image_set_src(img, info.icon);
             lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
-            lv_obj_set_size(img, s_config.icon_size, s_config.icon_size);
+            lv_obj_set_size(img, CP_S(s_config.icon_size), CP_S(s_config.icon_size));
             if (info.recolor_icon) {
                 lv_obj_set_style_image_recolor(img, lv_color_bw_from_color(CROSSPAD_THEME_CARD_BG), 0);
                 lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
@@ -214,7 +215,7 @@ lv_obj_t* launcher_create_button_grid(
             lv_obj_center(img);
         }
 
-        lv_obj_set_size(btn, s_config.button_size, s_config.button_size);
+        lv_obj_set_size(btn, CP_S(s_config.button_size), CP_S(s_config.button_size));
         lv_obj_add_flag(btn, LV_OBJ_FLAG_EVENT_BUBBLE);
         lv_obj_add_event_cb(btn, button_click_cb, LV_EVENT_CLICKED, info.app_ptr);
 
@@ -225,9 +226,9 @@ lv_obj_t* launcher_create_button_grid(
             lv_obj_set_style_text_font(label, &lv_font_montserrat_10, 0);
             lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
             lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-            lv_obj_set_size(label, s_config.button_size, lv_font_get_line_height(&lv_font_montserrat_10));   // one line: dots need a height
+            lv_obj_set_size(label, CP_S(s_config.button_size), CP_S(cp_unscale(lv_font_get_line_height(&lv_font_montserrat_10))));   // one line: dots need a height
             lv_label_set_text(label, info.name);
-            lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, 5);
+            lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, CP_S(5));
             lv_obj_add_event_cb(btn, name_focus_cb, LV_EVENT_FOCUSED, label);
             lv_obj_add_event_cb(btn, name_focus_cb, LV_EVENT_DEFOCUSED, label);
         }
@@ -235,7 +236,7 @@ lv_obj_t* launcher_create_button_grid(
 
     // Tiles that all fit stay centred and the grid does not scroll.
     lv_obj_update_layout(btn_wrap);
-    if (lv_obj_get_scroll_bottom(btn_wrap) <= 0) {
+    if (cp_unscale(lv_obj_get_scroll_bottom(btn_wrap)) <= 0) {
         lv_obj_remove_flag(btn_wrap, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_flex_align(btn_wrap, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     }

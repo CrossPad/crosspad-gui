@@ -4,6 +4,7 @@
 #include "crosspad-gui/components/mode_more.h"
 #include "crosspad-gui/components/app_launcher.h"
 #include "crosspad-gui/fw/fw_sd_kits.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -77,35 +78,35 @@ lv_obj_t* mode_more_build(lv_obj_t* parent, const std::vector<const char*>& name
     lv_obj_t* head = lv_label_create(parent);
     lv_obj_set_style_text_font(head, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(head, kDim, 0);
-    lv_obj_set_style_pad_left(head, kChipGap, 0);
+    lv_obj_set_style_pad_left(head, CP_S(kChipGap), 0);
     lv_label_set_text(head, "APPS");
 
     // Two keys a row, as the kit tiles below; more than two rows scroll.
     lv_obj_t* chips = lv_obj_create(parent);
     lv_obj_remove_style_all(chips);
     lv_obj_set_size(chips, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_max_height(chips, 2 * kChipH + kChipGap, 0);
+    lv_obj_set_style_max_height(chips, CP_S(2 * kChipH + kChipGap), 0);
     lv_obj_set_flex_flow(chips, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_row(chips, kChipGap, 0);
-    lv_obj_set_style_pad_column(chips, kChipGap, 0);
+    lv_obj_set_style_pad_row(chips, CP_S(kChipGap), 0);
+    lv_obj_set_style_pad_column(chips, CP_S(kChipGap), 0);
     lv_obj_set_scroll_dir(chips, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(chips, LV_SCROLLBAR_MODE_OFF);
     lv_obj_update_layout(chips);
-    const int32_t chipW = (lv_obj_get_content_width(chips) - kChipGap) / 2;
+    const int32_t chipW = (cp_unscale(lv_obj_get_content_width(chips)) - kChipGap) / 2;
 
     for (const char* name : names) {
         lv_obj_t* chip = lv_button_create(chips);
         lv_obj_remove_style_all(chip);
-        lv_obj_set_size(chip, chipW, kChipH);
-        lv_obj_set_style_radius(chip, kRadius, 0);
+        lv_obj_set_size(chip, CP_S(chipW), CP_S(kChipH));
+        lv_obj_set_style_radius(chip, CP_S(kRadius), 0);
         lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(chip, kRow, 0);
         lv_obj_set_style_bg_color(chip, lv_color_lighten(kRow, kPressedLighten), LV_STATE_PRESSED);
         // An outline inside the key: a border would move the label when it thickens.
         lv_obj_set_style_outline_color(chip, kText, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_outline_width(chip, kFocusRing, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_outline_pad(chip, -kFocusRing, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_pad_hor(chip, kChipPadH, 0);
+        lv_obj_set_style_outline_width(chip, CP_S(kFocusRing), LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_outline_pad(chip, CP_S(-kFocusRing), LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_pad_hor(chip, CP_S(kChipPadH), 0);
         lv_obj_set_user_data(chip, const_cast<char*>(name));
         lv_obj_add_event_cb(chip, on_row_clicked, LV_EVENT_CLICKED,
                             reinterpret_cast<void*>(onPick));

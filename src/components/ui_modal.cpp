@@ -6,6 +6,7 @@
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/components/power_gesture.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 // ---- Internal types ----
 
@@ -57,22 +58,22 @@ lv_obj_t * ui_modal_frame(lv_obj_t * parent, const char * title, const char * me
     /* A Settings row grown into a card: dark, the accent down its left edge. */
     lv_obj_t * card = lv_obj_create(overlay);
     lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, kCardW, LV_SIZE_CONTENT);
+    lv_obj_set_size(card, CP_S(kCardW), LV_SIZE_CONTENT);
     lv_obj_center(card);
     lv_obj_set_style_bg_color(card, kCard, 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 10, 0);
+    lv_obj_set_style_radius(card, CP_S(10), 0);
     lv_obj_set_style_border_color(card, CROSSPAD_THEME_PRIMARY, 0);
     lv_obj_set_style_border_side(card, LV_BORDER_SIDE_LEFT, 0);
-    lv_obj_set_style_border_width(card, 3, 0);
+    lv_obj_set_style_border_width(card, CP_S(3), 0);
     lv_obj_set_style_outline_color(card, kCardEdge, 0);
-    lv_obj_set_style_outline_width(card, 1, 0);
+    lv_obj_set_style_outline_width(card, CP_S(1), 0);
     /* kRing less than the look wants: the button row's own padding makes it
      * up, and the texts are set in by as much. */
-    lv_obj_set_style_pad_hor(card, 14 - kRing, 0);
-    lv_obj_set_style_pad_top(card, 12, 0);
-    lv_obj_set_style_pad_bottom(card, 12 - kRing, 0);
-    lv_obj_set_style_pad_row(card, 6, 0);
+    lv_obj_set_style_pad_hor(card, CP_S(14 - kRing), 0);
+    lv_obj_set_style_pad_top(card, CP_S(12), 0);
+    lv_obj_set_style_pad_bottom(card, CP_S(12 - kRing), 0);
+    lv_obj_set_style_pad_row(card, CP_S(6), 0);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -80,7 +81,7 @@ lv_obj_t * ui_modal_frame(lv_obj_t * parent, const char * title, const char * me
         lv_obj_t * t = lv_label_create(card);
         lv_obj_set_width(t, LV_PCT(100));
         lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_pad_hor(t, kRing, 0);
+        lv_obj_set_style_pad_hor(t, CP_S(kRing), 0);
         lv_obj_set_style_text_font(t, &lv_font_montserrat_16, 0);
         lv_obj_set_style_text_color(t, lv_color_white(), 0);
         lv_label_set_text(t, title);
@@ -89,7 +90,7 @@ lv_obj_t * ui_modal_frame(lv_obj_t * parent, const char * title, const char * me
     lv_obj_t * m = lv_label_create(card);
     lv_obj_set_width(m, LV_PCT(100));
     lv_label_set_long_mode(m, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_pad_hor(m, kRing, 0);
+    lv_obj_set_style_pad_hor(m, CP_S(kRing), 0);
     lv_obj_set_style_text_font(m, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(m, kMessage, 0);
     lv_label_set_text(m, message ? message : "");
@@ -101,9 +102,9 @@ lv_obj_t * ui_modal_frame(lv_obj_t * parent, const char * title, const char * me
     lv_obj_t * row = lv_obj_create(card);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_pad_all(row, kRing, 0);
-    lv_obj_set_style_pad_top(row, 8, 0);
-    lv_obj_set_style_pad_column(row, 8, 0);
+    lv_obj_set_style_pad_all(row, CP_S(kRing), 0);
+    lv_obj_set_style_pad_top(row, CP_S(8), 0);
+    lv_obj_set_style_pad_column(row, CP_S(8), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     if (button_row) *button_row = row;
@@ -115,17 +116,17 @@ lv_obj_t * ui_modal_button(lv_obj_t * button_row, const char * text, ui_modal_bu
     const bool loud = kind != UI_MODAL_BUTTON_NORMAL;
     lv_obj_t * b = lv_button_create(button_row);
     lv_obj_remove_style_all(b);
-    lv_obj_set_height(b, kButtonH);
+    lv_obj_set_height(b, CP_S(kButtonH));
     lv_obj_set_flex_grow(b, 1);
-    lv_obj_set_style_radius(b, 8, 0);
+    lv_obj_set_style_radius(b, CP_S(8), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b, kind == UI_MODAL_BUTTON_PRIMARY ? CROSSPAD_THEME_PRIMARY
                                  : kind == UI_MODAL_BUTTON_DANGER ? kDanger : kButton, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_set_style_text_color(b, loud ? lv_color_black() : lv_color_white(), 0);
     lv_obj_set_style_outline_color(b, lv_color_white(), LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_width(b, kRing / 2, LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_pad(b, kRing / 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(b, CP_S(kRing / 2), LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_pad(b, CP_S(kRing / 2), LV_STATE_FOCUSED);
     lv_obj_t * l = lv_label_create(b);
     lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
     lv_label_set_text(l, text);
@@ -284,7 +285,7 @@ lv_obj_t * ui_modal_selection(
 ) {
     // Overlay
     lv_obj_t * overlay = lv_obj_create(crosspad_gui::getOverlayParent());
-    lv_obj_set_size(overlay, CP_LCD_HOR_RES, CP_LCD_VER_RES);
+    lv_obj_set_size(overlay, CP_S(CP_LCD_HOR_RES), CP_S(CP_LCD_VER_RES));
     lv_obj_set_style_bg_color(overlay, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(overlay, LV_OPA_70, 0);
     lv_obj_set_style_border_width(overlay, 0, 0);
@@ -294,16 +295,16 @@ lv_obj_t * ui_modal_selection(
 
     // Panel
     lv_obj_t * panel = lv_obj_create(overlay);
-    lv_obj_set_size(panel, 260, LV_SIZE_CONTENT);
-    lv_obj_set_style_max_height(panel, 200, 0);
+    lv_obj_set_size(panel, CP_S(260), LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(panel, CP_S(200), 0);
     lv_obj_center(panel);
     lv_obj_set_style_bg_color(panel, lv_color_make(30, 30, 30), 0);
     lv_obj_set_style_border_color(panel, CROSSPAD_THEME_PRIMARY, 0);
-    lv_obj_set_style_border_width(panel, 2, 0);
-    lv_obj_set_style_radius(panel, 12, 0);
-    lv_obj_set_style_pad_all(panel, 10, 0);
+    lv_obj_set_style_border_width(panel, CP_S(2), 0);
+    lv_obj_set_style_radius(panel, CP_S(12), 0);
+    lv_obj_set_style_pad_all(panel, CP_S(10), 0);
     lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(panel, 4, 0);
+    lv_obj_set_style_pad_row(panel, CP_S(4), 0);
 
     SelectCtx * ctx = new SelectCtx();
     ctx->cb = callback;
@@ -330,17 +331,17 @@ lv_obj_t * ui_modal_selection(
     for (int i = 0; options[i] != NULL; i++) {
         lv_obj_t * btn = lv_button_create(panel);
         lv_obj_set_user_data(btn, (void *)(intptr_t)i);
-        lv_obj_set_size(btn, LV_PCT(100), 30);
-        lv_obj_set_style_radius(btn, 6, 0);
-        lv_obj_set_style_pad_hor(btn, 8, 0);
+        lv_obj_set_size(btn, LV_PCT(100), CP_S(30));
+        lv_obj_set_style_radius(btn, CP_S(6), 0);
+        lv_obj_set_style_pad_hor(btn, CP_S(8), 0);
 
         if (i == current_selection) {
             lv_obj_set_style_bg_color(btn, CROSSPAD_THEME_PRIMARY, 0);
-            lv_obj_set_style_outline_width(btn, 2, LV_STATE_FOCUSED);
+            lv_obj_set_style_outline_width(btn, CP_S(2), LV_STATE_FOCUSED);
             lv_obj_set_style_outline_color(btn, lv_color_white(), LV_STATE_FOCUSED);
         } else {
             lv_obj_set_style_bg_color(btn, lv_color_make(50, 50, 50), 0);
-            lv_obj_set_style_outline_width(btn, 2, LV_STATE_FOCUSED);
+            lv_obj_set_style_outline_width(btn, CP_S(2), LV_STATE_FOCUSED);
             lv_obj_set_style_outline_color(btn, CROSSPAD_THEME_PRIMARY, LV_STATE_FOCUSED);
         }
 
@@ -358,9 +359,9 @@ lv_obj_t * ui_modal_selection(
 
     // Cancel button
     lv_obj_t * btn_cancel = lv_button_create(panel);
-    lv_obj_set_size(btn_cancel, LV_PCT(100), 30);
+    lv_obj_set_size(btn_cancel, LV_PCT(100), CP_S(30));
     lv_obj_set_style_bg_color(btn_cancel, lv_color_make(60, 60, 60), 0);
-    lv_obj_set_style_radius(btn_cancel, 6, 0);
+    lv_obj_set_style_radius(btn_cancel, CP_S(6), 0);
     lv_obj_t * lbl_cancel = lv_label_create(btn_cancel);
     lv_label_set_text(lbl_cancel, "Cancel");
     lv_obj_set_style_text_color(lbl_cancel, lv_color_white(), 0);

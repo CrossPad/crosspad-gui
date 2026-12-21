@@ -7,6 +7,7 @@
 #include "settings_ui_internal.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/platform/IVibration.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 
 using namespace crosspad;
 
@@ -56,7 +57,7 @@ void settings_detail::cat_build_vibration(lv_obj_t * parent, lv_group_t * group)
     lv_obj_set_style_bg_opa(s_vibration_dependent, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_vibration_dependent, 0, 0);
     lv_obj_set_style_pad_all(s_vibration_dependent, 0, 0);
-    lv_obj_set_style_pad_row(s_vibration_dependent, 4, 0);
+    lv_obj_set_style_pad_row(s_vibration_dependent, CP_S(4), 0);
     lv_obj_set_flex_flow(s_vibration_dependent, LV_FLEX_FLOW_COLUMN);
 
     if (!s->vibration.enable) {

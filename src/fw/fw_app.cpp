@@ -17,6 +17,7 @@
 #include "crosspad/pad/IPadLogicHandler.hpp"
 #include "crosspad/pad/PadLedController.hpp"
 #include "crosspad/pad/PadManager.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -164,9 +165,9 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
     lv_obj_remove_flag(lv_tabview_get_content(s_tabs), LV_OBJ_FLAG_SCROLLABLE);
     for (const AppTab & t : kAppTabs) {
         lv_obj_t * page = lv_tabview_add_tab(s_tabs, t.title);
-        lv_obj_set_style_pad_all(page, kFwPad, 0);
+        lv_obj_set_style_pad_all(page, CP_S(kFwPad), 0);
         lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(page, kFwPad, 0);
+        lv_obj_set_style_pad_row(page, CP_S(kFwPad), 0);
         if (!t.scrolls) lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
     }
     // The map's flat look: dim titles, the shown one bright over a theme-coloured line.
@@ -182,7 +183,7 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
         lv_obj_set_style_text_color(button, kFwText, LV_STATE_CHECKED);
         lv_obj_set_style_border_side(button, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_width(button, 0, 0);
-        lv_obj_set_style_border_width(button, kTabUnderline, LV_STATE_CHECKED);
+        lv_obj_set_style_border_width(button, CP_S(kTabUnderline), LV_STATE_CHECKED);
         lv_obj_set_style_border_color(button, CROSSPAD_THEME_PRIMARY, LV_STATE_CHECKED);
         lv_obj_set_style_bg_color(button, kFwCell, LV_STATE_FOCUS_KEY);
         lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_FOCUS_KEY);

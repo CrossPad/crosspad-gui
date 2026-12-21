@@ -33,6 +33,7 @@
 #include <lvgl.h>
 #include <cstdio>
 #include <memory>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -317,8 +318,8 @@ static lv_obj_t* make_row(lv_obj_t* parent, const char* label) {
     lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_hor(row, 4, 0);
-    lv_obj_set_style_pad_ver(row, 4, 0);
+    lv_obj_set_style_pad_hor(row, CP_S(4), 0);
+    lv_obj_set_style_pad_ver(row, CP_S(4), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -332,10 +333,10 @@ static lv_obj_t* make_row(lv_obj_t* parent, const char* label) {
 
 lv_obj_t* stm_pad_editor_create(lv_obj_t* parent) {
     lv_obj_t* root = lv_obj_create(parent);
-    lv_obj_set_size(root, lv_obj_get_content_width(parent), lv_obj_get_content_height(parent));
+    lv_obj_set_size(root, CP_S(cp_unscale(lv_obj_get_content_width(parent))), CP_S(cp_unscale(lv_obj_get_content_height(parent))));
     lv_obj_center(root);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(root, 4, 0);
+    lv_obj_set_style_pad_row(root, CP_S(4), 0);
     lv_obj_add_event_cb(root, on_delete, LV_EVENT_DELETE, nullptr);
     s_root = root;
 
@@ -408,8 +409,8 @@ lv_obj_t* stm_pad_editor_create(lv_obj_t* parent) {
     // Curve chart: input on X, velocity on Y. Cyan = the curve, red = a
     // one-point marker at the last hit.
     s_chart = lv_chart_create(root);
-    lv_obj_set_size(s_chart, LV_PCT(90), 120);
-    lv_obj_set_style_pad_all(s_chart, 2, 0);
+    lv_obj_set_size(s_chart, LV_PCT(90), CP_S(120));
+    lv_obj_set_style_pad_all(s_chart, CP_S(2), 0);
     lv_chart_set_type(s_chart, LV_CHART_TYPE_LINE);
     lv_chart_set_point_count(s_chart, 128);
     lv_chart_set_axis_range(s_chart, LV_CHART_AXIS_PRIMARY_Y, 0, 127);
@@ -441,7 +442,7 @@ lv_obj_t* stm_pad_editor_create(lv_obj_t* parent) {
     }
 
     lv_obj_t* closeBtn = lv_button_create(root);
-    lv_obj_set_size(closeBtn, LV_SIZE_CONTENT, 32);
+    lv_obj_set_size(closeBtn, LV_SIZE_CONTENT, CP_S(32));
     lv_obj_add_event_cb(closeBtn, [](lv_event_t*) {
         if (s_root) lv_obj_delete_async(s_root);
     }, LV_EVENT_CLICKED, nullptr);

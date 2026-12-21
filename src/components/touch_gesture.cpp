@@ -5,6 +5,7 @@
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/status_bar.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -70,7 +71,7 @@ bool consumesHorizontal(lv_obj_t* obj)
 #endif
         if (lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE) &&
             (lv_obj_get_scroll_dir(o) & LV_DIR_HOR) &&
-            (lv_obj_get_scroll_left(o) > 0 || lv_obj_get_scroll_right(o) > 0)) {
+            (cp_unscale(lv_obj_get_scroll_left(o)) > 0 || cp_unscale(lv_obj_get_scroll_right(o)) > 0)) {
             return true;
         }
     }

@@ -18,6 +18,7 @@
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad/fw/Semver.hpp"
 #include "fw_text.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 using crosspad_gui::FwLibItem;
 using crosspad_gui::FwLibrarySnap;
@@ -511,8 +512,8 @@ lv_obj_t* fw_sd_app_create(lv_obj_t* parent) {
     lv_obj_set_size(root, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(root, kFwBg, 0);
-    lv_obj_set_style_pad_all(root, kFwPad, 0);
-    lv_obj_set_style_pad_row(root, kFwPad, 0);
+    lv_obj_set_style_pad_all(root, CP_S(kFwPad), 0);
+    lv_obj_set_style_pad_row(root, CP_S(kFwPad), 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     fw_page_head(root, FW_SD_APP_NAME, "hold a kit: details");

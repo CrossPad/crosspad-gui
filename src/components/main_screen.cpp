@@ -7,6 +7,7 @@
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -27,7 +28,7 @@ MainScreenResult build_main_screen(
      * it (and hand the pads back) before the screen under it is rebuilt. */
     mode_overlay_close();
     lv_obj_clean(parent);
-    lv_obj_set_size(parent, CP_LCD_HOR_RES, CP_LCD_VER_RES);
+    lv_obj_set_size(parent, CP_S(CP_LCD_HOR_RES), CP_S(CP_LCD_VER_RES));
     lv_obj_remove_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(parent, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(parent, LV_FLEX_FLOW_COLUMN);
@@ -58,7 +59,7 @@ MainScreenResult build_main_screen(
     lv_obj_add_style(app_c, &styleAppContainer, 0);
     lv_obj_set_flex_grow(app_c, 1);
     lv_obj_update_layout(parent);
-    lv_obj_set_width(app_c, lv_obj_get_content_width(parent));
+    lv_obj_set_width(app_c, CP_S(cp_unscale(lv_obj_get_content_width(parent))));
     lv_obj_set_style_bg_color(app_c, config.bg_color, 0);
     lv_obj_set_style_bg_opa(app_c, LV_OPA_COVER, 0);
     lv_obj_remove_flag(app_c, LV_OBJ_FLAG_SCROLLABLE);

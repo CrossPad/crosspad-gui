@@ -27,11 +27,12 @@
 #endif
 
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 using namespace crosspad;
 
 // Maximum drawer height = parent content height minus the row it hangs from (cap so it doesn't exceed screen)
-#define LV_DRAWER_MAX_HEIGHT (int32_t)(lv_obj_get_content_height(lv_obj_get_parent(drawer_anchor())) - lv_obj_get_height(drawer_anchor()))
+#define LV_DRAWER_MAX_HEIGHT (int32_t)(cp_unscale(lv_obj_get_content_height(lv_obj_get_parent(drawer_anchor()))) - cp_unscale(lv_obj_get_height(drawer_anchor())))
 
 using crosspad_gui::platformSettings;
 using crosspad_gui::platformStatus;
@@ -155,11 +156,11 @@ static void build_asset_paths() {
 // ── Animation callback ──────────────────────────────────────────────────────
 
 static void anim_y_cb(void * var, int32_t v) {
-    lv_obj_set_height((lv_obj_t *)var, v);
+    lv_obj_set_height((lv_obj_t *)var, CP_S(v));
 }
 
 static void anim_translate_x_cb(void * var, int32_t v) {
-    lv_obj_set_style_translate_x((lv_obj_t *)var, v, 0);
+    lv_obj_set_style_translate_x((lv_obj_t *)var, CP_S(v), 0);
 }
 
 // Forward declarations
@@ -206,7 +207,7 @@ lv_subject_t * statusbar_get_loading_subject() {
 void statusbar_show_loader_message(const char * title, const char * message, bool isError) {
     lv_obj_t * mbox = lv_msgbox_create(crosspad_gui::getOverlayParent());
     lv_obj_add_style(mbox, &styleStatusBar, 0);
-    lv_obj_set_style_border_width(mbox, 2, 0);
+    lv_obj_set_style_border_width(mbox, CP_S(2), 0);
     lv_msgbox_add_title(mbox, title);
     lv_msgbox_add_text(mbox, message);
     lv_msgbox_add_close_button(mbox);
@@ -501,7 +502,7 @@ void statusbar_arrow_hold_begin(uint32_t duration_ms) {
     if (!openButton) return;
     if (quickSettingsPanelVisible || s_drawer_overlay) return;   // nothing to charge — already open/opening
 
-    int32_t slide = lv_obj_get_width(openButton);
+    int32_t slide = cp_unscale(lv_obj_get_width(openButton));
     lv_anim_init(&anim_button_template);
     lv_anim_set_exec_cb(&anim_button_template, anim_translate_x_cb);
     lv_anim_set_var(&anim_button_template, openButton);
@@ -521,7 +522,7 @@ void statusbar_arrow_hold_cancel() {
     if (quickSettingsPanelVisible || s_drawer_overlay) return;   // not a charge in progress
 
     lv_anim_delete(openButton, anim_translate_x_cb);
-    int32_t current = lv_obj_get_style_translate_x(openButton, LV_PART_MAIN);
+    int32_t current = cp_unscale(lv_obj_get_style_translate_x(openButton, LV_PART_MAIN));
     if (current == 0) return;   // released before the charge ever moved it
 
     lv_anim_init(&anim_button_template);
@@ -701,7 +702,7 @@ static void drawer_open() {
     lv_obj_add_flag(s_drawer_backdrop, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_add_flag(s_drawer_backdrop, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(s_drawer_backdrop, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(s_drawer_backdrop, lv_obj_get_width(parent), lv_obj_get_height(parent));
+    lv_obj_set_size(s_drawer_backdrop, CP_S(cp_unscale(lv_obj_get_width(parent))), CP_S(cp_unscale(lv_obj_get_height(parent))));
     lv_obj_set_pos(s_drawer_backdrop, 0, 0);
     lv_obj_add_event_cb(s_drawer_backdrop, drawer_backdrop_event_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(s_drawer_backdrop, drawer_backdrop_event_cb, LV_EVENT_CLICKED, NULL);
@@ -709,16 +710,16 @@ static void drawer_open() {
     // Create floating overlay on the overlay layer
     s_drawer_overlay = lv_obj_create(parent);
     lv_obj_add_flag(s_drawer_overlay, LV_OBJ_FLAG_FLOATING);
-    lv_obj_set_width(s_drawer_overlay, lv_obj_get_width(anchor));
+    lv_obj_set_width(s_drawer_overlay, CP_S(cp_unscale(lv_obj_get_width(anchor))));
     /* Dark under the bar, the accent along its foot: the look of the
      * Settings rows, not a second status bar. */
     lv_obj_set_style_bg_color(s_drawer_overlay, lv_color_make(20, 20, 20), 0);
     lv_obj_set_style_bg_opa(s_drawer_overlay, LV_OPA_COVER, 0);
     lv_obj_set_style_border_side(s_drawer_overlay, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(s_drawer_overlay, 2, 0);
+    lv_obj_set_style_border_width(s_drawer_overlay, CP_S(2), 0);
     lv_obj_set_style_border_color(s_drawer_overlay, CROSSPAD_THEME_PRIMARY, 0);
-    lv_obj_set_style_pad_hor(s_drawer_overlay, 10, 0);
-    lv_obj_set_style_pad_ver(s_drawer_overlay, 6, 0);
+    lv_obj_set_style_pad_hor(s_drawer_overlay, CP_S(10), 0);
+    lv_obj_set_style_pad_ver(s_drawer_overlay, CP_S(6), 0);
     lv_obj_set_style_radius(s_drawer_overlay, 0, 0);
     lv_obj_remove_flag(s_drawer_overlay, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(s_drawer_overlay, LV_SCROLLBAR_MODE_OFF);
@@ -729,7 +730,7 @@ static void drawer_open() {
     // Measure content height, cap at available space
     lv_obj_set_height(s_drawer_overlay, LV_SIZE_CONTENT);
     lv_obj_update_layout(parent);
-    int32_t content_h = lv_obj_get_height(s_drawer_overlay);
+    int32_t content_h = cp_unscale(lv_obj_get_height(s_drawer_overlay));
     int32_t max_h = LV_DRAWER_MAX_HEIGHT;
     int32_t target_h = content_h < max_h ? content_h : max_h;
 
@@ -808,7 +809,7 @@ static void drawer_close() {
     // One close per drawer: a second tap during the animation must not restart it.
     if (s_drawer_backdrop) lv_obj_remove_flag(s_drawer_backdrop, LV_OBJ_FLAG_CLICKABLE);
 
-    int32_t current_h = s_drawer_overlay ? lv_obj_get_height(s_drawer_overlay) : 0;
+    int32_t current_h = s_drawer_overlay ? cp_unscale(lv_obj_get_height(s_drawer_overlay)) : 0;
 
     lv_anim_init(&anim_drawer_template);
     lv_anim_set_exec_cb(&anim_drawer_template, anim_y_cb);
@@ -846,8 +847,8 @@ static void drawer_close_end_cb(lv_anim_t * a) {
         if (openButton) {
             // Reappear off to the right, then slide in — both close paths
             // (arrow tap and power-button hold) get the same re-entry.
-            int32_t slide = lv_obj_get_width(openButton);
-            lv_obj_set_style_translate_x(openButton, slide, 0);
+            int32_t slide = cp_unscale(lv_obj_get_width(openButton));
+            lv_obj_set_style_translate_x(openButton, CP_S(slide), 0);
             lv_obj_remove_flag(openButton, LV_OBJ_FLAG_HIDDEN);
 
             lv_anim_init(&anim_button_template);
@@ -886,18 +887,18 @@ static void create_open_button() {
     lv_obj_t * img_open = lv_image_create(openButton);
     lv_image_set_src(img_open, asset_drawer_down);
     lv_obj_center(img_open);
-    lv_obj_set_size(openButton, QUICK_BUTTON_SIZE * 1.5, LV_STATUS_BAR_HEIGHT);
+    lv_obj_set_size(openButton, CP_S(QUICK_BUTTON_SIZE * 1.5), CP_S(LV_STATUS_BAR_HEIGHT));
     lv_obj_align(openButton, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(openButton, drawer_open_event_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_set_ext_click_area(openButton, 8);
+    lv_obj_set_ext_click_area(openButton, CP_S(8));
     /* styleStatusBar zeroes the outline, and the arrow is in the encoder's
      * rotation under the transport bar: a border shows where it is. */
     lv_obj_set_style_border_color(openButton, lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(openButton, 2, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_radius(openButton, 4, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_border_width(openButton, CP_S(2), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_radius(openButton, CP_S(4), LV_STATE_FOCUS_KEY);
     lv_obj_add_flag(openButton, LV_OBJ_FLAG_IGNORE_LAYOUT);
     if (s_app_icon_zone_right) {
-        lv_obj_set_style_pad_right(s_app_icon_zone_right, (QUICK_BUTTON_SIZE * 3 / 2) + 4, 0);
+        lv_obj_set_style_pad_right(s_app_icon_zone_right, CP_S((QUICK_BUTTON_SIZE * 3 / 2) + 4), 0);
     }
 }
 
@@ -929,7 +930,7 @@ lv_obj_t * lv_CreateStatusBar(lv_obj_t * parent) {
     lv_obj_t * cont = lv_obj_create(parent);
     status_c = cont;
     lv_obj_set_width(cont, LV_PCT(100));
-    lv_obj_set_height(cont, LV_STATUS_BAR_HEIGHT);
+    lv_obj_set_height(cont, CP_S(LV_STATUS_BAR_HEIGHT));
     lv_obj_add_style(cont, &styleStatusBar, 0);
     lv_obj_set_style_bg_opa(cont, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(cont, 0, 0);
@@ -944,8 +945,8 @@ lv_obj_t * lv_CreateStatusBar(lv_obj_t * parent) {
      * transport bar's row the bar is as tall as that row, icons centred. */
     lv_obj_set_height(statusBarPanel, LV_PCT(100));
     lv_obj_add_style(statusBarPanel, &styleStatusBar, 0);
-    lv_obj_set_style_pad_left(statusBarPanel, 4, 0);
-    lv_obj_set_style_pad_right(statusBarPanel, 4, 0);
+    lv_obj_set_style_pad_left(statusBarPanel, CP_S(4), 0);
+    lv_obj_set_style_pad_right(statusBarPanel, CP_S(4), 0);
     lv_obj_remove_flag(statusBarPanel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(statusBarPanel, LV_SCROLLBAR_MODE_OFF);
     lv_CreateStatusBarTop(statusBarPanel);
@@ -983,7 +984,7 @@ static void create_logo_and_title(lv_obj_t * cont) {
      * a rebuild would point at a label already gone. One line of fixed
      * height -- "..." only cuts a label that cannot grow. */
     status_title = lv_label_create(cont);
-    lv_obj_set_size(status_title, 200, lv_font_get_line_height(&lv_font_montserrat_10));
+    lv_obj_set_size(status_title, CP_S(200), CP_S(cp_unscale(lv_font_get_line_height(&lv_font_montserrat_10))));
     lv_obj_set_style_text_font(status_title, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(status_title, lv_color_black(), 0);
     lv_obj_set_style_text_align(status_title, LV_TEXT_ALIGN_CENTER, 0);
@@ -1007,7 +1008,7 @@ static lv_obj_t * create_hidden_glyph(lv_obj_t * cont, const char * symbol) {
 static void create_system_icons(lv_obj_t * cont) {
     status_battery = lv_img_create(cont);
     lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_FULL);
-    lv_obj_set_style_pad_ver(status_battery, 2, 0);
+    lv_obj_set_style_pad_ver(status_battery, CP_S(2), 0);
     lv_obj_set_flex_grow(status_battery, 0);
     lv_obj_set_height(status_battery, LV_SIZE_CONTENT);
 
@@ -1032,7 +1033,7 @@ static lv_obj_t * create_app_icon_zone(lv_obj_t * cont, lv_flex_align_t main_ali
     lv_obj_set_flex_align(zone, main_align, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_flex_grow(zone, grow);
     lv_obj_set_style_pad_all(zone, 0, 0);
-    lv_obj_set_style_pad_column(zone, 3, 0);
+    lv_obj_set_style_pad_column(zone, CP_S(3), 0);
     lv_obj_set_style_bg_opa(zone, LV_OPA_0, 0);
     lv_obj_set_style_border_width(zone, 0, 0);
     lv_obj_remove_flag(zone, LV_OBJ_FLAG_SCROLLABLE);
@@ -1045,7 +1046,7 @@ static void create_app_icon_zones(lv_obj_t * cont) {
     s_app_icon_zone_left = create_app_icon_zone(cont, LV_FLEX_ALIGN_START, 0);
     s_app_icon_zone_right = create_app_icon_zone(cont, LV_FLEX_ALIGN_END, 1);
     // Default padding assumes no drawer arrow; create_open_button() bumps it.
-    lv_obj_set_style_pad_right(s_app_icon_zone_right, 4, 0);
+    lv_obj_set_style_pad_right(s_app_icon_zone_right, CP_S(4), 0);
 
     // Icons registered against the destroyed tree lost their labels, but their
     // slots still say what to show. Re-create them, so a long-lived icon needs
@@ -1073,13 +1074,13 @@ static void create_loading_arc(lv_obj_t * cont) {
     lv_subject_init_int(&s_loading, -1);
     lv_obj_bind_flag_if_eq(status_loading_arc, &s_loading, LV_OBJ_FLAG_HIDDEN, -1);
     lv_arc_bind_value(status_loading_arc, &s_loading);
-    lv_obj_set_size(status_loading_arc, 22, 22);
+    lv_obj_set_size(status_loading_arc, CP_S(22), CP_S(22));
     lv_arc_set_rotation(status_loading_arc, 270);
     lv_arc_set_bg_angles(status_loading_arc, 0, 360);
     lv_obj_remove_style(status_loading_arc, NULL, LV_PART_KNOB);
     lv_obj_remove_flag(status_loading_arc, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(status_loading_arc, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_align_to(status_loading_arc, status_logo, LV_ALIGN_OUT_RIGHT_MID, 5, 0);
+    lv_obj_align_to(status_loading_arc, status_logo, LV_ALIGN_OUT_RIGHT_MID, CP_S(5), 0);
     extern lv_style_t styleLoadingArc;
     lv_obj_add_style(status_loading_arc, &styleLoadingArc, LV_PART_INDICATOR);
 }
@@ -1093,12 +1094,12 @@ static lv_obj_t * create_perf_column(lv_obj_t * parent, const char * widest) {
     // Match status bar text color (styleStatusBar uses lv_color_bw_from_color)
     lv_obj_set_style_text_color(lbl, lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY), 0);
     lv_obj_set_style_bg_color(lbl, lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY), 0);
-    lv_obj_set_style_radius(lbl, 2, 0);
-    lv_obj_set_style_pad_hor(lbl, 1, 0);
-    lv_obj_set_style_text_line_space(lbl, -2, 0);
+    lv_obj_set_style_radius(lbl, CP_S(2), 0);
+    lv_obj_set_style_pad_hor(lbl, CP_S(1), 0);
+    lv_obj_set_style_text_line_space(lbl, CP_S(-2), 0);
     lv_point_t sz;
     lv_text_get_size(&sz, widest, font, 0, -2, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    lv_obj_set_width(lbl, sz.x + 2);
+    lv_obj_set_width(lbl, CP_S(sz.x + 2));
     /* A value wider than the template (100 %, five digits of overruns)
      * loses its last pixels rather than growing a third line. */
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_CLIP);
@@ -1123,7 +1124,7 @@ static void create_meters() {
 
     /* Between the system icons and the arrow there are ~230 px: the five
      * columns at these widths fill ~205 of them. */
-    lv_obj_set_style_pad_column(s_app_icon_zone_right, 1, 0);   // each column pads itself by 1
+    lv_obj_set_style_pad_column(s_app_icon_zone_right, CP_S(1), 0);   // each column pads itself by 1
     s_perf_cpu_col = create_perf_column(s_app_icon_zone_right, "C0 99%\nC1 99%");
     s_perf_dsp_col = create_perf_column(s_app_icon_zone_right, "DSP 99%\nXR 999");
     s_perf_ram_col = create_perf_column(s_app_icon_zone_right, "RAM 999k\nMIN 999k");
@@ -1240,33 +1241,33 @@ static lv_obj_t * lv_create_my_slider(lv_obj_t * parent, const char * icon, cons
 {
     lv_obj_t * row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_PCT(100), s_drawer_row_h);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(s_drawer_row_h));
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, 8, 0);
+    lv_obj_set_style_pad_column(row, CP_S(8), 0);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // the knob's ring and hit area
 
     lv_obj_t * glyph = lv_label_create(row);
-    lv_obj_set_width(glyph, 20);
+    lv_obj_set_width(glyph, CP_S(20));
     lv_obj_set_style_text_font(glyph, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(glyph, CROSSPAD_THEME_PRIMARY, 0);
     lv_label_set_text(glyph, icon);
 
     lv_obj_t * label = lv_label_create(row);
-    lv_obj_set_width(label, 70);   // "Speakers", "Line out" on one line
+    lv_obj_set_width(label, CP_S(70));   // "Speakers", "Line out" on one line
     lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
     lv_label_set_text(label, txt);
 
     lv_obj_t * slider = lv_slider_create(row);
     lv_obj_remove_style_all(slider);
-    lv_obj_set_height(slider, 6);
+    lv_obj_set_height(slider, CP_S(6));
     lv_obj_set_flex_grow(slider, 1);
     lv_slider_set_range(slider, min, max);
 
     lv_obj_t * value = lv_label_create(row);
-    lv_obj_set_width(value, 40);
+    lv_obj_set_width(value, CP_S(40));
     lv_obj_set_style_text_font(value, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(value, kDrawerDim, 0);
     lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
@@ -1286,7 +1287,7 @@ static lv_obj_t * lv_create_my_slider(lv_obj_t * parent, const char * icon, cons
     /* ADV_HITTEST makes the knob the only grabbable part of a slider, and the
      * knob is ~16 px on a 320 px screen. Grow the hit area, not the graphic. */
     lv_obj_add_flag(slider, LV_OBJ_FLAG_ADV_HITTEST);
-    lv_obj_set_ext_click_area(slider, 14);
+    lv_obj_set_ext_click_area(slider, CP_S(14));
 
     lv_obj_add_style(slider, &style_track, LV_PART_MAIN);
     lv_obj_add_style(slider, &style_indicator, LV_PART_INDICATOR);
@@ -1336,33 +1337,33 @@ static lv_obj_t * lv_create_my_switch(lv_obj_t * parent, const char * icon, cons
 {
     lv_obj_t * row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_PCT(100), s_drawer_row_h);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(s_drawer_row_h));
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, 8, 0);
+    lv_obj_set_style_pad_column(row, CP_S(8), 0);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
     lv_obj_t * glyph = lv_label_create(row);
-    lv_obj_set_width(glyph, 20);
+    lv_obj_set_width(glyph, CP_S(20));
     lv_obj_set_style_text_font(glyph, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(glyph, CROSSPAD_THEME_PRIMARY, 0);
     lv_label_set_text(glyph, icon);
 
     lv_obj_t * label = lv_label_create(row);
-    lv_obj_set_width(label, 70);   // "Speakers", "Line out" on one line
+    lv_obj_set_width(label, CP_S(70));   // "Speakers", "Line out" on one line
     lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
     lv_label_set_text(label, txt);
 
     lv_obj_t * spacer = lv_obj_create(row);
     lv_obj_remove_style_all(spacer);
-    lv_obj_set_height(spacer, 1);
+    lv_obj_set_height(spacer, CP_S(1));
     lv_obj_set_flex_grow(spacer, 1);
     lv_obj_remove_flag(spacer, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t * sw = lv_switch_create(row);
-    lv_obj_set_size(sw, 40, 20);
+    lv_obj_set_size(sw, CP_S(40), CP_S(20));
     if (setting != NULL) {
         if (*setting) lv_obj_add_state(sw, LV_STATE_CHECKED);
         auto * ctx = new DrawerSwitchCtx{setting};
@@ -1372,7 +1373,7 @@ static lv_obj_t * lv_create_my_switch(lv_obj_t * parent, const char * icon, cons
     } else {
         lv_obj_set_state(sw, LV_STATE_DISABLED, 0);
     }
-    lv_obj_set_ext_click_area(sw, 10);
+    lv_obj_set_ext_click_area(sw, CP_S(10));
     return row;
 }
 
@@ -1397,12 +1398,12 @@ static void initSliderStyle() {
     lv_style_set_bg_opa(&style_knob, LV_OPA_COVER);
     lv_style_set_bg_color(&style_knob, lv_color_white());
     lv_style_set_radius(&style_knob, LV_RADIUS_CIRCLE);
-    lv_style_set_pad_all(&style_knob, 5);
+    lv_style_set_pad_all(&style_knob, CP_S(5));
 
     lv_style_init(&style_knob_focused);
     lv_style_set_outline_color(&style_knob_focused, lv_color_white());
-    lv_style_set_outline_width(&style_knob_focused, 2);
-    lv_style_set_outline_pad(&style_knob_focused, 2);
+    lv_style_set_outline_width(&style_knob_focused, CP_S(2));
+    lv_style_set_outline_pad(&style_knob_focused, CP_S(2));
 
     lv_style_init(&style_knob_edited);
     lv_style_set_bg_color(&style_knob_edited, CROSSPAD_THEME_PRIMARY);
@@ -1500,10 +1501,10 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
     /* Memory, small and dim, and the way back up. */
     lv_obj_t * footer = lv_obj_create(cont);
     lv_obj_remove_style_all(footer);
-    lv_obj_set_size(footer, LV_PCT(100), 30);
+    lv_obj_set_size(footer, LV_PCT(100), CP_S(30));
     lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(footer, 14, 0);
+    lv_obj_set_style_pad_column(footer, CP_S(14), 0);
     lv_obj_remove_flag(footer, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(footer, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // the close button's ring
 
@@ -1521,8 +1522,8 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
 
     closeButton = lv_button_create(footer);
     lv_obj_remove_style_all(closeButton);
-    lv_obj_set_size(closeButton, 44, 24);
-    lv_obj_set_style_radius(closeButton, 8, 0);
+    lv_obj_set_size(closeButton, CP_S(44), CP_S(24));
+    lv_obj_set_style_radius(closeButton, CP_S(8), 0);
     lv_obj_set_style_bg_color(closeButton, lv_color_make(45, 45, 45), 0);
     lv_obj_set_style_bg_opa(closeButton, LV_OPA_COVER, 0);
     lv_obj_t * img_close = lv_image_create(closeButton);
@@ -1532,10 +1533,10 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
     lv_obj_center(img_close);
     lv_obj_add_event_cb(closeButton, drawer_close_event_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_flag(closeButton, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_ext_click_area(closeButton, 20);
+    lv_obj_set_ext_click_area(closeButton, CP_S(20));
     lv_obj_set_style_outline_color(closeButton, lv_color_white(), LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_width(closeButton, 2, LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_pad(closeButton, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(closeButton, CP_S(2), LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_pad(closeButton, CP_S(2), LV_STATE_FOCUSED);
 
     if (s_drawer_group) {
         lv_group_add_obj(s_drawer_group, closeButton);

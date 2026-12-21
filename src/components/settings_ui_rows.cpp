@@ -7,6 +7,7 @@
 #include "settings_ui_internal.h"
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 using namespace crosspad;
 
@@ -53,11 +54,11 @@ lv_obj_t * settings_row_switch(lv_obj_t * parent, lv_group_t * group,
                                 const char * label, bool * setting,
                                 lv_event_cb_t extra_cb) {
     lv_obj_t * row = lv_obj_create(parent);
-    lv_obj_set_size(row, LV_PCT(100), 32);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(32));
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_hor(row, 4, 0);
-    lv_obj_set_style_pad_ver(row, 2, 0);
+    lv_obj_set_style_pad_hor(row, CP_S(4), 0);
+    lv_obj_set_style_pad_ver(row, CP_S(2), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -121,11 +122,11 @@ lv_obj_t * settings_row_slider(lv_obj_t * parent, lv_group_t * group,
                                 uint8_t * setting,
                                 lv_event_cb_t extra_cb) {
     lv_obj_t * label_row = lv_obj_create(parent);
-    lv_obj_set_size(label_row, LV_PCT(100), 18);
+    lv_obj_set_size(label_row, LV_PCT(100), CP_S(18));
     lv_obj_set_style_bg_opa(label_row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(label_row, 0, 0);
     lv_obj_set_style_pad_all(label_row, 0, 0);
-    lv_obj_set_style_pad_hor(label_row, 4, 0);
+    lv_obj_set_style_pad_hor(label_row, CP_S(4), 0);
     lv_obj_set_flex_flow(label_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(label_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(label_row, LV_OBJ_FLAG_SCROLLABLE);
@@ -142,13 +143,13 @@ lv_obj_t * settings_row_slider(lv_obj_t * parent, lv_group_t * group,
     lv_obj_set_style_text_font(val_lbl, &lv_font_montserrat_14, 0);
 
     lv_obj_t * slider = lv_slider_create(parent);
-    lv_obj_set_size(slider, LV_PCT(95), 10);
+    lv_obj_set_size(slider, LV_PCT(95), CP_S(10));
     lv_slider_set_range(slider, min, max);
     if (setting) lv_slider_set_value(slider, *setting, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(slider, lv_color_make(60, 60, 60), LV_PART_MAIN);
     lv_obj_set_style_bg_color(slider, CROSSPAD_THEME_PRIMARY, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(slider, lv_color_white(), LV_PART_KNOB);
-    lv_obj_set_style_pad_all(slider, 3, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider, CP_S(3), LV_PART_KNOB);
 
     SliderRowCtx * ctx = new SliderRowCtx{setting, extra_cb, val_lbl};
     lv_obj_add_event_cb(slider, slider_value_changed_cb, LV_EVENT_VALUE_CHANGED, ctx);
@@ -166,11 +167,11 @@ lv_obj_t * settings_row_slider(lv_obj_t * parent, lv_group_t * group,
 
 lv_obj_t * settings_row_info(lv_obj_t * parent, const char * label, const char * value) {
     lv_obj_t * row = lv_obj_create(parent);
-    lv_obj_set_size(row, LV_PCT(100), 28);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(28));
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_hor(row, 4, 0);
-    lv_obj_set_style_pad_ver(row, 2, 0);
+    lv_obj_set_style_pad_hor(row, CP_S(4), 0);
+    lv_obj_set_style_pad_ver(row, CP_S(2), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -195,11 +196,11 @@ lv_obj_t * settings_row_action(lv_obj_t * parent, lv_group_t * group,
                                 const char * label, const char * btn_text,
                                 lv_event_cb_t callback, void * user_data) {
     lv_obj_t * row = lv_obj_create(parent);
-    lv_obj_set_size(row, LV_PCT(100), 36);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(36));
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_hor(row, 4, 0);
-    lv_obj_set_style_pad_ver(row, 2, 0);
+    lv_obj_set_style_pad_hor(row, CP_S(4), 0);
+    lv_obj_set_style_pad_ver(row, CP_S(2), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -213,11 +214,11 @@ lv_obj_t * settings_row_action(lv_obj_t * parent, lv_group_t * group,
     }
 
     lv_obj_t * btn = lv_button_create(row);
-    lv_obj_set_size(btn, LV_SIZE_CONTENT, 28);
+    lv_obj_set_size(btn, LV_SIZE_CONTENT, CP_S(28));
     lv_obj_set_style_bg_color(btn, lv_color_make(60, 60, 60), 0);
-    lv_obj_set_style_radius(btn, 6, 0);
-    lv_obj_set_style_pad_hor(btn, 12, 0);
-    lv_obj_set_style_outline_width(btn, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_radius(btn, CP_S(6), 0);
+    lv_obj_set_style_pad_hor(btn, CP_S(12), 0);
+    lv_obj_set_style_outline_width(btn, CP_S(2), LV_STATE_FOCUSED);
     lv_obj_set_style_outline_color(btn, CROSSPAD_THEME_PRIMARY, LV_STATE_FOCUSED);
 
     lv_obj_t * btn_lbl = lv_label_create(btn);
@@ -264,11 +265,11 @@ lv_obj_t * settings_row_dropdown(lv_obj_t * parent, lv_group_t * group,
                                   uint8_t * setting,
                                   lv_event_cb_t extra_cb) {
     lv_obj_t * row = lv_obj_create(parent);
-    lv_obj_set_size(row, LV_PCT(100), 36);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(36));
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_hor(row, 4, 0);
-    lv_obj_set_style_pad_ver(row, 2, 0);
+    lv_obj_set_style_pad_hor(row, CP_S(4), 0);
+    lv_obj_set_style_pad_ver(row, CP_S(2), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -282,14 +283,14 @@ lv_obj_t * settings_row_dropdown(lv_obj_t * parent, lv_group_t * group,
     lv_obj_t * dd = lv_dropdown_create(row);
     lv_dropdown_set_options(dd, options);
     if (setting) lv_dropdown_set_selected(dd, *setting);
-    lv_obj_set_width(dd, 90);
+    lv_obj_set_width(dd, CP_S(90));
     lv_obj_set_style_text_font(dd, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_font(dd, &lv_font_montserrat_14, LV_PART_INDICATOR);
-    lv_obj_set_style_pad_ver(dd, 4, 0);
+    lv_obj_set_style_pad_ver(dd, CP_S(4), 0);
     lv_obj_set_style_bg_color(dd, lv_color_make(60, 60, 60), 0);
     lv_obj_set_style_text_color(dd, lv_color_white(), 0);
     lv_obj_set_style_border_color(dd, lv_color_make(80, 80, 80), 0);
-    lv_obj_set_style_outline_width(dd, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(dd, CP_S(2), LV_STATE_FOCUSED);
     lv_obj_set_style_outline_color(dd, CROSSPAD_THEME_PRIMARY, LV_STATE_FOCUSED);
 
     // Style the dropdown list
@@ -342,11 +343,11 @@ lv_obj_t * settings_detail::settings_row_bitswitch(lv_obj_t * parent, lv_group_t
                                                    const char * label, uint8_t * flags, uint8_t bit,
                                                    lv_event_cb_t extra_cb) {
     lv_obj_t * row = lv_obj_create(parent);
-    lv_obj_set_size(row, LV_PCT(100), 32);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(32));
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
-    lv_obj_set_style_pad_hor(row, 4, 0);
-    lv_obj_set_style_pad_ver(row, 2, 0);
+    lv_obj_set_style_pad_hor(row, CP_S(4), 0);
+    lv_obj_set_style_pad_ver(row, CP_S(2), 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);

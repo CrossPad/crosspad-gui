@@ -18,6 +18,7 @@
 #include "crosspad/app/AppVersions.hpp"
 #include "crosspad/fw/FwStore.hpp"
 #include "fw_text.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 using crosspad_gui::FwLibItem;
 using crosspad_gui::FwLibrarySnap;
@@ -287,12 +288,12 @@ static void publish_items(void) {
 static void update_row(const char* name, const char* versions, bool running, size_t i) {
     lv_obj_t* row = lv_obj_create(s.list);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_PCT(100), kRowH);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(kRowH));
     lv_obj_set_style_bg_color(row, kFwCell, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(row, kFwRadius, 0);
-    lv_obj_set_style_pad_left(row, kRowPadL, 0);
-    lv_obj_set_style_pad_right(row, kRowPadR, 0);
+    lv_obj_set_style_radius(row, CP_S(kFwRadius), 0);
+    lv_obj_set_style_pad_left(row, CP_S(kRowPadL), 0);
+    lv_obj_set_style_pad_right(row, CP_S(kRowPadR), 0);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     fw_stripe_set(fw_stripe(row), running, CROSSPAD_THEME_PRIMARY);   // the firmware running now: it installs and restarts
     lv_obj_t* l = lv_label_create(row);
@@ -300,11 +301,11 @@ static void update_row(const char* name, const char* versions, bool running, siz
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_width(l, LV_PCT(65));
     lv_label_set_text(l, name);
-    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, kFwPad);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, CP_S(kFwPad));
     lv_obj_t* v = lv_label_create(row);
     lv_obj_add_style(v, fw_views_dim_style(), 0);
     lv_label_set_text(v, versions);
-    lv_obj_align(v, LV_ALIGN_BOTTOM_LEFT, 0, -kFwPad);
+    lv_obj_align(v, LV_ALIGN_BOTTOM_LEFT, 0, CP_S(-kFwPad));
     lv_obj_t* b = fw_button(row, "Update", FwButtonKind::Primary, s.group);
     lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(b, update_cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
@@ -434,7 +435,7 @@ void fw_updates_view_build(lv_obj_t* parent, lv_group_t* group) {
     lv_obj_remove_style_all(s.root);
     lv_obj_set_size(s.root, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s.root, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s.root, kFwPad, 0);
+    lv_obj_set_style_pad_row(s.root, CP_S(kFwPad), 0);
     lv_obj_add_event_cb(s.root, root_deleted_cb, LV_EVENT_DELETE, nullptr);
     // The panel on top: how many updates, what the updater is doing, the keys.
     s.hero = fw_panel(s.root);
@@ -456,7 +457,7 @@ void fw_updates_view_build(lv_obj_t* parent, lv_group_t* group) {
     lv_label_set_long_mode(s.status, LV_LABEL_LONG_WRAP);
     lv_label_set_text(s.status, "");
     s.progress = lv_bar_create(s.hero);
-    lv_obj_set_size(s.progress, LV_PCT(100), kProgressH);
+    lv_obj_set_size(s.progress, LV_PCT(100), CP_S(kProgressH));
     lv_bar_set_range(s.progress, 0, kProgressMax);
     lv_obj_set_style_bg_color(s.progress, kFwBg, 0);
     lv_obj_set_style_bg_color(s.progress, CROSSPAD_THEME_PRIMARY, LV_PART_INDICATOR);
@@ -475,7 +476,7 @@ void fw_updates_view_build(lv_obj_t* parent, lv_group_t* group) {
     lv_obj_remove_style_all(s.list);
     lv_obj_set_size(s.list, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s.list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s.list, kFwPad, 0);
+    lv_obj_set_style_pad_row(s.list, CP_S(kFwPad), 0);
     fw_section_label(s.root, "THIS FIRMWARE");
     s.apps = fw_panel(s.root);
     if (!fwViewService().networkMode()) {   // Settings is not there in network mode

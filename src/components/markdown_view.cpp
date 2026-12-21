@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -117,7 +118,7 @@ static void renderLine(lv_obj_t* parent, const ParsedLine& line)
 {
     if (line.type == LineType::BLANK) {
         lv_obj_t* spacer = lv_obj_create(parent);
-        lv_obj_set_size(spacer, LV_PCT(100), 4);
+        lv_obj_set_size(spacer, LV_PCT(100), CP_S(4));
         lv_obj_set_style_bg_opa(spacer, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(spacer, 0, 0);
         lv_obj_set_style_pad_all(spacer, 0, 0);

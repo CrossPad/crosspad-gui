@@ -5,6 +5,7 @@
 #include "crosspad-gui/theme/crosspad_theme.h"
 
 #include <cstdio>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -51,15 +52,15 @@ void make_labels(lv_obj_t* parent, Labels& l, lv_color_t col)
     lv_obj_set_style_text_font(l.name, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(l.name, col, 0);
     lv_label_set_long_mode(l.name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(l.name, kW - 2 * kPad - kPctW);
-    lv_obj_align(l.name, LV_ALIGN_LEFT_MID, kPad, 0);
+    lv_obj_set_width(l.name, CP_S(kW - 2 * kPad - kPctW));
+    lv_obj_align(l.name, LV_ALIGN_LEFT_MID, CP_S(kPad), 0);
 
     l.pct = lv_label_create(parent);
     lv_obj_set_style_text_font(l.pct, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(l.pct, col, 0);
     lv_obj_set_style_text_align(l.pct, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_set_width(l.pct, kPctW);
-    lv_obj_align(l.pct, LV_ALIGN_RIGHT_MID, -kPad, 0);
+    lv_obj_set_width(l.pct, CP_S(kPctW));
+    lv_obj_align(l.pct, LV_ALIGN_RIGHT_MID, CP_S(-kPad), 0);
 }
 
 void set_text(const char* name, const char* pct)
@@ -73,7 +74,7 @@ void set_text(const char* name, const char* pct)
 void set_fill(uint8_t pct)
 {
     if (pct > 100) pct = 100;
-    lv_obj_set_width(s_fill, kW * pct / 100);
+    lv_obj_set_width(s_fill, CP_S(kW * pct / 100));
 }
 
 void cancel_timer()
@@ -142,9 +143,9 @@ bool ensure()
 
     s_root = lv_obj_create(parent);
     bare(s_root);
-    lv_obj_set_pos(s_root, kX, kY);
-    lv_obj_set_size(s_root, kW, kH);
-    lv_obj_set_style_radius(s_root, 4, 0);
+    lv_obj_set_pos(s_root, CP_S(kX), CP_S(kY));
+    lv_obj_set_size(s_root, CP_S(kW), CP_S(kH));
+    lv_obj_set_style_radius(s_root, CP_S(4), 0);
     lv_obj_set_style_clip_corner(s_root, true, 0);
     lv_obj_set_style_bg_color(s_root, kPanel, 0);
     lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
@@ -157,7 +158,7 @@ bool ensure()
     s_fill = lv_obj_create(s_root);
     bare(s_fill);
     lv_obj_set_pos(s_fill, 0, 0);
-    lv_obj_set_size(s_fill, 0, kH);
+    lv_obj_set_size(s_fill, 0, CP_S(kH));
     lv_obj_set_style_bg_color(s_fill, kMint, 0);
     lv_obj_set_style_bg_opa(s_fill, LV_OPA_COVER, 0);
 
@@ -165,7 +166,7 @@ bool ensure()
     lv_obj_t* inkBox = lv_obj_create(s_fill);
     bare(inkBox);
     lv_obj_set_pos(inkBox, 0, 0);
-    lv_obj_set_size(inkBox, kW, kH);
+    lv_obj_set_size(inkBox, CP_S(kW), CP_S(kH));
     lv_obj_add_flag(inkBox, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     make_labels(inkBox, s_ink, kInk);
 
