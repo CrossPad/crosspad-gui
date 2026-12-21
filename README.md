@@ -176,6 +176,7 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 | **file_explorer** | The file picker every app uses: two panes (folders, what the highlighted one holds), sorted by name, 40 rows a page, the folder each app left it in (`rememberAs`), type filters and preview |
 | **markdown_view** | Renders headings, bullets, tables and text into a flex column |
 | **scope_view** | Oscilloscope of a live audio stream (crosspad::ScopeTap), with an RMS history mode |
+| **wave_shape** | A waveform's lows and highs as one picture, for a UI scale above 1 |
 | **vu_meter** | Stereo levels with logarithmic scaling and peak hold |
 | **volume_overlay** | Output volume, Phones / Line out cycling |
 | **dfu_panel** | Firmware update info screen |
