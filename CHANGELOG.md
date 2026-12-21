@@ -14,6 +14,10 @@ are described in their commits.
   its window (`--hires`).
 - Every component's geometry goes through it.
 - The transport bar, the boot splash and the home screens fill a panel wider than 320 px.
+- `IGuiPlatform::getPowerSource()`: a platform with no battery shows "AC" in the battery, one on mains a bolt
+  beside it. The default draws the battery from `CrosspadStatus` alone, as before.
+- `design/cp_shapes.h`: anti-aliased triangles for glyphs which are 1 px boxes at scale 1. Above it the play
+  triangle, the drawer's chevrons and the status bar's logo are drawn smooth.
 
 ## 2.24.0 — 2026-12-20
 

@@ -653,6 +653,9 @@ void build_battery(BatLook look)
     lv_obj_set_style_border_width(bat, CP_S(1), 0);
     lv_obj_set_style_border_color(bat, INK, 0);
     T.bat_fill = ink(bat, 2, 2, kBatFill, 4, 1);
+    /* Its y counts from inside the outline, which leaves the fill 2 px of air
+     * above and none below: with pixels to spare it sits in the middle. */
+    if (scaled) lv_obj_align(T.bat_fill, LV_ALIGN_LEFT_MID, CP_S(1), 0);
     ink(T.bat_row, x + 18, 2, 2, 4, 1);
 }
 
