@@ -3,16 +3,27 @@
 
 #include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
+#include "crosspad-gui/components/boot_splash.h"
 #include "crosspad-gui/design/cp_scale.h"
+
+#include <string>
 
 static lv_obj_t * active_toast = NULL;
 static lv_timer_t * toast_timer = NULL;
+
+/* The one waiting for the boot splash to go (boot_splash_covering). */
+static struct {
+    std::string text;
+    uint32_t    duration_ms = 0;
+    uint8_t     severity = UI_TOAST_INFO;
+} s_held;
 
 static void toast_timer_cb(lv_timer_t * timer) {
     ui_toast_dismiss();
 }
 
 void ui_toast_dismiss(void) {
+    s_held.text.clear();
     if (toast_timer) {
         lv_timer_delete(toast_timer);
         toast_timer = NULL;
@@ -24,6 +35,11 @@ void ui_toast_dismiss(void) {
 }
 
 void ui_toast_show(const char * message, uint32_t duration_ms, uint8_t severity) {
+    if (boot_splash_covering()) {
+        if (!s_held.text.empty() && severity < s_held.severity) return;
+        s_held = {message, duration_ms, severity};
+        return;
+    }
     ui_toast_dismiss();
 
     lv_color_t text_color;
@@ -86,6 +102,12 @@ void ui_toast_show(const char * message, uint32_t duration_ms, uint8_t severity)
     if (read_ms > 10000) read_ms = 10000;
     toast_timer = lv_timer_create(toast_timer_cb, read_ms > duration_ms ? read_ms : duration_ms, NULL);
     lv_timer_set_repeat_count(toast_timer, 1);
+}
+
+void ui_toast_show_held(void) {
+    if (s_held.text.empty()) return;
+    const auto held = s_held;
+    ui_toast_show(held.text.c_str(), held.duration_ms, held.severity);
 }
 
 #endif // USE_LVGL

@@ -404,12 +404,16 @@ static void perf_paint(lv_obj_t * col, bool warn) {
                                           : lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY), 0);
 }
 
-/// "411k", "1.2M" from a thousand up (the column is as wide as "999k"), or
-/// "--" where the platform does not measure it (0).
+/// "411k", "1.2M" from a thousand up, "61M" from ten megabytes, "1.2G" and
+/// "18G" above (the column is as wide as "999k"), or "--" where the platform
+/// does not measure it (0).
 static const char * perf_kb(char * buf, size_t n, uint32_t kb) {
-    if (!kb)              snprintf(buf, n, "--");
-    else if (kb < 1000)   snprintf(buf, n, "%" LV_PRIu32 "k", kb);
-    else                  snprintf(buf, n, "%" LV_PRIu32 ".%" LV_PRIu32 "M", kb / 1024, (kb % 1024) * 10 / 1024);
+    if (!kb)              { snprintf(buf, n, "--"); return buf; }
+    if (kb < 1000)        { snprintf(buf, n, "%" LV_PRIu32 "k", kb); return buf; }
+    char unit = 'M';
+    if (kb >= 1000 * 1024) { kb /= 1024; unit = 'G'; }
+    if (kb < 10 * 1024)   snprintf(buf, n, "%" LV_PRIu32 ".%" LV_PRIu32 "%c", kb / 1024, (kb % 1024) * 10 / 1024, unit);
+    else                  snprintf(buf, n, "%" LV_PRIu32 "%c", kb / 1024, unit);
     return buf;
 }
 
@@ -449,12 +453,8 @@ static void perf_stats_timer_cb(lv_timer_t * timer) {
         }
     }
     /* PSRAM always, whatever the flags: it is what the UI and every app run
-     * out of first, and the sample engine now takes it as it needs it. On a
-     * computer there is none: the program's own share of it instead. */
-    const crosspad_gui::HostStats hs = crosspad_gui::getGuiPlatform().getHostStats();
-    if (s_perf_ps_col && hs.measured) {
-        lv_label_update_text_fmt(s_perf_ps_col, "CPU %" LV_PRIu32 "%%\nRAM %" LV_PRIu32 "M", hs.cpuPct, hs.ramMb);
-    } else if (s_perf_ps_col) {
+     * out of first, and the sample engine now takes it as it needs it. */
+    if (s_perf_ps_col) {
         lv_label_update_text_fmt(s_perf_ps_col, "PS %s\nBLK %s",
                               perf_kb(a, sizeof(a), ps.psram_free_kb), perf_kb(b, sizeof(b), ps.psram_block_kb));
         perf_paint(s_perf_ps_col, ps.psram_block_kb && ps.psram_block_kb < kPerfPsramWarnKb);

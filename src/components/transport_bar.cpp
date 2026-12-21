@@ -34,14 +34,9 @@ constexpr int32_t TB_H   = TRANSPORT_BAR_HEIGHT;   // 40
  * stretches every tile by its width over this; at 320 nothing moves. */
 constexpr int32_t kDesignW = 320;
 static int32_t s_bar_w = kDesignW;
-/* The SYS tile (IGuiPlatform::getHostStats()) at the right end of a bar with
- * the room; the other tiles share what it leaves. 0 without it. */
-constexpr int32_t kSysW = 72;
-constexpr int32_t kSysMinBarW = 400;
-static int32_t s_sys_w = 0;
 
 /// A design x on the bar as it is drawn.
-static int32_t bx(int32_t x) { return x * (s_bar_w - s_sys_w) / kDesignW; }
+static int32_t bx(int32_t x) { return x * s_bar_w / kDesignW; }
 /// The drawn width of a design span starting at @p x.
 static int32_t bw(int32_t x, int32_t w) { return bx(x + w) - bx(x); }
 constexpr int32_t TILE_Y = 2;
@@ -110,7 +105,6 @@ struct {
     lv_obj_t * bat_row = nullptr;     ///< holds the battery, rebuilt when the look changes
     BatLook    bat_look = BatLook::Cell;
     lv_obj_t * bat = nullptr;         ///< VOICES + battery: the encoder's way to the status icons
-    lv_obj_t * sys_v[3] = {};         ///< the SYS tile's CPU, DSP and RAM; null without the tile
     lv_obj_t * loading = nullptr;
     lv_obj_t * status_bar = nullptr;
     BarState   st = BarState::Stop;
@@ -596,29 +590,19 @@ void paint_readouts()
     /* The render's load over the voices: what a pass averages of its block.
      * An ink chip, amber from 75 % -- at 85 % the engines stop adding voices
      * -- and red from 90 %, or for a second after a pass ran over its block:
-     * the DMA was late and a click may have been heard. In the SYS tile it
-     * is the DSP row. */
-    lv_obj_t * load = T.sys_v[1] ? T.sys_v[1] : T.cpu;
+     * the DMA was late and a click may have been heard. */
     const DspLoad dl = getGuiPlatform().getDspLoad();
     if (dl.measured) {
         s_cpu_pct = (s_cpu_pct * 3 + dl.avgPct + 2) / 4;
         if (s_cpu_overruns != UINT32_MAX && dl.overruns != s_cpu_overruns) s_cpu_late_at = lv_tick_get() | 1;
         s_cpu_overruns = dl.overruns;
         const bool late = s_cpu_late_at && lv_tick_elaps(s_cpu_late_at) < kCpuLateMs;
-        snprintf(buf, sizeof(buf), load == T.cpu ? "CPU %u%%" : "%u%%", (unsigned)s_cpu_pct);
-        if (strcmp(lv_label_get_text(load), buf) != 0) lv_label_set_text(load, buf);
+        snprintf(buf, sizeof(buf), "CPU %u%%", (unsigned)s_cpu_pct);
+        if (strcmp(lv_label_get_text(T.cpu), buf) != 0) lv_label_set_text(T.cpu, buf);
         const bool red = late || s_cpu_pct >= 90;
         const bool amber = !red && s_cpu_pct >= 75;
-        lv_obj_set_style_bg_opa(load, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_text_color(load, red ? C_RED : amber ? C_AMB : INK, 0);
-    }
-
-    if (T.sys_v[0]) {
-        const HostStats hs = getGuiPlatform().getHostStats();
-        snprintf(buf, sizeof(buf), "%u%%", (unsigned)hs.cpuPct);
-        if (strcmp(lv_label_get_text(T.sys_v[0]), buf) != 0) lv_label_set_text(T.sys_v[0], buf);
-        snprintf(buf, sizeof(buf), "%uM", (unsigned)hs.ramMb);
-        if (strcmp(lv_label_get_text(T.sys_v[2]), buf) != 0) lv_label_set_text(T.sys_v[2], buf);
+        lv_obj_set_style_bg_opa(T.cpu, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(T.cpu, red ? C_RED : amber ? C_AMB : INK, 0);
     }
 
     paint_battery();
@@ -650,7 +634,12 @@ void build_battery(BatLook look)
     lv_obj_set_height(T.cpu, mains || scaled ? CP_S(10) : LV_SIZE_CONTENT);
     lv_obj_set_height(T.vox, mains ? CP_S(scaled ? 13 : 14) : scaled ? CP_S(15) : LV_SIZE_CONTENT);
 
-    lv_obj_set_style_text_font(T.vox, mains ? &lv_font_montserrat_12 : F14, 0);   // clear of the taller outline
+    /* Clear of the taller outline. A build without the 12 px face takes the 10. */
+#if LV_FONT_MONTSERRAT_12
+    lv_obj_set_style_text_font(T.vox, mains ? &lv_font_montserrat_12 : F14, 0);
+#else
+    lv_obj_set_style_text_font(T.vox, mains ? F10 : F14, 0);
+#endif
     if (mains) {
         lv_obj_set_size(T.bat_row, CP_S(20), CP_S(11));
         cp_ac_battery_create(T.bat_row, INK);
@@ -914,7 +903,6 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_update_layout(parent);
     s_bar_w = cp_unscale(lv_obj_get_content_width(parent));
     if (s_bar_w < kDesignW) s_bar_w = kDesignW;
-    s_sys_w = s_bar_w >= kSysMinBarW && getGuiPlatform().getHostStats().measured ? kSysW : 0;
 
     T.row = lv_obj_create(parent);
     lv_obj_remove_style_all(T.row);
@@ -1024,23 +1012,6 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_set_style_pad_hor(T.vox, CP_S(1), 0);
     T.bat_row = box(col, 0, 0, 20, 8, 0);
     build_battery(BatLook::Cell);
-
-    /* SYS: what the simulator takes of its computer, a row each -- its
-     * processor time, the audio render's share of a block, its memory. Not a
-     * key: nothing to press, and the encoder passes it by. */
-    if (s_sys_w) {
-        lv_obj_t * sys = box(T.bar, s_bar_w - s_sys_w, TILE_Y, s_sys_w - 2, TILE_H, TILE_R);
-        fill(sys, INK, kWash);
-        static const char * const kRow[] = {"CPU", "DSP", "RAM"};
-        for (int i = 0; i < 3; i++) {
-            lv_obj_t * row = box(sys, 5, 2 + i * 11, s_sys_w - 12, 11, 0);
-            lv_obj_align(label(row, F10, kRow[i]), LV_ALIGN_LEFT_MID, 0, 0);
-            T.sys_v[i] = label(row, F10, "--");
-            lv_obj_set_style_bg_color(T.sys_v[i], INK, 0);
-            lv_obj_set_style_radius(T.sys_v[i], CP_S(3), 0);
-            lv_obj_align(T.sys_v[i], LV_ALIGN_RIGHT_MID, 0, 0);
-        }
-    }
 
     /* What the status bar's loader shows, as 2 px along the bottom edge: a
      * kit loading is something the player waits for. */

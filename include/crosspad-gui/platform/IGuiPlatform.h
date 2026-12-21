@@ -11,10 +11,10 @@ namespace crosspad_gui {
 
 /// Free and total heap memory, in bytes.
 struct HeapStats {
-    uint32_t sram_free;     ///< internal SRAM free
-    uint32_t sram_total;    ///< internal SRAM total
-    uint32_t psram_free;    ///< PSRAM free
-    uint32_t psram_total;   ///< PSRAM total
+    size_t sram_free;     ///< internal SRAM free
+    size_t sram_total;    ///< internal SRAM total
+    size_t psram_free;    ///< PSRAM free
+    size_t psram_total;   ///< PSRAM total
 };
 
 /// Performance figures for the status displays.
@@ -102,14 +102,6 @@ enum class InteractionEvent : uint8_t {
 struct PowerSource {
     bool noBattery = false;   ///< no cell at all: the indicator reads "AC"
     bool external = false;    ///< on mains: a bolt beside the transport bar's battery
-};
-
-/// What the program itself takes of a computer it runs on (the PC simulator),
-/// where a core's and a chip's figures (PerfStats) mean nothing.
-struct HostStats {
-    bool     measured = false;   ///< false: not on a computer, nothing is shown
-    uint32_t cpuPct   = 0;       ///< processor time, 100 = one core busy
-    uint32_t ramMb    = 0;       ///< resident memory
 };
 
 /**
@@ -273,11 +265,6 @@ public:
     /// What the battery indicators cannot read from CrosspadStatus. The
     /// default draws them from the status alone.
     virtual PowerSource getPowerSource() { return {}; }
-
-    /// The program's share of the computer it runs on: a tile of its own on a
-    /// transport bar wide enough for one, and a column of the status bar in
-    /// the PSRAM's place. The default shows neither.
-    virtual HostStats getHostStats() { return {}; }
 };
 
 /// Install the platform implementation (call once at start-up).

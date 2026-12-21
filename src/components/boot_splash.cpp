@@ -19,6 +19,8 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/boot_splash.h"
+#include "crosspad-gui/components/kit_loader.h"
+#include "crosspad-gui/components/ui_toast.h"
 /* lv_image_cache_drop(): lvgl.h stopped exporting the cache in 9.4. */
 #include "src/misc/cache/instance/lv_image_cache.h"
 
@@ -111,6 +113,7 @@ uint16_t       s_phase = 0;                      // the floor's scroll, 0..255
 bool           s_standalone = false;
 /* Read by the boot task without the LVGL lock. */
 std::atomic<bool> s_active{false};
+bool s_covering = false;           ///< messages wait (boot_splash_covering)
 
 /* The fades, which outlive the objects: one brings the next screen up
  * after they are gone. */
@@ -399,6 +402,21 @@ void free_sprites(void*)
     }
 }
 
+void show_held(void*)
+{
+    if (s_covering) return;        // another splash has begun
+    ui_toast_show_held();
+    crosspad_gui::kit_loader_show_held();
+}
+
+/* Not at once: this runs in the middle of a delete too. */
+void uncover()
+{
+    if (!s_covering) return;
+    s_covering = false;
+    lv_async_call(show_held, nullptr);
+}
+
 /* Whoever deletes the splash -- itself, or the next screen built over it,
  * early or not -- leaves nothing running on objects gone. */
 void root_deleted_cb(lv_event_t*)
@@ -414,6 +432,7 @@ void root_deleted_cb(lv_event_t*)
     for (auto& p : s_pads) p = Pad{};
     for (auto& l : s_hline) l = nullptr;
     s_active = false;
+    uncover();
     lv_async_call(free_sprites, nullptr);
 }
 
@@ -503,6 +522,8 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
     lv_obj_set_pos(s_logo, CP_S((kW - (int32_t)boot_splash_logo.header.w) / 2), CP_S(kLogoY + 8));
 
     s_active = true;
+    s_covering = true;
+    ui_toast_dismiss();
     s_padAnim = crosspad::PadAnimator::kNoAnim;
     show_pads(0);
     fade(Fade::In, nullptr);
@@ -516,8 +537,14 @@ bool boot_splash_active(void)
     return s_active;
 }
 
+bool boot_splash_covering(void)
+{
+    return s_covering;
+}
+
 void boot_splash_reveal(void)
 {
+    uncover();
     /* The pads hand back to their own colours, from dark, rising with the
      * screen -- nothing in between: a green flash here only blinked before
      * them. */

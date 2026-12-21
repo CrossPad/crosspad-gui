@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/kit_loader.h"
+#include "crosspad-gui/components/boot_splash.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 
 #include <cstdio>
@@ -174,10 +175,12 @@ bool ensure()
     return true;
 }
 
-/// Up, opaque, above whatever else is on the layer.
+/// Up, opaque, above whatever else is on the layer. Not over the boot splash:
+/// kit_loader_show_held() brings it up after it.
 void show()
 {
     cancel_timer();
+    if (boot_splash_covering()) return;
     lv_anim_delete(s_root, opa_cb);
     lv_obj_set_style_opa(s_root, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
@@ -213,6 +216,8 @@ void kit_loader_set(uint8_t pct)
 void kit_loader_done(uint8_t loaded, uint8_t total)
 {
     if (!s_root || s_state != State::Loading) return;
+    /* Loaded before the splash was over: there is no bar to finish. */
+    if (boot_splash_covering()) { kit_loader_hide(); return; }
     char p[12];
     /* A kit with no sample on any pad (one just made) is loaded, not 0/0. */
     if (total == 0) snprintf(p, sizeof(p), "EMPTY");
@@ -236,6 +241,11 @@ void kit_loader_error(const char* msg)
     set_clickable(true);
     show();
     s_state = State::Error;
+}
+
+void kit_loader_show_held()
+{
+    if (s_root && (s_state == State::Loading || s_state == State::Error)) show();
 }
 
 void kit_loader_hide()

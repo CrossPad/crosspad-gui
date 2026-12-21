@@ -44,6 +44,11 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
 /** True until it has faded out. */
 bool boot_splash_active(void);
 
+/** True from the start until the next screen is revealed (or the splash is
+ *  deleted): a toast or the kit loader's bar waits for that, and is shown
+ *  then if it still has something to say. */
+bool boot_splash_covering(void);
+
 /** The next screen is built: the backlight back up to the level the splash
  *  was started with, and the pads back to their own colours, rising with it.
  *  Call holding the LVGL lock. */
