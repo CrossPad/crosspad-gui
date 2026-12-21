@@ -28,6 +28,15 @@ namespace {
  *   36 tall at y 2; the transport keys stay 38 wide. */
 
 constexpr int32_t TB_H   = TRANSPORT_BAR_HEIGHT;   // 40
+/* The design's width. A wider panel (the simulator's 16:9 fullscreen)
+ * stretches every tile by its width over this; at 320 nothing moves. */
+constexpr int32_t kDesignW = 320;
+static int32_t s_bar_w = kDesignW;
+
+/// A design x on the bar as it is drawn.
+static int32_t bx(int32_t x) { return x * s_bar_w / kDesignW; }
+/// The drawn width of a design span starting at @p x.
+static int32_t bw(int32_t x, int32_t w) { return bx(x + w) - bx(x); }
 constexpr int32_t TILE_Y = 2;
 constexpr int32_t TILE_H = 36;
 constexpr int32_t TILE_R = 6;
@@ -269,7 +278,7 @@ void ev_cb(lv_event_t * e)
 /// A key tile: an ink wash, darker under a finger, a ring under the encoder.
 lv_obj_t * tile(uint8_t id, int32_t x, int32_t w)
 {
-    lv_obj_t * o = box(T.bar, x, TILE_Y, w, TILE_H, TILE_R);
+    lv_obj_t * o = box(T.bar, bx(x), TILE_Y, bw(x, w), TILE_H, TILE_R);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
     lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
@@ -389,8 +398,8 @@ lv_obj_t * value_tile(uint8_t id, int32_t x, int32_t w)
 {
     lv_obj_t * o = lv_CreateEditableButton(T.bar);
     lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, x, TILE_Y);
-    lv_obj_set_size(o, w, TILE_H);
+    lv_obj_set_pos(o, bx(x), TILE_Y);
+    lv_obj_set_size(o, bw(x, w), TILE_H);
     lv_obj_set_style_radius(o, TILE_R, 0);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
@@ -787,9 +796,13 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
      * touch_gesture's sideways back/forward swipe, which it would otherwise
      * be: that veto is any horizontally scrollable ancestor with somewhere
      * to go. */
+    lv_obj_update_layout(parent);
+    s_bar_w = lv_obj_get_content_width(parent);
+    if (s_bar_w < kDesignW) s_bar_w = kDesignW;
+
     T.row = lv_obj_create(parent);
     lv_obj_remove_style_all(T.row);
-    lv_obj_set_size(T.row, 320, TB_H);
+    lv_obj_set_size(T.row, s_bar_w, TB_H);
     lv_obj_set_flex_flow(T.row, LV_FLEX_FLOW_ROW);
     lv_obj_set_scroll_dir(T.row, LV_DIR_HOR);
     lv_obj_set_scroll_snap_x(T.row, LV_SCROLL_SNAP_START);
@@ -798,7 +811,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_add_event_cb(T.row, row_scroll_cb, LV_EVENT_SCROLL_BEGIN, nullptr);
     lv_obj_add_event_cb(T.row, row_scroll_cb, LV_EVENT_SCROLL_END, nullptr);
 
-    T.bar = box(T.row, 0, 0, 320, TB_H, 0);
+    T.bar = box(T.row, 0, 0, s_bar_w, TB_H, 0);
     lv_obj_set_style_bg_opa(T.bar, LV_OPA_COVER, 0);
     lv_obj_add_event_cb(T.bar, bar_delete_cb, LV_EVENT_DELETE, nullptr);
 
@@ -866,7 +879,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
      * battery under it. A tap, or the encoder's click -- it is the last key
      * in the rotation -- swaps in the status bar. A tap must not take the
      * encoder's focus off the screen with it. */
-    T.bat = box(T.bar, 274, TILE_Y, 44, TILE_H, TILE_R);
+    T.bat = box(T.bar, bx(274), TILE_Y, bw(274, 44), TILE_H, TILE_R);
     fill(T.bat, INK, kWash);
     lv_obj_set_style_bg_opa(T.bat, kPressed, LV_STATE_PRESSED);
     lv_obj_set_style_outline_color(T.bat, INK, LV_STATE_FOCUS_KEY);
@@ -907,7 +920,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
             lv_obj_t * ln = lv_observer_get_target_obj(o);
             const int32_t v = lv_subject_get_int(sj);
             if (v < 0) { lv_obj_add_flag(ln, LV_OBJ_FLAG_HIDDEN); return; }
-            lv_obj_set_width(ln, (320 * (v > 100 ? 100 : v)) / 100);
+            lv_obj_set_width(ln, (s_bar_w * (v > 100 ? 100 : v)) / 100);
             lv_obj_remove_flag(ln, LV_OBJ_FLAG_HIDDEN);
         }, T.loading, nullptr);
     }
