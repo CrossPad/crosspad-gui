@@ -6,6 +6,15 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.25.0 — 2026-12-21
+
+- **UI scale** (`design/cp_scale.h`): `cp_set_ui_scale()` / `cp_ui_scale()`, `CP_S()` for a length passed to
+  LVGL, `cp_unscale()` for one read back, `cp_image_scale()` for a bitmap. 1 unless the platform sets it, and
+  every one of them is the identity then: the board draws what it drew before. The PC simulator sets it from
+  its window (`--hires`).
+- Every component's geometry goes through it.
+- The transport bar, the boot splash and the home screens fill a panel wider than 320 px.
+
 ## 2.24.0 — 2026-12-20
 
 ### Added
