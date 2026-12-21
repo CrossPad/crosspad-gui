@@ -28,6 +28,7 @@
 
 #include <cstring>
 #include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/design/cp_shapes.h"
 
 using namespace crosspad;
 
@@ -36,6 +37,9 @@ using namespace crosspad;
 
 using crosspad_gui::platformSettings;
 using crosspad_gui::platformStatus;
+
+/* The boot splash's wordmark (boot_splash_logo.c). */
+extern "C" const lv_image_dsc_t boot_splash_logo;
 
 static lv_obj_t * status_c = NULL; // status bar container
 
@@ -84,6 +88,8 @@ static lv_obj_t * status_logo;
 static lv_obj_t * status_title;   // a screen's status line in the logo's place
 static lv_obj_t * status_battery;
 static lv_obj_t * status_charging;
+/// Stands for status_battery where the platform has no cell; made on first use.
+static lv_obj_t * status_mains;
 static lv_obj_t * status_host;
 static lv_obj_t * status_wifi;
 static lv_obj_t * status_bluetooth;
@@ -631,6 +637,20 @@ static void check_status_timer_cb(lv_timer_t * timer) {
     // Blink empty/full to signal it.
     static bool s_batMissing = false;
     static uint8_t s_batBlinkPhase = 0xFF;
+    if (crosspad_gui::getGuiPlatform().getPowerSource().noBattery) {
+        if (!status_mains) {
+            status_mains = cp_ac_battery_create(lv_obj_get_parent(status_battery),
+                                                lv_obj_get_style_text_color(status_battery, LV_PART_MAIN));
+            lv_obj_move_to_index(status_mains, lv_obj_get_index(status_battery));
+            lv_obj_add_flag(status_battery, LV_OBJ_FLAG_HIDDEN);
+        }
+        s_lastBatteryPct = kBatteryUnknown;
+        return;
+    }
+    if (status_mains) {
+        lv_obj_delete(status_mains);
+        status_mains = nullptr;
+    }
     if (status.batteryPct < 0) {
         uint8_t phase = (lv_tick_get() / 500) & 1;
         if (!s_batMissing || phase != s_batBlinkPhase) {
@@ -880,13 +900,38 @@ static void drawer_release_encoder() {
 
 // ── Open button (drawer arrow) lifecycle ────────────────────────────────────
 
+/** The drawer's chevron in @p parent. The 35 x 16 PNG at scale 1; above it a
+ *  line drawn at the display's own pixels, since LVGL shows a file's image at
+ *  its own size only. */
+static lv_obj_t * create_drawer_chevron(lv_obj_t * parent, bool down, lv_color_t color) {
+    if (cp_ui_scale() <= 1.0f) {
+        lv_obj_t * img = lv_image_create(parent);
+        lv_image_set_src(img, down ? asset_drawer_down : asset_drawer_up);
+        return img;
+    }
+    /* lv_line keeps the pointer, so one set of points per direction. */
+    static lv_point_precise_t s_pts[2][3];
+    static const int8_t kX[3] = {3, 17, 32};
+    static const int8_t kDownY[3] = {4, 12, 4};
+    lv_point_precise_t * p = s_pts[down ? 0 : 1];
+    for (int i = 0; i < 3; i++) {
+        p[i].x = CP_S(kX[i]);
+        p[i].y = CP_S(down ? kDownY[i] : 16 - kDownY[i]);
+    }
+    lv_obj_t * line = lv_line_create(parent);
+    lv_line_set_points(line, p, 3);
+    lv_obj_set_size(line, CP_S(35), CP_S(16));
+    lv_obj_set_style_line_width(line, CP_S(4), 0);
+    lv_obj_set_style_line_rounded(line, true, 0);
+    lv_obj_set_style_line_color(line, color, 0);
+    return line;
+}
+
 static void create_open_button() {
     if (openButton || !statusBarPanel) return;
     openButton = lv_button_create(statusBarPanel);
     lv_obj_add_style(openButton, &styleStatusBar, 0);
-    lv_obj_t * img_open = lv_image_create(openButton);
-    lv_image_set_src(img_open, asset_drawer_down);
-    cp_image_scale(img_open);
+    lv_obj_t * img_open = create_drawer_chevron(openButton, true, lv_color_black());
     lv_obj_center(img_open);
     lv_obj_set_size(openButton, CP_S(QUICK_BUTTON_SIZE * 1.5), CP_S(LV_STATUS_BAR_HEIGHT));
     lv_obj_align(openButton, LV_ALIGN_RIGHT_MID, 0, 0);
@@ -976,9 +1021,18 @@ lv_obj_t * lv_CreateStatusBar(lv_obj_t * parent) {
 /** Logo and app title: both centred on the bar and outside the flex row. */
 static void create_logo_and_title(lv_obj_t * cont) {
     status_logo = lv_image_create(cont);
-    lv_image_set_src(status_logo, asset_logo);
-    cp_image_scale(status_logo);
     lv_obj_add_style(status_logo, &styleStatusBar, 0);
+    if (cp_ui_scale() > 1.0f) {
+        /* A file's image is shown at its own size only; the boot splash's
+         * wordmark is linked in, and larger than the bar's 110 px one. */
+        lv_image_set_src(status_logo, &boot_splash_logo);
+        lv_obj_set_size(status_logo, CP_S(110), CP_S(17));
+        lv_image_set_inner_align(status_logo, LV_IMAGE_ALIGN_CONTAIN);
+        lv_obj_set_style_image_recolor(status_logo, lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY), 0);
+        lv_obj_set_style_image_recolor_opa(status_logo, LV_OPA_COVER, 0);
+    } else {
+        lv_image_set_src(status_logo, asset_logo);
+    }
     lv_obj_center(status_logo);
     lv_obj_add_flag(status_logo, LV_OBJ_FLAG_IGNORE_LAYOUT);
 
@@ -1009,6 +1063,7 @@ static lv_obj_t * create_hidden_glyph(lv_obj_t * cont, const char * symbol) {
 
 /** Battery, charging, host, WiFi, Bluetooth, SD card: the left end of the row. */
 static void create_system_icons(lv_obj_t * cont) {
+    status_mains = nullptr;
     status_battery = lv_img_create(cont);
     lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_FULL);
     cp_image_scale(status_battery);
@@ -1530,9 +1585,7 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
     lv_obj_set_style_radius(closeButton, CP_S(8), 0);
     lv_obj_set_style_bg_color(closeButton, lv_color_make(45, 45, 45), 0);
     lv_obj_set_style_bg_opa(closeButton, LV_OPA_COVER, 0);
-    lv_obj_t * img_close = lv_image_create(closeButton);
-    lv_image_set_src(img_close, asset_drawer_up);
-    cp_image_scale(img_close);
+    lv_obj_t * img_close = create_drawer_chevron(closeButton, false, CROSSPAD_THEME_PRIMARY);
     lv_obj_set_style_image_recolor(img_close, CROSSPAD_THEME_PRIMARY, 0);
     lv_obj_set_style_image_recolor_opa(img_close, LV_OPA_COVER, 0);
     lv_obj_center(img_close);

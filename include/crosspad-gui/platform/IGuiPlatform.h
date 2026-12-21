@@ -94,6 +94,13 @@ enum class InteractionEvent : uint8_t {
     LongPressedRepeat
 };
 
+/// Where the unit's power comes from, on a platform that is not the battery
+/// powered board (the PC simulator).
+struct PowerSource {
+    bool noBattery = false;   ///< no cell at all: the indicator reads "AC"
+    bool external = false;    ///< on mains: a bolt beside the transport bar's battery
+};
+
 /**
  * @brief What crosspad-gui needs from the platform it runs on.
  *
@@ -251,6 +258,10 @@ public:
     /// Highest audio engine rate this platform can run, in Hz; Settings lists
     /// no rate above it. 0 = every rate in AudioEngineSettings::kSampleRates.
     virtual uint32_t maxAudioSampleRate() { return 0; }
+
+    /// What the battery indicators cannot read from CrosspadStatus. The
+    /// default draws them from the status alone.
+    virtual PowerSource getPowerSource() { return {}; }
 };
 
 /// Install the platform implementation (call once at start-up).

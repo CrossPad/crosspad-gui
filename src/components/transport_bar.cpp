@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/design/cp_shapes.h"
 
 namespace crosspad_gui {
 
@@ -53,6 +54,18 @@ constexpr int32_t TILE_R = 6;
 
 constexpr lv_opa_t kWash    = 36;   // an idle tile: 14 % ink
 constexpr int32_t  kBatFill = 12;   // the battery's inside: 18 wide, a 1 px outline and 2 px in
+
+/* The play triangle above scale 1, and the bolt of a battery on mains; the
+ * bolt's scale 1 form is kBoltRows. */
+constexpr cp_point_t kPlayShape[] = { {0, 0}, {14, 8}, {0, 16} };
+constexpr cp_point_t kBoltShape[] = { {4.6f, 0}, {0, 4.8f}, {3.2f, 4.8f},
+                                      {1.8f, 3.2f}, {5, 3.2f}, {0.4f, 8} };
+struct BoltRow { int8_t x, w; };
+constexpr BoltRow kBoltRows[] = { {3, 2}, {2, 2}, {1, 2}, {0, 5}, {0, 5}, {2, 2}, {1, 2}, {0, 2} };
+
+/// What the battery's place shows: the board's cell, a cell on mains (with a
+/// bolt), or no cell at all ("AC").
+enum class BatLook : uint8_t { Cell, CellOnMains, Mains };
 constexpr lv_opa_t kPressed = 72;   // a finger on it: 28 %
 
 /* In the encoder's order, left to right; the VOICES + battery tile (T.bat)
@@ -88,7 +101,9 @@ struct {
     lv_obj_t * mt_bob = nullptr;
     lv_obj_t * vox = nullptr;
     lv_obj_t * cpu = nullptr;          ///< the render's load over the voices ("VOICES" where none is measured)
-    lv_obj_t * bat_fill = nullptr;
+    lv_obj_t * bat_fill = nullptr;    ///< null while the look is Mains
+    lv_obj_t * bat_row = nullptr;     ///< holds the battery, rebuilt when the look changes
+    BatLook    bat_look = BatLook::Cell;
     lv_obj_t * bat = nullptr;         ///< VOICES + battery: the encoder's way to the status icons
     lv_obj_t * loading = nullptr;
     lv_obj_t * status_bar = nullptr;
@@ -321,6 +336,8 @@ lv_obj_t * tile(uint8_t id, int32_t x, int32_t w)
 // grid follow it.
 
 void paint_value(uint8_t id);
+void paint_battery();
+void build_battery(BatLook look);
 void paint_readouts();
 
 bool begin_edit(uint8_t id)
@@ -515,6 +532,9 @@ void repaint()
     } else {
         lv_obj_remove_flag(T.play_tri, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(T.play_sq, LV_OBJ_FLAG_HIDDEN);
+        /* The drawn triangle's colour; the columns at scale 1 are painted one
+         * by one. */
+        if (lv_obj_get_child_count(T.play_tri) == 0) lv_obj_set_style_bg_color(T.play_tri, pfg, 0);
         uint32_t n = lv_obj_get_child_count(T.play_tri);
         for (uint32_t i = 0; i < n; i++) fill(lv_obj_get_child(T.play_tri, i), pfg, LV_OPA_COVER);
     }
@@ -584,8 +604,68 @@ void paint_readouts()
         lv_obj_set_style_text_color(T.cpu, red ? C_RED : amber ? C_AMB : INK, 0);
     }
 
-    /* The battery: up to kBatFill px of fill inside an 18 x 8 outline, red
-     * when low. */
+    paint_battery();
+}
+
+/// A box of the battery's glyph, in ink.
+lv_obj_t * ink(lv_obj_t * parent, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r)
+{
+    lv_obj_t * o = box(parent, x, y, w, h, r);
+    fill(o, INK, LV_OPA_COVER);
+    return o;
+}
+
+/// The battery for @p look, and the room the two lines above it leave. A look
+/// other than Cell exists only where the platform says where its power comes
+/// from.
+void build_battery(BatLook look)
+{
+    T.bat_look = look;
+    T.bat_fill = nullptr;
+    lv_obj_clean(T.bat_row);
+
+    /* The AC outline is 3 px taller than the cell's, taken from the air around
+     * the lines above. Above scale 1 the lines are held to the bitmap fonts'
+     * heights: the scaled TrueType face's are taller, and the column would
+     * push the battery out of the tile. */
+    const bool mains = look == BatLook::Mains;
+    const bool scaled = cp_ui_scale() > 1.0f;
+    lv_obj_set_height(T.cpu, mains || scaled ? CP_S(10) : LV_SIZE_CONTENT);
+    lv_obj_set_height(T.vox, mains ? CP_S(scaled ? 13 : 14) : scaled ? CP_S(15) : LV_SIZE_CONTENT);
+
+    if (mains) {
+        lv_obj_set_size(T.bat_row, CP_S(20), CP_S(11));
+        cp_ac_battery_create(T.bat_row, INK);
+        return;
+    }
+
+    const int32_t x = look == BatLook::CellOnMains ? 7 : 0;
+    lv_obj_set_size(T.bat_row, CP_S(x + 20), CP_S(8));
+    if (look == BatLook::CellOnMains) {
+        if (scaled) {
+            lv_obj_t * b = cp_triangles_create(T.bat_row, 5, 8, kBoltShape, 2);
+            lv_obj_set_style_bg_color(b, INK, 0);
+        } else {
+            for (int y = 0; y < 8; y++) ink(T.bat_row, kBoltRows[y].x, y, kBoltRows[y].w, 1, 0);
+        }
+    }
+    lv_obj_t * bat = box(T.bat_row, x, 0, 18, 8, 2);
+    lv_obj_set_style_border_width(bat, CP_S(1), 0);
+    lv_obj_set_style_border_color(bat, INK, 0);
+    T.bat_fill = ink(bat, 2, 2, kBatFill, 4, 1);
+    ink(T.bat_row, x + 18, 2, 2, 4, 1);
+}
+
+/// The battery: up to kBatFill px of fill inside an 18 x 8 outline, red when
+/// low; "AC" in a taller one where there is no cell.
+void paint_battery()
+{
+    const PowerSource src = getGuiPlatform().getPowerSource();
+    const BatLook look = src.noBattery ? BatLook::Mains
+                       : src.external  ? BatLook::CellOnMains : BatLook::Cell;
+    if (look != T.bat_look) build_battery(look);
+    if (!T.bat_fill) return;
+
     uint8_t pct = platformStatus().batteryPct;
     if (pct > 100) pct = 100;
     int32_t w = (kBatFill * (int32_t)pct) / 100;
@@ -867,13 +947,17 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
 
     /* PLAY / STOP: a 14 x 16 triangle of 1 px columns, or a 13 px square */
     lv_obj_t * p = tile(B_PLAY, 204, 38);
-    T.play_tri = box(p, 0, 0, 14, 16, 0);
-    lv_obj_align(T.play_tri, LV_ALIGN_CENTER, CP_S(2), 0);
-    for (int x = 0; x < 14; x++) {
-        int32_t h = 16 - (x * 16) / 14;
-        if (h < 2) h = 2;
-        box(T.play_tri, x, (16 - h) / 2, 1, h, 0);
+    if (cp_ui_scale() > 1.0f) {
+        T.play_tri = cp_triangles_create(p, 14, 16, kPlayShape, 1);
+    } else {
+        T.play_tri = box(p, 0, 0, 14, 16, 0);
+        for (int x = 0; x < 14; x++) {
+            int32_t h = 16 - (x * 16) / 14;
+            if (h < 2) h = 2;
+            box(T.play_tri, x, (16 - h) / 2, 1, h, 0);
+        }
     }
+    lv_obj_align(T.play_tri, LV_ALIGN_CENTER, CP_S(2), 0);
     T.play_sq = box(p, 0, 0, 13, 13, 2);
     lv_obj_center(T.play_sq);
 
@@ -916,13 +1000,8 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_set_style_bg_color(T.vox, INK, 0);
     lv_obj_set_style_radius(T.vox, CP_S(3), 0);
     lv_obj_set_style_pad_hor(T.vox, CP_S(1), 0);
-    lv_obj_t * bw = box(col, 0, 0, 20, 8, 0);
-    lv_obj_t * bat = box(bw, 0, 0, 18, 8, 2);
-    lv_obj_set_style_border_width(bat, CP_S(1), 0);
-    lv_obj_set_style_border_color(bat, INK, 0);
-    T.bat_fill = box(bat, 2, 2, kBatFill, 4, 1);
-    fill(T.bat_fill, INK, LV_OPA_COVER);
-    fill(box(bw, 18, 2, 2, 4, 1), INK, LV_OPA_COVER);
+    T.bat_row = box(col, 0, 0, 20, 8, 0);
+    build_battery(BatLook::Cell);
 
     /* What the status bar's loader shows, as 2 px along the bottom edge: a
      * kit loading is something the player waits for. */
