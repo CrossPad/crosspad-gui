@@ -439,7 +439,7 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
     const int32_t ox = (W - kW) / 2, oy = (H - kH) / 2;
     s_horizonY = oy + kHorizonY;
     s_floorH = H - s_horizonY;
-    s_hpts[1].x = (lv_value_precise_t)W;
+    s_hpts[1].x = (lv_value_precise_t)cp_s(W);
 
     s_root = plain(parent);
     lv_obj_add_flag(s_root, LV_OBJ_FLAG_FLOATING);
@@ -456,8 +456,8 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
     lv_obj_set_size(floor, CP_S(W), CP_S(H));
     for (int k = 0; k < kVLines; ++k) {
         const int32_t off = k - kVLines / 2;
-        s_vpts[k][0] = {(lv_value_precise_t)(W / 2 + off * 12), (lv_value_precise_t)s_horizonY};
-        s_vpts[k][1] = {(lv_value_precise_t)(W / 2 + off * 44), (lv_value_precise_t)H};
+        s_vpts[k][0] = {(lv_value_precise_t)cp_s(W / 2 + off * 12), (lv_value_precise_t)cp_s(s_horizonY)};
+        s_vpts[k][1] = {(lv_value_precise_t)cp_s(W / 2 + off * 44), (lv_value_precise_t)cp_s(H)};
         lv_obj_t* l = floor_line(floor);
         lv_line_set_points(l, s_vpts[k], 2);
         lv_obj_set_style_line_opa(l, 60, 0);
@@ -499,6 +499,7 @@ void boot_splash_start(lv_obj_t* parent, uint8_t level, boot_splash_backlight_fn
 
     s_logo = sprite(stage, nullptr, kLime, LV_OPA_TRANSP);
     lv_image_set_src(s_logo, &boot_splash_logo);
+    cp_image_scale(s_logo);
     lv_obj_set_pos(s_logo, CP_S((kW - (int32_t)boot_splash_logo.header.w) / 2), CP_S(kLogoY + 8));
 
     s_active = true;

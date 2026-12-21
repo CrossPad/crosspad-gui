@@ -22,3 +22,21 @@ int32_t cp_unscale(int32_t v)
     const float f = (float)v / s_scale;
     return (int32_t)(f < 0 ? f - 0.5f : f + 0.5f);
 }
+
+void cp_image_scale(lv_obj_t * img)
+{
+    if (s_scale == 1.0f || img == NULL) return;
+    const void * src = lv_image_get_src(img);
+    if (src == NULL || lv_image_src_get_type(src) != LV_IMAGE_SRC_VARIABLE) return;
+    lv_image_header_t h;
+    if (lv_image_decoder_get_info(src, &h) != LV_RESULT_OK) return;
+    /* Only an image the screen did not size: its own pixels, at the scale. */
+    if (lv_obj_get_style_width(img, LV_PART_MAIN) == LV_SIZE_CONTENT &&
+        lv_obj_get_style_height(img, LV_PART_MAIN) == LV_SIZE_CONTENT) {
+        lv_obj_set_size(img, cp_s((int32_t)h.w), cp_s((int32_t)h.h));
+    }
+    if (lv_image_get_inner_align(img) == LV_IMAGE_ALIGN_DEFAULT ||
+        lv_image_get_inner_align(img) == LV_IMAGE_ALIGN_CENTER)
+        lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
+    lv_image_set_antialias(img, false);   /* pixel art stays square pixels */
+}

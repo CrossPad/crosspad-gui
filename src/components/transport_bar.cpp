@@ -185,7 +185,20 @@ lv_obj_t * label(lv_obj_t * p, const lv_font_t * f, const char * t)
 lv_obj_t * line(lv_obj_t * p, const lv_point_precise_t * pts, uint32_t n, int32_t w)
 {
     lv_obj_t * l = lv_line_create(p);
-    lv_line_set_points(l, pts, n);
+    if (cp_ui_scale() == 1.0f) {
+        lv_line_set_points(l, pts, n);
+    } else {
+        // The design's points at the UI scale, owned by the line.
+        lv_point_precise_t * s = (lv_point_precise_t *)lv_malloc(n * sizeof(*s));
+        for (uint32_t i = 0; i < n; i++) {
+            s[i].x = cp_s((int32_t)pts[i].x);
+            s[i].y = cp_s((int32_t)pts[i].y);
+        }
+        lv_line_set_points_mutable(l, s, n);
+        lv_obj_add_event_cb(l, [](lv_event_t * e) {
+            lv_free(lv_line_get_points_mutable((lv_obj_t *)lv_event_get_target(e)));
+        }, LV_EVENT_DELETE, nullptr);
+    }
     lv_obj_set_style_line_width(l, CP_S(w), 0);
     lv_obj_set_style_line_rounded(l, true, 0);
     lv_obj_set_style_line_color(l, INK, 0);
@@ -213,9 +226,9 @@ lv_obj_t * stack(lv_obj_t * tile, const char * caption, const lv_font_t * font, 
 void set_fitted(lv_obj_t * l, const char * text, int32_t room, const lv_font_t * big, const lv_font_t * small)
 {
     lv_point_t sz;
-    const int32_t ls = cp_unscale(lv_obj_get_style_text_letter_space(l, LV_PART_MAIN));
+    const int32_t ls = lv_obj_get_style_text_letter_space(l, LV_PART_MAIN);
     lv_text_get_size(&sz, text, big, ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const lv_font_t * f = sz.x <= room ? big : small;
+    const lv_font_t * f = cp_unscale(sz.x) <= room ? big : small;
     if (lv_obj_get_style_text_font(l, LV_PART_MAIN) != f) lv_obj_set_style_text_font(l, f, 0);
     if (strcmp(lv_label_get_text(l), text) != 0) lv_label_set_text(l, text);
 }

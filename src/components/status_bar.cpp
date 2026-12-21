@@ -886,6 +886,7 @@ static void create_open_button() {
     lv_obj_add_style(openButton, &styleStatusBar, 0);
     lv_obj_t * img_open = lv_image_create(openButton);
     lv_image_set_src(img_open, asset_drawer_down);
+    cp_image_scale(img_open);
     lv_obj_center(img_open);
     lv_obj_set_size(openButton, CP_S(QUICK_BUTTON_SIZE * 1.5), CP_S(LV_STATUS_BAR_HEIGHT));
     lv_obj_align(openButton, LV_ALIGN_RIGHT_MID, 0, 0);
@@ -976,6 +977,7 @@ lv_obj_t * lv_CreateStatusBar(lv_obj_t * parent) {
 static void create_logo_and_title(lv_obj_t * cont) {
     status_logo = lv_image_create(cont);
     lv_image_set_src(status_logo, asset_logo);
+    cp_image_scale(status_logo);
     lv_obj_add_style(status_logo, &styleStatusBar, 0);
     lv_obj_center(status_logo);
     lv_obj_add_flag(status_logo, LV_OBJ_FLAG_IGNORE_LAYOUT);
@@ -998,6 +1000,7 @@ static void create_logo_and_title(lv_obj_t * cont) {
 static lv_obj_t * create_hidden_glyph(lv_obj_t * cont, const char * symbol) {
     lv_obj_t * glyph = lv_img_create(cont);
     lv_image_set_src(glyph, symbol);
+    cp_image_scale(glyph);
     lv_obj_add_flag(glyph, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_flex_grow(glyph, 0);
     lv_obj_set_height(glyph, LV_SIZE_CONTENT);
@@ -1008,6 +1011,7 @@ static lv_obj_t * create_hidden_glyph(lv_obj_t * cont, const char * symbol) {
 static void create_system_icons(lv_obj_t * cont) {
     status_battery = lv_img_create(cont);
     lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_FULL);
+    cp_image_scale(status_battery);
     lv_obj_set_style_pad_ver(status_battery, CP_S(2), 0);
     lv_obj_set_flex_grow(status_battery, 0);
     lv_obj_set_height(status_battery, LV_SIZE_CONTENT);
@@ -1098,8 +1102,8 @@ static lv_obj_t * create_perf_column(lv_obj_t * parent, const char * widest) {
     lv_obj_set_style_pad_hor(lbl, CP_S(1), 0);
     lv_obj_set_style_text_line_space(lbl, CP_S(-2), 0);
     lv_point_t sz;
-    lv_text_get_size(&sz, widest, font, 0, -2, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    lv_obj_set_width(lbl, CP_S(sz.x + 2));
+    lv_text_get_size(&sz, widest, font, 0, CP_S(-2), LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_obj_set_width(lbl, CP_S(cp_unscale(sz.x) + 2));
     /* A value wider than the template (100 %, five digits of overruns)
      * loses its last pixels rather than growing a third line. */
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_CLIP);
@@ -1528,6 +1532,7 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
     lv_obj_set_style_bg_opa(closeButton, LV_OPA_COVER, 0);
     lv_obj_t * img_close = lv_image_create(closeButton);
     lv_image_set_src(img_close, asset_drawer_up);
+    cp_image_scale(img_close);
     lv_obj_set_style_image_recolor(img_close, CROSSPAD_THEME_PRIMARY, 0);
     lv_obj_set_style_image_recolor_opa(img_close, LV_OPA_COVER, 0);
     lv_obj_center(img_close);

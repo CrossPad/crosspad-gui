@@ -286,6 +286,7 @@ static void build_chips(const crosspad::FwKitDetail & d) {
         if (app && app->getIcon() && icons < kChipIconsMax) {
             lv_obj_t * img = lv_image_create(chip);
             lv_image_set_src(img, app->getIcon());
+            cp_image_scale(img);
             s.chipImg[icons] = img;
             s.chipSrc[icons] = app->getIcon();
             ++icons;
@@ -349,6 +350,7 @@ static void icon_done(const lv_image_dsc_t * icon, void *) {
     }
     s.icon = icon;
     lv_image_set_src(s.img, icon);
+    cp_image_scale(s.img);
     set_hidden(s.img, false);
     set_hidden(s.letter, true);
 }
@@ -434,7 +436,7 @@ static void keep_text_width(lv_obj_t * b) {
     lv_text_get_size(&size, lv_label_get_text(l), lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX,
                      LV_TEXT_FLAG_NONE);
     lv_obj_set_style_min_width(
-        b, CP_S(size.x + cp_unscale(lv_obj_get_style_pad_left(b, LV_PART_MAIN)) + cp_unscale(lv_obj_get_style_pad_right(b, LV_PART_MAIN))), 0);
+        b, CP_S(cp_unscale(size.x) + cp_unscale(lv_obj_get_style_pad_left(b, LV_PART_MAIN)) + cp_unscale(lv_obj_get_style_pad_right(b, LV_PART_MAIN))), 0);
 }
 
 static lv_obj_t * box(lv_obj_t * parent, lv_flex_flow_t flow, int32_t gap) {
@@ -573,12 +575,14 @@ void fw_kit_card_close(void) {
     if (s.iconTicket) fw_icons_cancel(s.iconTicket);
     if (s.icon) {
         lv_image_set_src(s.img, nullptr);
+        cp_image_scale(s.img);
         fw_icons_release(s.icon);
     }
     // The launcher decodes its icons again when it is drawn: the Firmware app
     // does not keep them meanwhile, nor does the radio's PSRAM gate count them.
     for (size_t i = 0; i < kChipIconsMax && s.chipImg[i]; ++i) {
         lv_image_set_src(s.chipImg[i], nullptr);
+        cp_image_scale(s.chipImg[i]);
         lv_image_cache_drop(s.chipSrc[i]);
     }
     crosspad_gui::ui_back_remove(s.backToken);

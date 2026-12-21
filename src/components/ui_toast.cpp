@@ -70,7 +70,7 @@ void ui_toast_show(const char * message, uint32_t duration_ms, uint8_t severity)
     const int32_t max_w = screen_w - 16 - 2 * 12 - 2;   // 8 px each side, the padding, the border
     lv_point_t text_size;
     lv_text_get_size(&text_size, message, &lv_font_montserrat_14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    if (text_size.x > max_w) {
+    if (cp_unscale(text_size.x) > max_w) {
         lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(lbl, CP_S(max_w));
         lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);

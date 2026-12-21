@@ -34,6 +34,11 @@ int32_t cp_s(int32_t v);
 /// A display length in design pixels (an area's size, to lay out by).
 int32_t cp_unscale(int32_t v);
 
+typedef struct _lv_obj_t lv_obj_t;
+/// After lv_image_set_src(): an image the screen left at its own size drawn
+/// at the UI scale, pixel for pixel. Does nothing at scale 1.
+void cp_image_scale(lv_obj_t * img);
+
 #ifdef __cplusplus
 }
 #endif

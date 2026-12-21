@@ -273,6 +273,7 @@ static void drop_icon(TileState* st) {
     st->ticket = 0;
     if (st->icon) {
         lv_image_set_src(st->img, nullptr);   // detached before the buffer can go
+        cp_image_scale(st->img);
         fw_icons_release(st->icon);
         st->icon = nullptr;
     }
@@ -392,6 +393,7 @@ static void icon_done(const lv_image_dsc_t* icon, void* user) {
     }
     st->icon = icon;
     lv_image_set_src(st->img, icon);
+    cp_image_scale(st->img);
     lv_obj_remove_flag(st->img, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(st->letter, LV_OBJ_FLAG_HIDDEN);
 }

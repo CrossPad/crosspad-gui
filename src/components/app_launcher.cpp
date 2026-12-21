@@ -206,6 +206,7 @@ lv_obj_t* launcher_create_button_grid(
         lv_obj_t* img = lv_image_create(btn);
         if (img) {
             lv_image_set_src(img, info.icon);
+            cp_image_scale(img);
             lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
             lv_obj_set_size(img, CP_S(s_config.icon_size), CP_S(s_config.icon_size));
             if (info.recolor_icon) {
