@@ -185,9 +185,7 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
         lv_obj_set_style_border_width(button, 0, 0);
         lv_obj_set_style_border_width(button, CP_S(kTabUnderline), LV_STATE_CHECKED);
         lv_obj_set_style_border_color(button, CROSSPAD_THEME_PRIMARY, LV_STATE_CHECKED);
-        lv_obj_set_style_bg_color(button, kFwCell, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_outline_width(button, 0, LV_STATE_FOCUS_KEY);
+        nav_focus_ring(button);
         lv_group_add_obj(s_group, button);
         lv_obj_add_event_cb(button, tab_button_clicked_cb, LV_EVENT_CLICKED, nullptr);
     }

@@ -35,14 +35,15 @@ lv_style_t styleSettingsRowFocused;
 lv_style_t styleSettingsHeader;
 lv_style_t styleSettingsSection;
 
-// Native slider focus/edit contrast (see installSliderContrastTheme() below):
+// Native slider focus/edit contrast (see installFocusTheme() below):
 // the stock LVGL theme rings both the encoder-focus and edit states in shades
 // of the same hue as the knob, so on this small screen "which slider has
 // focus" and "which one is armed for editing" read as the same blue smear.
+static lv_style_t styleFocusRing;
 static lv_style_t styleSliderFocusRing;
 static lv_style_t styleSliderEditRing;
 static lv_style_t styleSliderEditKnob;
-static void installSliderContrastTheme();
+static void installFocusTheme();
 
 // Auto-computed text colors
 #define TEXT_COLOR_ON_PRIMARY   lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY)
@@ -244,6 +245,12 @@ void initStyles() {
     lv_style_set_pad_bottom(&styleSettingsSection, CP_S(2));
     lv_style_set_pad_left(&styleSettingsSection, CP_S(4));
 
+    // focus ring: the stock theme draws it in its blue at half opacity, which
+    // is close to nothing on these dark screens. Width and distance are its.
+    lv_style_init(&styleFocusRing);
+    lv_style_set_outline_color(&styleFocusRing, lv_color_white());
+    lv_style_set_outline_opa(&styleFocusRing, LV_OPA_COVER);
+
     // slider focus ring: same accent used for focus everywhere else in the
     // app, but wider and opaque instead of the stock theme's 50%-opacity
     // sliver, so the ring is visible against the knob it surrounds.
@@ -265,31 +272,33 @@ void initStyles() {
     lv_style_set_bg_color(&styleSliderEditKnob, CROSSPAD_THEME_ACCENT);
     lv_style_set_bg_opa(&styleSliderEditKnob, LV_OPA_COVER);
 
-    installSliderContrastTheme();
+    installFocusTheme();
 }
 
-// ── Slider focus/edit contrast (theme extension) ────────────────────────────
-// LVGL's default theme applies the same styles to every lv_slider_class
-// instance from one apply_cb; the documented way to add to that without
+// ── Focus/edit contrast (theme extension) ────────────────────────────
+// LVGL's default theme applies the same styles to every instance of a class
+// from one apply_cb; the documented way to add to that without
 // re-deriving the whole theme is to chain onto it (see lv_theme_private.h).
 static lv_theme_apply_cb_t s_baseThemeApplyCb = nullptr;
 
-static void crosspadSliderThemeApplyCb(lv_theme_t * th, lv_obj_t * obj) {
+static void focusThemeApplyCb(lv_theme_t * th, lv_obj_t * obj) {
     if (s_baseThemeApplyCb) s_baseThemeApplyCb(th, obj);
 
     if (lv_obj_check_type(obj, &lv_slider_class)) {
         lv_obj_add_style(obj, &styleSliderFocusRing, LV_STATE_FOCUS_KEY);
         lv_obj_add_style(obj, &styleSliderEditRing, LV_STATE_EDITED);
         lv_obj_add_style(obj, &styleSliderEditKnob, (lv_style_selector_t)LV_PART_KNOB | (lv_style_selector_t)LV_STATE_EDITED);
+    } else if (lv_obj_has_style_prop(obj, LV_STATE_FOCUS_KEY, LV_STYLE_OUTLINE_WIDTH)) {
+        lv_obj_add_style(obj, &styleFocusRing, LV_STATE_FOCUS_KEY);
     }
 }
 
-static void installSliderContrastTheme() {
+static void installFocusTheme() {
     lv_theme_t * theme = lv_theme_default_get();
     if (!theme) return;
-    if (theme->apply_cb != crosspadSliderThemeApplyCb) {
+    if (theme->apply_cb != focusThemeApplyCb) {
         s_baseThemeApplyCb = theme->apply_cb;
-        theme->apply_cb = crosspadSliderThemeApplyCb;
+        theme->apply_cb = focusThemeApplyCb;
     }
 }
 
@@ -350,6 +359,7 @@ void deinitStyles() {
     lv_style_reset(&styleSettingsRowFocused);
     lv_style_reset(&styleSettingsHeader);
     lv_style_reset(&styleSettingsSection);
+    lv_style_reset(&styleFocusRing);
     lv_style_reset(&styleSliderFocusRing);
     lv_style_reset(&styleSliderEditRing);
     lv_style_reset(&styleSliderEditKnob);

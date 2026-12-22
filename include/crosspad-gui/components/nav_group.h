@@ -18,9 +18,10 @@
  *   object that is LV_OBJ_FLAG_CLICKABLE and does nothing drops the flag; a
  *   gesture with no object of its own (a long press, a drag) has a key too.
  * - Text longer than the screen is in the walk too: nav_add_scroll_area().
- * - Show the focus: LVGL's theme gives a button an outline; an object whose
- *   styles were removed gets nav_focus_ring() or its own look for
- *   LV_STATE_FOCUS_KEY, one that can be seen at 320x240.
+ * - Show the focus: the theme gives a widget a white outline; an object
+ *   whose styles were removed, or whose container would cut an outline, gets
+ *   nav_focus_ring() or its own look for LV_STATE_FOCUS_KEY, one that can be
+ *   seen at 320x240.
  * - After a list is built again the focus goes back to the same row, or to
  *   its neighbour when that row is gone.
  * - Hide what the encoder cannot use with LV_OBJ_FLAG_HIDDEN or

@@ -8,6 +8,7 @@
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 
+#include "src/core/lv_group_private.h"   // user_data: no accessor in the board's LVGL 9.3
 #include "src/misc/lv_event_private.h"
 
 #include <vector>
@@ -20,7 +21,7 @@ namespace {
 /// so the open groups are a chain with the one the encoder is on at its head.
 lv_group_t * under(const lv_group_t * group)
 {
-    auto * g = static_cast<lv_group_t *>(lv_group_get_user_data(group));
+    auto * g = static_cast<lv_group_t *>(group->user_data);
     return lv_group_is_alive(g) ? g : nullptr;
 }
 
@@ -46,7 +47,7 @@ void nav_set_group(lv_group_t * group)
 lv_group_t * nav_group_open(lv_group_t * back)
 {
     lv_group_t * group = lv_group_create();
-    lv_group_set_user_data(group, lv_group_is_alive(back) ? back : nav_group());
+    group->user_data = lv_group_is_alive(back) ? back : nav_group();
     nav_set_group(group);
     return group;
 }
@@ -61,7 +62,7 @@ void nav_group_close(lv_group_t *& group)
     const uint32_t count = lv_group_get_count();
     for (uint32_t i = 0; i < count; i++) {
         lv_group_t * other = lv_group_by_index(i);
-        if (lv_group_get_user_data(other) == g) lv_group_set_user_data(other, below);
+        if (other->user_data == g) other->user_data = below;
     }
     if (nav_group() == g) lv_indev_set_group(nav_encoder(), below);
 

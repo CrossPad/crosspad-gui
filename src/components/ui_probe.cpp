@@ -148,8 +148,9 @@ void ui_tree_json(const UiNode* n, uint16_t count, const char* running, std::str
 {
     out += "{\"running\":";
     put_string(out, running ? running : "");
-    out += ",\"lcd\":{\"w\":" + std::to_string(lv_display_get_horizontal_resolution(nullptr)) +
-           ",\"h\":" + std::to_string(lv_display_get_vertical_resolution(nullptr)) + "}";
+    lv_display_t* disp = lv_display_get_default();
+    out += ",\"lcd\":{\"w\":" + std::to_string(disp ? lv_display_get_horizontal_resolution(disp) : 320) +
+           ",\"h\":" + std::to_string(disp ? lv_display_get_vertical_resolution(disp) : 240) + "}";
     lv_group_t* nav = nav_group();
     put_bool(out, "editing", nav && lv_group_get_editing(nav));
     out += ",\"nodes\":[";
