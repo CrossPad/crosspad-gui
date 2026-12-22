@@ -23,6 +23,7 @@ are described in their commits.
 - `VoiceMeter::unlimited`: the voice count alone, without a ceiling.
 - `design/cp_shapes.h`: anti-aliased triangles for glyphs which are 1 px boxes at scale 1. Above it the play
   triangle, the drawer's chevrons and the status bar's logo are drawn smooth.
+- `powerButtonDown()`: the emulated power button is held, whichever key, mouse button or verb holds it.
 - `components/wave_shape.h`: `WaveShape`, a waveform's lows and highs drawn as one picture instead of a fill per
   column, for a UI scale above 1. The scope view draws at the display's own pixels there too.
 

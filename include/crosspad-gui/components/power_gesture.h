@@ -72,6 +72,8 @@ BackResult powerBack();
 /// click from hold; an LVGL timer takes the sample at kPowerHoldMs.
 void powerButtonPress();
 void powerButtonRelease();
+/// The emulated button is held, by any of them: for a picture of it to sink.
+bool powerButtonDown();
 
 /// Toggle the status-bar quick-settings drawer — the 0.5 s hold. No-op when
 /// the drawer is disabled in settings (no arrow button exists).

@@ -87,6 +87,7 @@ bool ui_back_has_overlay() { return s_slotCount > 0; }
 
 namespace {
 lv_timer_t* s_holdTimer = nullptr;
+bool        s_down = false;
 
 /* An emulated button is never the one that woke the device and has no sleep
  * to come out of: it starts released, awake, with the GUI up. */
@@ -112,6 +113,7 @@ void powerButtonPress()
 {
     if (s_holdTimer) { lv_timer_delete(s_holdTimer); s_holdTimer = nullptr; }
     feedEmulated(true);
+    s_down = true;
     s_holdTimer = lv_timer_create(hold_timer_cb, kPowerHoldMs, nullptr);
     lv_timer_set_repeat_count(s_holdTimer, 1);
     /* Visual feedback for the same threshold the timer above is counting
@@ -126,6 +128,7 @@ void powerButtonPress()
 void powerButtonRelease()
 {
     if (s_holdTimer) { lv_timer_delete(s_holdTimer); s_holdTimer = nullptr; }
+    s_down = false;
     if (feedEmulated(false) == PowerGesture::Click) {
         /* Released before the threshold: the charge animation (if any)
          * eases back rather than snapping, then the click is handled as
@@ -134,6 +137,8 @@ void powerButtonRelease()
         powerBack();
     }
 }
+
+bool powerButtonDown() { return s_down; }
 
 // ── Gestures ─────────────────────────────────────────────────────────────────
 
