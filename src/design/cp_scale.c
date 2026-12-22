@@ -3,6 +3,8 @@
 
 #include "lvgl.h"
 
+#if !defined(ESP_PLATFORM)   /* the board's scale is a constant, in the header */
+
 static float s_scale = 1.0f;
 
 float cp_ui_scale(void) { return s_scale; }
@@ -40,3 +42,5 @@ void cp_image_scale(lv_obj_t * img)
         lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
     lv_image_set_antialias(img, false);   /* pixel art stays square pixels */
 }
+
+#endif
