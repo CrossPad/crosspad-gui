@@ -12,7 +12,8 @@
  * - A screen, and every window over it, opens a group of its own with
  *   nav_group_open() and closes it with nav_group_close(). The encoder goes
  *   to what was opened last and falls back to what is under it, in whatever
- *   order the windows go.
+ *   order the windows go. An app that opens none gets one of everything a
+ *   finger can use on it, in the order it was made (AppBase::start()).
  * - Everything a finger can press is in that group, in reading order. An
  *   object that is LV_OBJ_FLAG_CLICKABLE and does nothing drops the flag; a
  *   gesture with no object of its own (a long press, a drag) has a key too.
@@ -25,6 +26,10 @@
  * - Hide what the encoder cannot use with LV_OBJ_FLAG_HIDDEN or
  *   LV_STATE_DISABLED: the walk skips both.
  * - A window closes on the power click (ui_back_push()) as on its own key.
+ *
+ * nav_watch_start() is the net under this: a focus that ended on something
+ * hidden, disabled or scrolled away is moved or brought back into view, and
+ * one that looks like nothing gets a ring.
  *
  * `scripts/encoder_walk.py` of crosspad-pc walks every screen this way and
  * lists what it cannot reach or see.
@@ -56,6 +61,19 @@ void nav_group_close(lv_group_t *& group);
 
 /// True when the encoder is on a group opened over @p below, at any depth.
 bool nav_group_is_over(const lv_group_t * below);
+
+/// nav_group_open() for a screen that does not say what is on it: the group
+/// holds, and goes on holding as they come and go, everything on @p root a
+/// finger can use, and the text on it that is longer than its box.
+lv_group_t * nav_group_open_for(lv_obj_t * root);
+
+/// True when a finger can do something with @p obj: it takes presses, and it
+/// or what its events bubble to has a handler for one.
+bool nav_acts(lv_obj_t * obj);
+
+/// Watch the encoder's focus from now on (see the top of this file). Called
+/// with the main screen; again does nothing.
+void nav_watch_start();
 
 /// Put something that is read, not pressed (a page of text), in @p group: a
 /// turn scrolls it, and past its end goes on to the next object. It needs no

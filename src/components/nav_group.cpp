@@ -5,7 +5,12 @@
 
 #include "crosspad-gui/design/cp_scale.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
+
+#include "src/misc/lv_event_private.h"
+
+#include <vector>
 
 namespace crosspad_gui {
 
@@ -99,11 +104,233 @@ static void scroll_area_key(lv_event_t * e)
 
 void nav_add_scroll_area(lv_group_t * group, lv_obj_t * area)
 {
+    lv_obj_remove_event_cb(area, scroll_area_focused);   // put in again by a refill: once
+    lv_obj_remove_event_cb(area, scroll_area_key);
     lv_obj_add_event_cb(area, scroll_area_focused, LV_EVENT_FOCUSED, nullptr);
     lv_obj_add_event_cb(area, scroll_area_key, static_cast<lv_event_code_t>(LV_EVENT_KEY | LV_EVENT_PREPROCESS),
                         nullptr);
     nav_focus_ring(area);
     lv_group_add_obj(group, area);
+}
+
+/// A handler of its own for a press, a click, a gesture or a value.
+static bool handles_input(lv_obj_t * o)
+{
+    const uint32_t n = lv_obj_get_event_count(o);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t code = lv_obj_get_event_dsc(o, i)->filter & ~static_cast<uint32_t>(LV_EVENT_PREPROCESS);
+        if (code == LV_EVENT_ALL || code == LV_EVENT_VALUE_CHANGED || code == LV_EVENT_GESTURE ||
+            (code >= LV_EVENT_PRESSED && code <= LV_EVENT_RELEASED)) return true;
+    }
+    return false;
+}
+
+bool nav_acts(lv_obj_t * obj)
+{
+    if (!lv_obj_has_flag(obj, LV_OBJ_FLAG_CLICKABLE)) return false;
+    for (lv_obj_t * o = obj; o; o = lv_obj_get_parent(o)) {
+        if (handles_input(o)) return true;
+        if (!lv_obj_has_flag(o, LV_OBJ_FLAG_EVENT_BUBBLE)) return false;
+    }
+    return false;
+}
+
+namespace {
+
+constexpr uint32_t kWatchMs = 100;
+
+lv_timer_t * s_watch = nullptr;
+bool         s_touched = false;   ///< a finger was last, not the encoder: no ring under it
+int32_t      s_wasX, s_wasY;      ///< the focused object's place at the last look
+
+/// As LVGL's own walk judges it.
+bool can_have_focus(const lv_obj_t * o)
+{
+    if (lv_obj_has_state(o, LV_STATE_DISABLED)) return false;
+    for (; o; o = lv_obj_get_parent(o)) {
+        if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return false;
+    }
+    return true;
+}
+
+/// The next of the screen's own objects that can have the focus, or the last
+/// one before @p from; nullptr when there is none.
+lv_obj_t * neighbour(lv_group_t * g, const lv_obj_t * from)
+{
+    lv_obj_t * before = nullptr;
+    bool past = from == nullptr;
+    const uint32_t n = lv_group_get_obj_count(g);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t * o = lv_group_get_obj_by_index(g, i);
+        if (o == from) past = true;
+        else if (can_have_focus(o) && !transportbar_owns(o)) {
+            if (past) return o;
+            before = o;
+        }
+    }
+    return before;
+}
+
+/// Most of the object, or of what its containers have room for, is on screen.
+bool in_view(const lv_obj_t * o)
+{
+    lv_area_t a, c;
+    lv_obj_get_coords(o, &a);
+    int32_t w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    for (const lv_obj_t * p = lv_obj_get_parent(o); p; p = lv_obj_get_parent(p)) {
+        lv_obj_get_coords(p, &c);
+        w = LV_MIN(w, lv_area_get_width(&c));
+        h = LV_MIN(h, lv_area_get_height(&c));
+        a.x1 = LV_MAX(a.x1, c.x1);
+        a.y1 = LV_MAX(a.y1, c.y1);
+        a.x2 = LV_MIN(a.x2, c.x2);
+        a.y2 = LV_MIN(a.y2, c.y2);
+    }
+    return a.x2 - a.x1 + 1 >= w * 7 / 8 && a.y2 - a.y1 + 1 >= h * 7 / 8;
+}
+
+/// Whether any style gives the object another look while it has the focus.
+bool shows_focus(const lv_obj_t * o)
+{
+    static const uint8_t kProps[] = {LV_STYLE_OUTLINE_WIDTH, LV_STYLE_BORDER_WIDTH, LV_STYLE_BORDER_COLOR,
+                                     LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA};
+    for (uint32_t state : {LV_STATE_FOCUS_KEY, LV_STATE_FOCUSED}) {
+        for (uint32_t part : {LV_PART_MAIN, LV_PART_KNOB, LV_PART_ITEMS}) {
+            for (uint8_t prop : kProps) {
+                if (lv_obj_has_style_prop(o, part | state, prop)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+void watch_cb(lv_timer_t *)
+{
+    lv_group_t * g = nav_group();
+    if (!g || lv_group_get_obj_count(g) == 0) return;
+
+    lv_obj_t * f = lv_group_get_focused(g);
+    if (!f || !can_have_focus(f)) {
+        lv_group_focus_obj(neighbour(g, f));
+        f = lv_group_get_focused(g);
+        if (!f || !can_have_focus(f)) return;
+    }
+
+    if (lv_obj_has_state(f, LV_STATE_FOCUS_KEY)) s_touched = false;
+    if (s_touched) return;
+    lv_obj_add_state(f, LV_STATE_FOCUS_KEY);
+    if (transportbar_owns(f)) return;
+    if (!shows_focus(f)) nav_focus_ring(f);
+
+    /* At rest and still out of view: not while an animated scroll brings it. */
+    lv_area_t now;
+    lv_obj_get_coords(f, &now);
+    const bool rests = now.x1 == s_wasX && now.y1 == s_wasY;
+    s_wasX = now.x1;
+    s_wasY = now.y1;
+    if (rests && !in_view(f)) lv_obj_scroll_to_view_recursive(f, LV_ANIM_OFF);
+}
+
+} // namespace
+
+void nav_watch_start()
+{
+    if (s_watch) return;
+    for (lv_indev_t * i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) != LV_INDEV_TYPE_POINTER) continue;
+        lv_indev_add_event_cb(i, [](lv_event_t *) { s_touched = true; }, LV_EVENT_PRESSED, nullptr);
+    }
+    s_watch = lv_timer_create(watch_cb, kWatchMs, nullptr);
+}
+
+namespace {
+
+/// What nav_group_open_for() keeps filled; the root's DELETE and the group's
+/// end both come to the timer, which frees it.
+struct Filled {
+    lv_group_t * group;
+    lv_obj_t *   root;
+};
+
+bool text_to_scroll(lv_obj_t * o)
+{
+    return lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE) && !lv_obj_is_editable(o) &&
+           (lv_obj_get_scroll_bottom(o) > 0 || lv_obj_get_scroll_top(o) > 0);
+}
+
+/// Everything under @p o for the encoder, in the order it was made; true when
+/// there was something.
+bool collect(lv_obj_t * o, bool top, std::vector<lv_obj_t *> & out)
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return false;
+    if (!top && nav_acts(o)) {
+        out.push_back(o);
+        return true;
+    }
+    bool any = false;
+    const uint32_t n = lv_obj_get_child_count(o);
+    for (uint32_t i = 0; i < n; i++) any |= collect(lv_obj_get_child(o, i), false, out);
+    if (!any && text_to_scroll(o)) {
+        out.push_back(o);
+        any = true;
+    }
+    return any;
+}
+
+void fill(const Filled & f)
+{
+    std::vector<lv_obj_t *> want;
+    collect(f.root, true, want);
+    size_t own = 0;
+    bool same = true;
+    const uint32_t n = lv_group_get_obj_count(f.group);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t * o = lv_group_get_obj_by_index(f.group, i);
+        if (transportbar_owns(o)) continue;
+        same = same && own < want.size() && want[own] == o;
+        own++;
+    }
+    if (same && own == want.size()) return;
+
+    lv_obj_t * focused = lv_group_get_focused(f.group);
+    const bool editing = lv_group_get_editing(f.group);
+    lv_group_remove_all_objs(f.group);   // the top bar's keys come back by themselves
+    lv_group_set_editing(f.group, false);
+    bool still = false;
+    for (lv_obj_t * o : want) {
+        if (nav_acts(o)) lv_group_add_obj(f.group, o);
+        else nav_add_scroll_area(f.group, o);
+        still |= o == focused;
+    }
+    if (!still) return;
+    lv_group_focus_obj(focused);
+    lv_group_set_editing(f.group, editing);
+}
+
+void fill_cb(lv_timer_t * t)
+{
+    auto * f = static_cast<Filled *>(lv_timer_get_user_data(t));
+    if (f->root && lv_group_is_alive(f->group)) {
+        fill(*f);
+        return;
+    }
+    if (f->root) lv_obj_remove_event_cb_with_user_data(f->root, nullptr, f);
+    lv_timer_delete(t);
+    delete f;
+}
+
+} // namespace
+
+lv_group_t * nav_group_open_for(lv_obj_t * root)
+{
+    auto * f = new Filled{nav_group_open(), root};
+    lv_obj_add_event_cb(root, [](lv_event_t * e) {
+        static_cast<Filled *>(lv_event_get_user_data(e))->root = nullptr;
+    }, LV_EVENT_DELETE, f);
+    lv_timer_create(fill_cb, kWatchMs, f);
+    lv_obj_update_layout(root);
+    fill(*f);
+    return f->group;
 }
 
 void nav_focus_ring(lv_obj_t * obj, lv_color_t color)

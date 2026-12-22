@@ -143,6 +143,9 @@ public:
         }
         this->app_c = parent;
         LV_LOG_TRACE("App created");
+        // An app that says nothing about the encoder would leave it on the
+        // launcher under it, which it then drives unseen.
+        if (nav_encoder() && nav_group() == priorEncoderGroup_) ownEncoderGroup_ = nav_group_open_for(app);
 
         // The root can be deleted by someone other than destroyApp():
         // build_main_screen() calls lv_obj_clean() on the whole screen, which
@@ -271,9 +274,11 @@ public:
              * nothing else queued one. */
             LV_LOG_WARN("App with no destroy function; deleting its root");
             lv_obj_delete_async(app_to_destroy);
+            nav_group_close(ownEncoderGroup_);
             restoreEncoderGroup();
             return;
         }
+        nav_group_close(ownEncoderGroup_);
         // After destroy_, because that is where the app deletes its own group.
         restoreEncoderGroup();
         LV_LOG_INFO("App destroyed");
@@ -333,6 +338,7 @@ private:
         // rebuilding the screen and installs its own group, and the group we
         // remembered is usually part of that same teardown.
         priorEncoderGroup_ = nullptr;
+        nav_group_close(ownEncoderGroup_);
 
         if (destroy_) destroy_(nullptr);
     }
@@ -359,6 +365,7 @@ private:
     AppFlags type_ = crosspad::APP_FLAG_NONE;
     const char* padLogicName_ = nullptr;
     lv_group_t* priorEncoderGroup_ = nullptr;
+    lv_group_t* ownEncoderGroup_ = nullptr;   ///< made here for an app that made none
 
     CreateFn  create_   = nullptr;
     DestroyFn destroy_  = lv_Default_onDestroy;

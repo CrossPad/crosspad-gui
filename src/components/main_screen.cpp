@@ -39,6 +39,7 @@ MainScreenResult build_main_screen(
 
     nav_group_close(s_encoder_group);
     result.encoder_group = s_encoder_group = nav_group_open();
+    nav_watch_start();
 
     result.status_bar = lv_CreateStatusBar(parent);
     if (config.transport_bar) {
