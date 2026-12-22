@@ -50,6 +50,14 @@ static void switch_row_delete_cb(lv_event_t * e) {
     delete (SwitchRowCtx *)lv_event_get_user_data(e);
 }
 
+/// A row's switch, LVGL's own size at the UI scale.
+static lv_obj_t * row_switch(lv_obj_t * row, bool on) {
+    lv_obj_t * sw = lv_switch_create(row);
+    lv_obj_set_size(sw, CP_S(52), CP_S(30));
+    lv_obj_set_state(sw, LV_STATE_CHECKED, on);
+    return sw;
+}
+
 lv_obj_t * settings_row_switch(lv_obj_t * parent, lv_group_t * group,
                                 const char * label, bool * setting,
                                 lv_event_cb_t extra_cb) {
@@ -69,10 +77,7 @@ lv_obj_t * settings_row_switch(lv_obj_t * parent, lv_group_t * group,
     lv_obj_set_style_text_color(lbl, lv_color_white(), 0);
     lv_obj_set_style_text_font(lbl, &lv_font_montserrat_14, 0);
 
-    lv_obj_t * sw = lv_switch_create(row);
-    if (setting && *setting) {
-        lv_obj_add_state(sw, LV_STATE_CHECKED);
-    }
+    lv_obj_t * sw = row_switch(row, setting && *setting);
 
     SwitchRowCtx * ctx = new SwitchRowCtx{setting, extra_cb};
     lv_obj_add_event_cb(sw, switch_value_changed_cb, LV_EVENT_VALUE_CHANGED, ctx);
@@ -354,10 +359,7 @@ lv_obj_t * settings_detail::settings_row_bitswitch(lv_obj_t * parent, lv_group_t
     lv_obj_set_style_text_color(lbl, lv_color_white(), 0);
     lv_obj_set_style_text_font(lbl, &lv_font_montserrat_14, 0);
 
-    lv_obj_t * sw = lv_switch_create(row);
-    if (flags && (*flags & bit)) {
-        lv_obj_add_state(sw, LV_STATE_CHECKED);
-    }
+    lv_obj_t * sw = row_switch(row, flags && (*flags & bit));
 
     BitSwitchRowCtx * ctx = new BitSwitchRowCtx{flags, bit, extra_cb};
     lv_obj_add_event_cb(sw, bitswitch_value_changed_cb, LV_EVENT_VALUE_CHANGED, ctx);

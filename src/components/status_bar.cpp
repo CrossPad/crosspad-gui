@@ -809,10 +809,8 @@ static lv_point_t s_backdrop_press;
 #define DRAWER_TAP_SLOP_PX 12
 
 static void drawer_backdrop_event_cb(lv_event_t * e) {
-    lv_indev_t * indev = lv_indev_active();
-    if (!indev) return;
-    lv_point_t p;
-    lv_indev_get_point(indev, &p);
+    if (!lv_indev_active()) return;
+    const lv_point_t p = cp_touch_in(NULL);
     if (lv_event_get_code(e) == LV_EVENT_PRESSED) { s_backdrop_press = p; return; }
     if (LV_ABS(p.x - s_backdrop_press.x) > DRAWER_TAP_SLOP_PX ||
         LV_ABS(p.y - s_backdrop_press.y) > DRAWER_TAP_SLOP_PX) return;
