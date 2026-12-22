@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/volume_overlay.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
@@ -21,7 +22,6 @@ static lv_obj_t *    s_slider        = nullptr;
 static lv_obj_t *    s_label         = nullptr;
 static lv_obj_t *    s_value_label   = nullptr;
 static lv_group_t *  s_group         = nullptr;
-static lv_group_t *  s_saved_group   = nullptr;
 static int           s_mode          = 0; // 0=hidden, 1=speakers, 2=headphones
 static lv_timer_t *  s_auto_hide_timer = nullptr;
 
@@ -130,13 +130,8 @@ static void show(int mode) {
         lv_label_set_text_fmt(s_value_label, "%d", (int)v);
     }
 
-    s_group = lv_group_create();
+    s_group = nav_group_open();
     lv_group_add_obj(s_group, s_slider);
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_saved_group = lv_indev_get_group(nav);
-        lv_indev_set_group(nav, s_group);
-    }
     lv_group_focus_obj(s_slider);
     lv_group_set_editing(s_group, true);
 
@@ -174,15 +169,7 @@ void volume_overlay_dismiss() {
         s_label       = nullptr;
         s_value_label = nullptr;
     }
-    if (s_group) {
-        lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-        if (s_saved_group && nav) {
-            lv_indev_restore_group(nav, s_saved_group);
-        }
-        lv_group_del(s_group);
-        s_group       = nullptr;
-        s_saved_group = nullptr;
-    }
+    nav_group_close(s_group);
     s_mode = 0;
 }
 
