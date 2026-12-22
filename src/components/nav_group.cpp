@@ -394,12 +394,15 @@ static void draw_frame(lv_event_t * e, lv_color_t color, int32_t pad)
     lv_draw_border(lv_event_get_layer(e), &line, &a);
 }
 
-static void inner_line(lv_event_t * e)
+/// The ring's two lines. The outer one is the outline, drawn again: a widget's
+/// own parts and a border drawn last cover it where it lies inside.
+static void ring_lines(lv_event_t * e)
 {
     lv_obj_t * obj = lv_event_get_current_target_obj(e);
     if (!lv_obj_has_state(obj, LV_STATE_FOCUS_KEY)) return;
-    const auto color = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
-    draw_frame(e, lv_color_hex(color), lv_obj_get_style_outline_pad(obj, LV_PART_MAIN));
+    const int32_t pad = lv_obj_get_style_outline_pad(obj, LV_PART_MAIN);
+    draw_frame(e, lv_obj_get_style_outline_color(obj, LV_PART_MAIN), pad + CP_S(2));
+    draw_frame(e, lv_color_hex(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)))), pad);
 }
 
 /// Under what is in the object, so that a focus in there keeps its ring.
@@ -433,8 +436,8 @@ void nav_focus_ring(lv_obj_t * obj, lv_color_t color, lv_color_t inner, int32_t 
         lv_obj_set_style_outline_width(obj, CP_S(2), state);
         lv_obj_set_style_outline_pad(obj, CP_S(pad), state);
     }
-    lv_obj_remove_event_cb(obj, inner_line);
-    if (!slider) lv_obj_add_event_cb(obj, inner_line, LV_EVENT_DRAW_POST,
+    lv_obj_remove_event_cb(obj, ring_lines);
+    if (!slider) lv_obj_add_event_cb(obj, ring_lines, LV_EVENT_DRAW_POST,
                         reinterpret_cast<void *>(static_cast<uintptr_t>(lv_color_to_u32(inner) & 0xFFFFFF)));
 }
 

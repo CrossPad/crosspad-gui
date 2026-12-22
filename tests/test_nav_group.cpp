@@ -152,3 +152,45 @@ TEST_CASE("nav_group: the watch brings a lost focus back and shows it", "[nav_gr
     CHECK(a.y1 >= c.y1);
     nav_group_close(g);
 }
+
+TEST_CASE("nav_group: a window has the only focus mark, and gives it back", "[nav_group]")
+{
+    guitest::GuiFixture f;
+    nav_watch_start();
+    lv_obj_t* under = button(f.screen, 0);
+    lv_group_add_obj(f.group, under);
+    f.advance(150);
+    REQUIRE(lv_obj_has_state(under, LV_STATE_FOCUS_KEY));
+
+    lv_group_t* g = nav_group_open();
+    lv_obj_t* in = button(f.screen, 40);
+    lv_group_add_obj(g, in);
+    f.advance(150);
+    CHECK_FALSE(lv_obj_has_state(under, LV_STATE_FOCUS_KEY));
+    CHECK_FALSE(lv_obj_has_state(under, LV_STATE_FOCUSED));
+    CHECK(lv_obj_has_state(in, LV_STATE_FOCUS_KEY));
+
+    nav_group_close(g);
+    f.advance(150);
+    CHECK(lv_obj_has_state(under, LV_STATE_FOCUSED));
+    CHECK(lv_obj_has_state(under, LV_STATE_FOCUS_KEY));
+}
+
+TEST_CASE("nav_group: reached or covered, picked or not", "[nav_group]")
+{
+    guitest::GuiFixture f;
+    lv_obj_t* b = button(f.screen, 0);
+    lv_obj_update_layout(f.screen);
+    CHECK(nav_reached(b));
+    const uint32_t events = lv_obj_get_event_count(b);
+    nav_set_picked(b, true);
+    nav_set_picked(b, true);
+    CHECK(lv_obj_get_event_count(b) == events + 1);
+    nav_set_picked(b, false);
+    CHECK(lv_obj_get_event_count(b) == events);
+
+    lv_obj_t* over = lv_obj_create(f.screen);
+    lv_obj_set_size(over, LV_PCT(100), LV_PCT(100));
+    lv_obj_update_layout(f.screen);
+    CHECK_FALSE(nav_reached(b));
+}
