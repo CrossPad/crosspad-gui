@@ -481,7 +481,7 @@ void open_over_app()
     lv_area_t a;
     lv_obj_get_coords(s.appContainer, &a);
     lv_obj_t* parent = getOverlayParent();
-    s.overlay = build_map(parent, lv_area_get_width(&a), lv_area_get_height(&a), s.overlayCells);
+    s.overlay = build_map(parent, cp_unscale(lv_area_get_width(&a)), cp_unscale(lv_area_get_height(&a)), s.overlayCells);
     /* Floating and aligned, not placed: the overlay parent is not the screen
      * everywhere -- the simulator's is its LCD container, the main screen's
      * flex column, which would lay the map out below the app container. */
