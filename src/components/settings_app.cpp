@@ -7,9 +7,8 @@
 #ifdef USE_LVGL
 
 #include <crosspad-gui/components/settings_app.h>
-#include "crosspad-gui/widgets/gui_helpers.h"
+#include "crosspad-gui/components/nav_group.h"
 #include <crosspad-gui/components/settings_ui.h>
-#include <crosspad-gui/platform/IGuiPlatform.h>
 #include <crosspad-gui/app/App.hpp>
 
 #include <lvgl.h>
@@ -18,15 +17,9 @@
 namespace crosspad_gui {
 
 static lv_group_t* s_settings_group = nullptr;
-static lv_group_t* s_saved_group    = nullptr;
 
 lv_obj_t* settings_app_create(lv_obj_t* parent, App* /*app*/) {
-    s_settings_group = lv_group_create();
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_saved_group = lv_indev_get_group(nav);
-        lv_indev_set_group(nav, s_settings_group);
-    }
+    s_settings_group = nav_group_open();
 
     lv_obj_t* container = lv_obj_create(parent);
     lv_obj_set_size(container, CP_S(cp_unscale(lv_obj_get_content_width(parent))), CP_S(cp_unscale(lv_obj_get_content_height(parent))));
@@ -54,16 +47,7 @@ lv_obj_t* settings_app_create(lv_obj_t* parent, App* /*app*/) {
 
 void settings_app_destroy(lv_obj_t*) {
     settings_ui_destroy();
-
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav && s_saved_group) {
-        lv_indev_restore_group(nav, s_saved_group);
-        s_saved_group = nullptr;
-    }
-    if (s_settings_group) {
-        lv_group_del(s_settings_group);
-        s_settings_group = nullptr;
-    }
+    nav_group_close(s_settings_group);
 }
 
 } // namespace crosspad_gui

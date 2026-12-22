@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/ui_modal.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
@@ -15,7 +16,6 @@ struct ChoiceCtx {
     modal_confirm_cb_t confirm_cb;  // ui_modal_confirm
     void * user_data;
     lv_obj_t * overlay;
-    lv_group_t * prev_group;
     lv_group_t * modal_group;
     uint32_t back_token;   // power-button "back" registration
 };
@@ -24,7 +24,6 @@ struct SelectCtx {
     modal_select_cb_t cb;
     void * user_data;
     lv_obj_t * overlay;
-    lv_group_t * prev_group;
     lv_group_t * modal_group;
     int selected;
     uint32_t back_token;   // power-button "back" registration
@@ -145,13 +144,7 @@ static void choice_close(ChoiceCtx * ctx, int index) {
     if (ctx->cb) ctx->cb(index, ctx->user_data);
     if (ctx->confirm_cb) ctx->confirm_cb(index == 0, ctx->user_data);
 
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (ctx->prev_group && nav) {
-        lv_indev_restore_group(nav, ctx->prev_group);
-    }
-    if (ctx->modal_group) {
-        lv_group_del(ctx->modal_group);
-    }
+    crosspad_gui::nav_group_close(ctx->modal_group);
 
     lv_obj_t * overlay = ctx->overlay;
     delete ctx;
@@ -181,14 +174,11 @@ static lv_obj_t * choice_open(const char * title, const char * message,
     lv_obj_t * row = nullptr;
     lv_obj_t * overlay = ui_modal_frame(crosspad_gui::getOverlayParent(), title, message, &row, nullptr);
 
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
     ctx->overlay = overlay;
-    ctx->prev_group = encoder_group ? encoder_group : (nav ? lv_indev_get_group(nav) : nullptr);
     ctx->back_token = crosspad_gui::ui_back_push(choice_back_cb, ctx);
     lv_obj_set_user_data(overlay, ctx);   // ui_modal_confirm_dismiss() finds it here
 
-    ctx->modal_group = lv_group_create();
-    if (nav) lv_indev_set_group(nav, ctx->modal_group);
+    ctx->modal_group = crosspad_gui::nav_group_open(encoder_group);
 
     lv_obj_t * focused = nullptr;
     for (int i = 0; i < count && i < 4; i++) {
@@ -245,13 +235,7 @@ static void select_close(SelectCtx * ctx, int idx, bool cancelled) {
     ctx->selected = idx;
     if (ctx->cb) ctx->cb(idx, cancelled, ctx->user_data);
 
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (ctx->prev_group && nav) {
-        lv_indev_restore_group(nav, ctx->prev_group);
-    }
-    if (ctx->modal_group) {
-        lv_group_del(ctx->modal_group);
-    }
+    crosspad_gui::nav_group_close(ctx->modal_group);
 
     lv_obj_t * overlay = ctx->overlay;
     delete ctx;
@@ -310,13 +294,10 @@ lv_obj_t * ui_modal_selection(
     ctx->cb = callback;
     ctx->user_data = user_data;
     ctx->overlay = overlay;
-    ctx->prev_group = encoder_group;
     ctx->selected = current_selection;
     ctx->back_token = crosspad_gui::ui_back_push(select_back_cb, ctx);
 
-    lv_indev_t * nav2 = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    ctx->modal_group = lv_group_create();
-    if (nav2) lv_indev_set_group(nav2, ctx->modal_group);
+    ctx->modal_group = crosspad_gui::nav_group_open(encoder_group);
 
     // Title
     if (title) {

@@ -14,7 +14,7 @@ namespace crosspad_gui {
  * @brief Configuration for building the main launcher screen.
  */
 struct MainScreenConfig {
-    lv_indev_t* encoder = nullptr;       ///< Rotary encoder input device
+    lv_indev_t* encoder = nullptr;       ///< Unused: the platform's navigation encoder is
     /// The home screen: the icon grid, the list or the pad map (Settings ->
     /// Display -> Home screen). The pad map decodes no icons.
     crosspad::LauncherStyle style = crosspad::LauncherStyle::Pads;

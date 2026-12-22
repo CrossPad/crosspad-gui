@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "crosspad-gui/components/status_bar.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/kit_loader.h"
 #include "crosspad-gui/components/ui_wifi_bars.h"
 #include "crosspad-gui/styles/styles.h"
@@ -81,7 +82,6 @@ static lv_obj_t * statusBarPanel = NULL;
 static lv_obj_t * s_drawer_overlay = NULL; // floating quick settings overlay
 static lv_obj_t * s_drawer_backdrop = NULL; // click catcher behind the overlay
 static lv_group_t * s_drawer_group = NULL;       // encoder group owned by the drawer
-static lv_group_t * s_drawer_saved_group = NULL; // group to hand back when it closes
 
 // status icons
 static lv_obj_t * status_logo;
@@ -177,7 +177,6 @@ static void drawer_open();
 static void drawer_close();
 static void drawer_open_end_cb(lv_anim_t * a);
 static void drawer_open_button_anim_end_cb(lv_anim_t * a);
-static void drawer_release_encoder();
 static void drawer_close_end_cb(lv_anim_t * a);
 
 static lv_obj_t * lv_CreateStatusBarTop(lv_obj_t * parent);
@@ -863,7 +862,7 @@ static void drawer_close_end_cb(lv_anim_t * a) {
     /* Only now, once the panel is gone: hand the encoder back any earlier and
      * the release half of the press that closed the drawer lands on whatever
      * the launcher had focused — which pressed it. */
-    drawer_release_encoder();
+    crosspad_gui::nav_group_close(s_drawer_group);
     closeButton = NULL;
     /* The arrow always comes back: it is the bar's mode switch, not the
      * drawer's button, and the drawer closing must not leave the bar with no
@@ -885,22 +884,6 @@ static void drawer_close_end_cb(lv_anim_t * a) {
             lv_anim_start(&anim_button_template);
         }
     }
-}
-
-// ── Drawer encoder handover ─────────────────────────────────────────────────
-
-/* Give the navigation encoder back to whoever had it, also from the rebuild
- * path in case the drawer died with its tree. The guard matters there: the
- * rebuild's own binding to the new launcher group must survive. */
-static void drawer_release_encoder() {
-    if (!s_drawer_group) return;
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (nav && lv_indev_get_group(nav) == s_drawer_group) {
-        lv_indev_restore_group(nav, s_drawer_saved_group);
-    }
-    lv_group_delete(s_drawer_group);
-    s_drawer_group = NULL;
-    s_drawer_saved_group = NULL;
 }
 
 // ── Open button (drawer arrow) lifecycle ────────────────────────────────────
@@ -962,7 +945,7 @@ lv_obj_t * lv_CreateStatusBar(lv_obj_t * parent) {
      * handles still point at them. create_open_button() returns early on a
      * non-NULL openButton, so the drawer arrow was never re-created after the
      * first rebuild, and unhiding it wrote through freed memory. */
-    drawer_release_encoder();
+    crosspad_gui::nav_group_close(s_drawer_group);
     openButton = NULL;
     closeButton = NULL;
     s_drawer_anchor = NULL;
@@ -1486,13 +1469,8 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
 
     /* The drawer takes the navigation encoder while it is open: the sliders and
      * the close arrow are all small targets, and the encoder is the way to hit
-     * them without aiming. Handed back by drawer_release_encoder(). */
-    s_drawer_group = lv_group_create();
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_drawer_saved_group = lv_indev_get_group(nav);
-        lv_indev_set_group(nav, s_drawer_group);
-    }
+     * them without aiming. */
+    s_drawer_group = crosspad_gui::nav_group_open();
 
     /* The outputs, by the names the board gives them (IOutputLevels) --
      * "Speakers", "Phones", "Line out", the names Settings and the Mixer show
