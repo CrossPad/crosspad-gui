@@ -15,12 +15,12 @@
  */
 
 #include <stdint.h>
+#include "lvgl.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef struct _lv_obj_t lv_obj_t;
 
 #if defined(ESP_PLATFORM)
 
@@ -51,6 +51,11 @@ int32_t cp_unscale(int32_t v);
 void cp_image_scale(lv_obj_t * img);
 
 #endif
+
+/// The touch being handled (lv_indev_active()), in design pixels from the top
+/// left of @p obj, of the display when NULL: what a screen compares with the
+/// lengths it lays out by. {0, 0} without a touch.
+lv_point_t cp_touch_in(const lv_obj_t * obj);
 
 #ifdef __cplusplus
 }

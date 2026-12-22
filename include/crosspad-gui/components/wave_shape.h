@@ -17,6 +17,8 @@
  * s_shape.draw(layer, box.x1, box.x2, dim);
  * s_shape.draw(layer, selX1, selX2, lit);
  * ```
+ *
+ * On the board (scale 1, always) it is empty and holds no RAM.
  */
 
 #ifdef USE_LVGL
@@ -25,6 +27,16 @@
 #include <vector>
 
 namespace crosspad_gui {
+
+#if defined(ESP_PLATFORM)
+
+class WaveShape {
+public:
+    void set(const lv_area_t&, const std::vector<int16_t>&, const std::vector<int16_t>&, bool = false) {}
+    void draw(lv_layer_t*, int32_t, int32_t, lv_color_t) const {}
+};
+
+#else
 
 class WaveShape {
 public:
@@ -49,6 +61,8 @@ private:
     std::vector<uint8_t> mask_;      ///< A8, w_ x h_
     lv_draw_buf_t        picture_{};
 };
+
+#endif
 
 } // namespace crosspad_gui
 

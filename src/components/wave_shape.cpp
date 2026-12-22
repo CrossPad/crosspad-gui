@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#ifdef USE_LVGL
+#if defined(USE_LVGL) && !defined(ESP_PLATFORM)
 #include "crosspad-gui/components/wave_shape.h"
 #include "crosspad-gui/design/cp_scale.h"
 
@@ -86,4 +86,4 @@ void WaveShape::draw(lv_layer_t* layer, int32_t x1, int32_t x2, lv_color_t color
 }
 
 } // namespace crosspad_gui
-#endif // USE_LVGL
+#endif // USE_LVGL && !ESP_PLATFORM
