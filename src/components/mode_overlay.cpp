@@ -353,8 +353,7 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
     lv_obj_set_style_outline_color(c, lv_color_white(), 0);
     lv_obj_set_style_outline_width(c, 0, 0);
     lv_obj_set_style_outline_pad(c, 0, 0);
-    lv_obj_set_style_border_color(c, kText, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(c, CP_S(2), LV_STATE_FOCUS_KEY);
+    nav_focus_ring(c, kText);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(c, on_cell_clicked, LV_EVENT_CLICKED,
