@@ -942,7 +942,7 @@ static void ItemSelected_cb(lv_event_t * e) {
                     ListDirectory(subFolderPath, subEntries);
                     UpdateFileList();
                 }
-                FocusPane(1);
+                if (!subEntries.empty()) FocusPane(1);   // "empty" is no row to stand on
             } else {
                 EnterFolder(*item);
             }

@@ -205,6 +205,26 @@ bool shows_focus(const lv_obj_t * o)
     return false;
 }
 
+/// An outline round the object that a container next to it would cut goes
+/// inside the object instead.
+void keep_ring_whole(lv_obj_t * o)
+{
+    const int32_t w = lv_obj_get_style_outline_width(o, LV_PART_MAIN);
+    const int32_t out = w + lv_obj_get_style_outline_pad(o, LV_PART_MAIN);
+    if (w <= 0 || out <= 0) return;
+    lv_area_t a, c;
+    lv_obj_get_coords(o, &a);
+    lv_area_increase(&a, out, out);
+    for (const lv_obj_t * p = lv_obj_get_parent(o); p; p = lv_obj_get_parent(p)) {
+        lv_obj_get_coords(p, &c);
+        const bool cut = a.x1 < c.x1 || a.x2 > c.x2 || a.y1 < c.y1 || a.y2 > c.y2;
+        if (cut && !lv_obj_has_flag(p, LV_OBJ_FLAG_OVERFLOW_VISIBLE)) {
+            lv_obj_set_style_outline_pad(o, -w, LV_STATE_FOCUS_KEY);
+            return;
+        }
+    }
+}
+
 void watch_cb(lv_timer_t *)
 {
     lv_group_t * g = nav_group();
@@ -229,7 +249,9 @@ void watch_cb(lv_timer_t *)
     const bool rests = now.x1 == s_wasX && now.y1 == s_wasY;
     s_wasX = now.x1;
     s_wasY = now.y1;
-    if (rests && !in_view(f)) lv_obj_scroll_to_view_recursive(f, LV_ANIM_OFF);
+    if (!rests) return;
+    if (in_view(f)) keep_ring_whole(f);
+    else lv_obj_scroll_to_view_recursive(f, LV_ANIM_OFF);
 }
 
 } // namespace
