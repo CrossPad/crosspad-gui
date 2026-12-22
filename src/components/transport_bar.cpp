@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/transport_bar.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include "crosspad-gui/components/metronome_popup.h"
 #include "crosspad-gui/components/mode_overlay.h"
@@ -723,12 +724,6 @@ lv_obj_t * last_not_ours(lv_group_t * g)
     return last;
 }
 
-lv_group_t * nav_group()
-{
-    lv_indev_t * nav = getGuiPlatform().getNavigationEncoder();
-    return nav ? lv_indev_get_group(nav) : nullptr;
-}
-
 /// Put the keys in the group the encoder is on, appended, so every screen
 /// keeps its own navigation order and gains the transport at its end. With
 /// the status icons on screen the status bar's arrow takes their place: the
@@ -1160,6 +1155,11 @@ uint8_t transportbar_probe(TransportBarReadout * out, uint8_t max)
 int32_t transportbar_row_scroll()
 {
     return T.row ? cp_unscale(lv_obj_get_scroll_x(T.row)) : -1;
+}
+
+bool transportbar_owns(const lv_obj_t * obj)
+{
+    return obj && (is_ours(obj) || obj == statusbar_get_arrow());
 }
 
 bool transportbar_has_focus()

@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/file_explorer.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
@@ -107,8 +108,6 @@ static void RememberFolder(const std::string & who, const std::string & folder) 
     s_lastFolders.emplace_back(who, folder);
 }
 static FileFilter _fileFilter;
-static lv_group_t * s_prevEncoderGroup = nullptr;
-static lv_indev_t * s_prevEncoderIndev = nullptr;
 
 // Optional callbacks
 static file_preview_cb_t s_previewCb = nullptr;
@@ -334,15 +333,7 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
     /* The back gesture still climbs to where the caller asked, then closes. */
     s_rootPath = startPath;
 
-    // Remember the previous binding, to restore it on close.
-    static lv_group_t * fe_group = lv_group_create();
-    file_explorer_group = fe_group;
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_prevEncoderIndev = nav;
-        s_prevEncoderGroup = lv_indev_get_group(nav);
-        lv_indev_set_group(nav, fe_group);
-    }
+    file_explorer_group = crosspad_gui::nav_group_open();
 
     // PCT(100) ties to the parent's post-layout box rather than a stale
     // content_height; SCROLLABLE off so children cannot push past the bounds.
@@ -397,13 +388,7 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
         s_rememberAs.clear();
         crosspad_gui::ui_back_remove(s_backToken);
         s_backToken = 0;
-        if (s_prevEncoderIndev) {
-            // Guarded: by the time an app teardown reaches this DELETE, the
-            // group the explorer was opened over is usually already freed.
-            lv_indev_restore_group(s_prevEncoderIndev, s_prevEncoderGroup);
-            s_prevEncoderIndev = nullptr;
-            s_prevEncoderGroup = nullptr;
-        }
+        crosspad_gui::nav_group_close(file_explorer_group);
     }, LV_EVENT_DELETE, NULL);
 
     // Subject for folder title

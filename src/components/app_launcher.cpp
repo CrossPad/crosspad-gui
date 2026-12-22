@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/app_launcher.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/ui_modal.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
@@ -33,25 +34,8 @@ static PopupCtx s_popup = {};
 
 // Encoder group state for the active power off dialog
 static lv_group_t* s_powerOffGroup = nullptr;
-static lv_group_t* s_powerOffPrevGroup = nullptr;
 
-static void RestorePowerOffEncoder() {
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav && s_powerOffPrevGroup) {
-        lv_indev_restore_group(nav, s_powerOffPrevGroup);
-    }
-    if (s_powerOffGroup) {
-        lv_group_delete(s_powerOffGroup);
-        s_powerOffGroup = nullptr;
-    }
-    s_powerOffPrevGroup = nullptr;
-}
-
-static void ClosePowerOffDialogEvent(lv_event_t* e) {
-    if (lv_event_get_code(e) == LV_EVENT_DELETE) {
-        RestorePowerOffEncoder();
-    }
-}
+static void ClosePowerOffDialogEvent(lv_event_t*) { nav_group_close(s_powerOffGroup); }
 
 static void ClosePopUpApp(lv_event_t* e) {
     LV_LOG_INFO("Power off cancelled");
@@ -97,16 +81,11 @@ lv_obj_t* launcher_create_power_off_dialog(
     }, LV_EVENT_CLICKED, message);
 
     // Route encoder to the buttons, Cancel first; restore previous group on delete
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_powerOffPrevGroup = lv_indev_get_group(nav);
-        s_powerOffGroup = lv_group_create();
-        lv_group_add_obj(s_powerOffGroup, cancel);
-        lv_group_add_obj(s_powerOffGroup, off);
-        lv_group_focus_obj(cancel);
-        lv_indev_set_group(nav, s_powerOffGroup);
-        lv_obj_add_event_cb(dialog, ClosePowerOffDialogEvent, LV_EVENT_DELETE, nullptr);
-    }
+    s_powerOffGroup = nav_group_open();
+    lv_group_add_obj(s_powerOffGroup, cancel);
+    lv_group_add_obj(s_powerOffGroup, off);
+    lv_group_focus_obj(cancel);
+    lv_obj_add_event_cb(dialog, ClosePowerOffDialogEvent, LV_EVENT_DELETE, nullptr);
 
     return dialog;
 }

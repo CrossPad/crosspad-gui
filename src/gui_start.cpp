@@ -40,11 +40,7 @@ GuiStartResult gui_start(lv_obj_t* screen, const GuiStartConfig& config) {
     // From the registry; the container is set later, in start().
     orch.populateApps(nullptr);
 
-    // Fill the encoder in from the platform if the caller left it unset.
     auto msConfig = config.main_screen;
-    if (!msConfig.encoder) {
-        msConfig.encoder = config.platform->getNavigationEncoder();
-    }
     msConfig.on_select = AppOrchestrator::onAppSelected;
     msConfig.on_close  = AppOrchestrator::onPopupClose;
 

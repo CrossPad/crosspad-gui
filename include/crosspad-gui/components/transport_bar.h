@@ -129,6 +129,10 @@ bool transportbar_toggle_focus();
 /// True while the encoder's focus is on one of the bar's keys or values.
 bool transportbar_has_focus();
 
+/// True for what the top bar adds at the end of every screen's encoder group:
+/// the transport's keys, the battery, the status bar's arrow.
+bool transportbar_owns(const lv_obj_t * obj);
+
 } // namespace crosspad_gui
 
 #endif // USE_LVGL

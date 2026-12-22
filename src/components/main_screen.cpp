@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/main_screen.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/mode_overlay.h"
 #include "crosspad-gui/components/status_bar.h"
 #include "crosspad-gui/components/transport_bar.h"
@@ -36,14 +37,8 @@ MainScreenResult build_main_screen(
     lv_obj_set_style_pad_column(parent, 0, 0);
     lv_obj_set_style_bg_color(parent, config.bg_color, 0);
 
-    result.encoder_group = lv_group_create();
-    if (config.encoder) {
-        lv_indev_set_group(config.encoder, result.encoder_group);
-    }
-    /* Only once the encoder points at the new group; nothing else holds the
-     * old one by then. */
-    if (s_encoder_group) lv_group_delete(s_encoder_group);
-    s_encoder_group = result.encoder_group;
+    nav_group_close(s_encoder_group);
+    result.encoder_group = s_encoder_group = nav_group_open();
 
     result.status_bar = lv_CreateStatusBar(parent);
     if (config.transport_bar) {

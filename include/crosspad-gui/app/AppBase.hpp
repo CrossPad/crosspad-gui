@@ -7,7 +7,7 @@
 #include "crosspad-gui/app/ILvglApp.h"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/app_lifecycle.h"
-#include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad/pad/PadManager.hpp"
 #include "crosspad/transport/Transport.hpp"
@@ -126,8 +126,7 @@ public:
         // teardown; without a framework-owned restore, the indev is left
         // pointing at a deleted group and the launcher loses the encoder.
         // Same ownership model as pushPadLogic()/popPadLogic() below.
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        priorEncoderGroup_ = enc ? lv_indev_get_group(enc) : nullptr;
+        priorEncoderGroup_ = nav_group();
 
         // A transport an app left stopped goes home first; an app with one of
         // its own claims it in its create or show, after this.
@@ -342,17 +341,15 @@ private:
         static_cast<AppBase*>(lv_event_get_user_data(e))->onRootDeleted();
     }
 
-    /// Hand encoder navigation back to whoever held it when this app started.
-    /// No-op when the app never took it over, so apps that manage the encoder
-    /// themselves (modal overlays restoring their own prior group) are not
-    /// second-guessed.
+    /// Hand encoder navigation back to whoever held it when this app started,
+    /// for an app that did not (see nav_group.h). A window opened over the app
+    /// that is still there, the drawer say, keeps the encoder.
     void restoreEncoderGroup() {
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        if (!enc || !priorEncoderGroup_) return;
-        if (lv_indev_get_group(enc) == priorEncoderGroup_) return;
-        // Guarded: a launcher rebuild deletes the group this app started over.
-        lv_indev_restore_group(enc, priorEncoderGroup_);
+        lv_group_t* prior = priorEncoderGroup_;
         priorEncoderGroup_ = nullptr;
+        if (!prior || nav_group_is_over(prior)) return;
+        // Guarded: a launcher rebuild deletes the group this app started over.
+        lv_indev_restore_group(nav_encoder(), prior);
     }
 
     const char* name_;
