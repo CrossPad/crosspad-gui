@@ -33,21 +33,6 @@ bool is_visible(lv_obj_t* o)
            a.y1 < lv_display_get_vertical_resolution(nullptr);
 }
 
-/// Whether a press on the middle of @p o lands on it or on something in it.
-bool reached(lv_obj_t* o, const lv_area_t& a)
-{
-    lv_point_t p = {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
-    lv_obj_t* on = lv_indev_search_obj(lv_layer_top(), &p);
-    if (!on) on = lv_indev_search_obj(lv_screen_active(), &p);
-    const auto holds = [](lv_obj_t* box, lv_obj_t* in) {
-        while (in && in != box) in = lv_obj_get_parent(in);
-        return in != nullptr;
-    };
-    /* A slider takes a press on its knob only: when what is under its middle
-     * is the box it is in, nothing covers it. */
-    return on && (holds(o, on) || (lv_obj_has_flag(o, LV_OBJ_FLAG_ADV_HITTEST) && holds(on, o)));
-}
-
 int16_t place_in(lv_group_t* g, const lv_obj_t* o)
 {
     const uint32_t n = lv_group_get_obj_count(g);
@@ -99,7 +84,7 @@ void add(Walk& w, lv_obj_t* o, int16_t parent)
     nd.disabled = lv_obj_has_state(o, LV_STATE_DISABLED);
     nd.focused = lv_obj_has_state(o, LV_STATE_FOCUSED);
     nd.acts = nav_acts(o);
-    nd.hit = nd.interactive && reached(o, a);
+    nd.hit = nd.interactive && nav_reached(o);
     nd.nav = w.nav && g == w.nav ? place_in(g, o) : -1;
 
     const int16_t self = static_cast<int16_t>(w.n++);

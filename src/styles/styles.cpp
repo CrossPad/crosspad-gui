@@ -251,22 +251,18 @@ void initStyles() {
     lv_style_set_outline_color(&styleFocusRing, lv_color_white());
     lv_style_set_outline_opa(&styleFocusRing, LV_OPA_COVER);
 
-    // slider focus ring: same accent used for focus everywhere else in the
-    // app, but wider and opaque instead of the stock theme's 50%-opacity
-    // sliver, so the ring is visible against the knob it surrounds.
+    // a slider's ring, as nav_focus_ring() draws it
     lv_style_init(&styleSliderFocusRing);
-    lv_style_set_outline_color(&styleSliderFocusRing, CROSSPAD_THEME_PRIMARY);
-    lv_style_set_outline_width(&styleSliderFocusRing, CP_S(5));
+    lv_style_set_outline_color(&styleSliderFocusRing, lv_color_white());
+    lv_style_set_outline_width(&styleSliderFocusRing, CP_S(2));
     lv_style_set_outline_pad(&styleSliderFocusRing, CP_S(4));
-    lv_style_set_outline_opa(&styleSliderFocusRing, LV_OPA_90);
+    lv_style_set_outline_opa(&styleSliderFocusRing, LV_OPA_COVER);
 
-    // slider edit ring/knob: a fixed accent unrelated to the (user-picked)
-    // primary color, so "armed for editing" never blends into "focused".
+    // being edited: the ring and the knob in a fixed accent unrelated to the
+    // (user-picked) primary color, so "armed for editing" never blends into
+    // "focused".
     lv_style_init(&styleSliderEditRing);
     lv_style_set_outline_color(&styleSliderEditRing, CROSSPAD_THEME_ACCENT);
-    lv_style_set_outline_width(&styleSliderEditRing, CP_S(5));
-    lv_style_set_outline_pad(&styleSliderEditRing, CP_S(4));
-    lv_style_set_outline_opa(&styleSliderEditRing, LV_OPA_COVER);
 
     lv_style_init(&styleSliderEditKnob);
     lv_style_set_bg_color(&styleSliderEditKnob, CROSSPAD_THEME_ACCENT);

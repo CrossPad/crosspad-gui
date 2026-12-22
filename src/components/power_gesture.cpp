@@ -148,6 +148,7 @@ bool powerToggleQuickSettings()
      * on screen, or no transport bar at all, the hold is the drawer's, as
      * the arrow's charge on the press already said. */
     if (statusbar_drawer_is_open()) return statusbar_toggle_drawer();
+    if (transportbar_shown() && !transportbar_reached()) return false;   // under a window: neither
     if (transportbar_toggle_focus()) return true;
     return statusbar_toggle_drawer();
 }

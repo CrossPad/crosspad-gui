@@ -46,6 +46,10 @@ void nav_set_group(lv_group_t * group)
 
 lv_group_t * nav_group_open(lv_group_t * back)
 {
+    /* The window has the one focus on the screen now, not what opened it too. */
+    if (lv_obj_t * under = lv_group_get_focused(nav_group())) {
+        lv_obj_remove_state(under, static_cast<lv_state_t>(LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY));
+    }
     lv_group_t * group = lv_group_create();
     group->user_data = lv_group_is_alive(back) ? back : nav_group();
     nav_set_group(group);
@@ -64,7 +68,10 @@ void nav_group_close(lv_group_t *& group)
         lv_group_t * other = lv_group_by_index(i);
         if (other->user_data == g) other->user_data = below;
     }
-    if (nav_group() == g) lv_indev_set_group(nav_encoder(), below);
+    if (nav_group() == g) {
+        lv_indev_set_group(nav_encoder(), below);
+        if (lv_obj_t * back = lv_group_get_focused(below)) lv_obj_add_state(back, LV_STATE_FOCUSED);   // the watch adds the ring
+    }
 
     /* Emptied now, so that the widgets going one by one do not each take the
      * focus; freed once the input read that closed it is over. */
@@ -205,8 +212,7 @@ bool shows_focus(const lv_obj_t * o)
     return false;
 }
 
-/// An outline round the object that a container next to it would cut goes
-/// inside the object instead.
+/// An outline round the object that a container would cut goes inside it.
 void keep_ring_whole(lv_obj_t * o)
 {
     const int32_t w = lv_obj_get_style_outline_width(o, LV_PART_MAIN);
@@ -219,7 +225,7 @@ void keep_ring_whole(lv_obj_t * o)
         lv_obj_get_coords(p, &c);
         const bool cut = a.x1 < c.x1 || a.x2 > c.x2 || a.y1 < c.y1 || a.y2 > c.y2;
         if (cut && !lv_obj_has_flag(p, LV_OBJ_FLAG_OVERFLOW_VISIBLE)) {
-            lv_obj_set_style_outline_pad(o, -w, LV_STATE_FOCUS_KEY);
+            if (!lv_obj_check_type(o, &lv_slider_class)) nav_focus_ring(o, lv_obj_get_style_outline_color(o, LV_PART_MAIN));
             return;
         }
     }
@@ -356,12 +362,80 @@ lv_group_t * nav_group_open_for(lv_obj_t * root)
     return f->group;
 }
 
-void nav_focus_ring(lv_obj_t * obj, lv_color_t color)
+bool nav_reached(lv_obj_t * obj)
 {
-    lv_obj_set_style_outline_color(obj, color, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_opa(obj, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(obj, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(obj, CP_S(-2), LV_STATE_FOCUS_KEY);
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    lv_point_t p = {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
+    lv_obj_t * on = lv_indev_search_obj(lv_layer_top(), &p);
+    if (!on) on = lv_indev_search_obj(lv_screen_active(), &p);
+    const auto holds = [](lv_obj_t * box, lv_obj_t * in) {
+        while (in && in != box) in = lv_obj_get_parent(in);
+        return in != nullptr;
+    };
+    /* A slider takes a press on its knob only: when what is under its middle
+     * is the box it is in, nothing covers it. */
+    return on && (holds(obj, on) || (lv_obj_has_flag(obj, LV_OBJ_FLAG_ADV_HITTEST) && holds(on, obj)));
+}
+
+/// A line of 2 px just inside the object grown by @p pad. Drawn, not a
+/// border: that would push the object's content aside.
+static void draw_frame(lv_event_t * e, lv_color_t color, int32_t pad)
+{
+    lv_obj_t * obj = lv_event_get_current_target_obj(e);
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    lv_area_increase(&a, pad, pad);
+    lv_draw_border_dsc_t line;
+    lv_draw_border_dsc_init(&line);
+    line.color = color;
+    line.width = CP_S(2);
+    line.radius = LV_MAX(lv_obj_get_style_radius(obj, LV_PART_MAIN) + pad, 0);
+    lv_draw_border(lv_event_get_layer(e), &line, &a);
+}
+
+static void inner_line(lv_event_t * e)
+{
+    lv_obj_t * obj = lv_event_get_current_target_obj(e);
+    if (!lv_obj_has_state(obj, LV_STATE_FOCUS_KEY)) return;
+    const auto color = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+    draw_frame(e, lv_color_hex(color), lv_obj_get_style_outline_pad(obj, LV_PART_MAIN));
+}
+
+/// Under what is in the object, so that a focus in there keeps its ring.
+static void picked_frame(lv_event_t * e)
+{
+    if (!lv_obj_has_state(lv_event_get_current_target_obj(e), LV_STATE_FOCUS_KEY)) draw_frame(e, kNavPicked, 0);
+}
+
+void nav_set_picked(lv_obj_t * obj, bool picked)
+{
+    /* Said on every repaint of a timer: nothing is done unless it changed. */
+    bool was = false;
+    for (uint32_t i = lv_obj_get_event_count(obj); i > 0 && !was; i--) {
+        was = lv_event_dsc_get_cb(lv_obj_get_event_dsc(obj, i - 1)) == picked_frame;
+    }
+    if (was == picked) return;
+    if (picked) lv_obj_add_event_cb(obj, picked_frame, LV_EVENT_DRAW_MAIN_END, nullptr);
+    else lv_obj_remove_event_cb(obj, picked_frame);
+    lv_obj_invalidate(obj);
+}
+
+void nav_focus_ring(lv_obj_t * obj, lv_color_t color, lv_color_t inner, int32_t pad)
+{
+    const bool slider = lv_obj_check_type(obj, &lv_slider_class);
+    if (slider) pad = 4;   // a line inside a track is lost, and an inner one would cross the knob
+    /* Turned too: the theme has an outline of its own for that state, which
+     * would take over. */
+    for (uint32_t state : {uint32_t{LV_STATE_FOCUS_KEY}, uint32_t{LV_STATE_FOCUS_KEY} | uint32_t{LV_STATE_EDITED}}) {
+        lv_obj_set_style_outline_color(obj, color, state);
+        lv_obj_set_style_outline_opa(obj, LV_OPA_COVER, state);
+        lv_obj_set_style_outline_width(obj, CP_S(2), state);
+        lv_obj_set_style_outline_pad(obj, CP_S(pad), state);
+    }
+    lv_obj_remove_event_cb(obj, inner_line);
+    if (!slider) lv_obj_add_event_cb(obj, inner_line, LV_EVENT_DRAW_POST,
+                        reinterpret_cast<void *>(static_cast<uintptr_t>(lv_color_to_u32(inner) & 0xFFFFFF)));
 }
 
 } // namespace crosspad_gui

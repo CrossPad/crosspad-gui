@@ -16,6 +16,14 @@ are described in their commits.
 - The focus is watched: on something hidden, disabled or scrolled away it moves or comes back into view.
 - The theme's focus outline is white and opaque instead of blue at half opacity, and goes inside an object whose
   container would cut it. The Firmware app's tabs have it too.
+- `nav_focus_ring()` draws two lines, light and dark, so that the focus reads on a dark, a bright and a coloured
+  object alike; the top bar's keys are ink outside and white inside, and read on a key that is on, too. A slider's
+  ring is white, 2 px.
+- One thing looks focused. `nav_set_picked()` / `kNavPicked` is the dim frame round what the keys act on while the
+  encoder is on them; a window opened takes the focus mark off what is under it; the back row of Settings is no
+  longer filled with the theme colour.
+- The top bar's keys leave the encoder's walk while a window covers the bar (`transportbar_reached()`), and the power
+  hold does nothing under one.
 - `nav_add_scroll_area()`: text is scrolled by turning, and left at its end.
 - Settings: back from a page, the focus is on the row it was opened from.
 - File explorer: an empty folder is not walked into. DFU screen: a press or a power click asks to leave, where the

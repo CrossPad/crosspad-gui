@@ -305,15 +305,17 @@ void ev_cb(lv_event_t * e)
     if (code == LV_EVENT_SHORT_CLICKED) press(b);
 }
 
+/// Ink outside, white inside: one of them reads on the bar's colour, the
+/// other on a key that is on, which is ink itself.
+void bar_focus_ring(lv_obj_t * o) { nav_focus_ring(o, INK, lv_color_white(), 0); }
+
 /// A key tile: an ink wash, darker under a finger, a ring under the encoder.
 lv_obj_t * tile(uint8_t id, int32_t x, int32_t w)
 {
     lv_obj_t * o = box(T.bar, bx(x), TILE_Y, bw(x, w), TILE_H, TILE_R);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(o);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     /* A finger on a key must not take the encoder off the screen: the next
      * power click would then only hand the focus back (powerBack()'s
@@ -435,9 +437,7 @@ lv_obj_t * value_tile(uint8_t id, int32_t x, int32_t w)
     lv_obj_set_style_radius(o, CP_S(TILE_R), 0);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(o);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(o, value_cb, LV_EVENT_FOCUSED, (void *)(uintptr_t)id);
@@ -750,6 +750,9 @@ void join_current_group()
      * an app would open with its focus on the transport instead of its own
      * first control. */
     if (lv_group_get_obj_count(g) == 0) return;
+    /* A window over the whole display covers the bar: no key of it could be
+     * seen, or tapped. */
+    if (!transportbar_reached()) return;
 
     for (uint8_t i = 0; i < B_COUNT; i++) {
         if (T.btn[i]) lv_group_add_obj(g, T.btn[i]);
@@ -985,9 +988,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     T.bat = box(T.bar, bx(274), TILE_Y, bw(274, 44), TILE_H, TILE_R);
     fill(T.bat, INK, kWash);
     lv_obj_set_style_bg_opa(T.bat, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(T.bat, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(T.bat, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(T.bat, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(T.bat);
     lv_obj_add_flag(T.bat, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(T.bat, LV_OBJ_FLAG_CLICK_FOCUSABLE);
     lv_obj_add_event_cb(T.bat, battery_cb, LV_EVENT_CLICKED, nullptr);
@@ -1156,6 +1157,8 @@ int32_t transportbar_row_scroll()
 {
     return T.row ? cp_unscale(lv_obj_get_scroll_x(T.row)) : -1;
 }
+
+bool transportbar_reached() { return T.btn[B_MODE] && nav_reached(T.btn[B_MODE]); }
 
 bool transportbar_owns(const lv_obj_t * obj)
 {
