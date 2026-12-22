@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/widgets/settings_widgets.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 /* lv_menu rows. Nothing in the firmware calls these any more, and the board
  * builds LVGL without lv_menu (1.8 kB of image); a build with it keeps them. */
@@ -18,6 +19,7 @@ lv_obj_t * create_text(lv_obj_t * parent, const char * icon, const char * txt, i
     if (icon) {
         img = lv_image_create(obj);
         lv_image_set_src(img, icon);
+        cp_image_scale(img);
     }
 
     if (txt) {

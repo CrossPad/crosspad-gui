@@ -2,11 +2,13 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/main_screen.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/mode_overlay.h"
 #include "crosspad-gui/components/status_bar.h"
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -27,7 +29,7 @@ MainScreenResult build_main_screen(
      * it (and hand the pads back) before the screen under it is rebuilt. */
     mode_overlay_close();
     lv_obj_clean(parent);
-    lv_obj_set_size(parent, CP_LCD_HOR_RES, CP_LCD_VER_RES);
+    lv_obj_set_size(parent, CP_S(CP_LCD_HOR_RES), CP_S(CP_LCD_VER_RES));
     lv_obj_remove_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(parent, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(parent, LV_FLEX_FLOW_COLUMN);
@@ -35,14 +37,9 @@ MainScreenResult build_main_screen(
     lv_obj_set_style_pad_column(parent, 0, 0);
     lv_obj_set_style_bg_color(parent, config.bg_color, 0);
 
-    result.encoder_group = lv_group_create();
-    if (config.encoder) {
-        lv_indev_set_group(config.encoder, result.encoder_group);
-    }
-    /* Only once the encoder points at the new group; nothing else holds the
-     * old one by then. */
-    if (s_encoder_group) lv_group_delete(s_encoder_group);
-    s_encoder_group = result.encoder_group;
+    nav_group_close(s_encoder_group);
+    result.encoder_group = s_encoder_group = nav_group_open();
+    nav_watch_start();
 
     result.status_bar = lv_CreateStatusBar(parent);
     if (config.transport_bar) {

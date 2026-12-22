@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/fw/fw_sd_kits.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -18,6 +19,7 @@
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad/fw/Semver.hpp"
 #include "fw_text.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 using crosspad_gui::FwLibItem;
 using crosspad_gui::FwLibrarySnap;
@@ -501,8 +503,7 @@ void fw_sd_kits_close(void) {
     fw_views_release();
 }
 
-/* "Load App from SD": the tiles as an app's page, with an encoder group of its
- * own (the framework gives the encoder back after the destroy). */
+/* "Load App from SD": the tiles as an app's page. */
 static lv_group_t* s_appGroup;
 
 lv_obj_t* fw_sd_app_create(lv_obj_t* parent) {
@@ -511,26 +512,19 @@ lv_obj_t* fw_sd_app_create(lv_obj_t* parent) {
     lv_obj_set_size(root, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(root, kFwBg, 0);
-    lv_obj_set_style_pad_all(root, kFwPad, 0);
-    lv_obj_set_style_pad_row(root, kFwPad, 0);
+    lv_obj_set_style_pad_all(root, CP_S(kFwPad), 0);
+    lv_obj_set_style_pad_row(root, CP_S(kFwPad), 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     fw_page_head(root, FW_SD_APP_NAME, "hold a kit: details");
-    if (lv_indev_t* enc = crosspad_gui::getGuiPlatform().getNavigationEncoder()) {
-        s_appGroup = lv_group_create();
-        lv_group_set_wrap(s_appGroup, true);
-        lv_indev_set_group(enc, s_appGroup);
-    }
+    s_appGroup = crosspad_gui::nav_group_open();
     fw_sd_kits_build(root, s_appGroup);
     return root;
 }
 
 void fw_sd_app_destroy(lv_obj_t* root) {
     fw_sd_kits_close();
-    if (s_appGroup) {
-        lv_group_delete_deferred(s_appGroup);
-        s_appGroup = nullptr;
-    }
+    crosspad_gui::nav_group_close(s_appGroup);
     if (root) lv_obj_delete_async(root);
 }
 

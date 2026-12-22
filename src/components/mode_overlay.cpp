@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/mode_overlay.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/mode_more.h"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/power_gesture.h"
@@ -24,6 +25,7 @@
 #include <cstring>
 #include <memory>
 #include <vector>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -82,7 +84,6 @@ struct State {
     lv_obj_t* overlay = nullptr;
     std::array<lv_obj_t*, kPads> overlayCells{};
     lv_group_t* group = nullptr;
-    lv_group_t* priorGroup = nullptr;
     uint32_t backToken = 0;
 
     /// "More" over whichever map it was opened from, with an encoder group
@@ -90,7 +91,6 @@ struct State {
     /// transport keys, and is not the list's to empty.
     lv_obj_t* more = nullptr;
     lv_group_t* moreGroup = nullptr;
-    lv_group_t* morePriorGroup = nullptr;
     uint32_t moreBackToken = 0;
 
     /// The map's pad logic is on PadManager's stack.
@@ -341,20 +341,19 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
 
     lv_obj_t* c = lv_button_create(parent);
     lv_obj_remove_style_all(c);
-    lv_obj_set_pos(c, x, y);
-    lv_obj_set_size(c, w, h);
-    lv_obj_set_style_radius(c, 5, 0);
+    lv_obj_set_pos(c, CP_S(x), CP_S(y));
+    lv_obj_set_size(c, CP_S(w), CP_S(h));
+    lv_obj_set_style_radius(c, CP_S(5), 0);
     lv_obj_set_style_bg_opa(c, toggle ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(c, kCell, 0);
     lv_obj_set_style_bg_color(c, lv_color_lighten(kCell, 40), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_set_style_border_color(c, col, 0);
-    lv_obj_set_style_border_width(c, toggle ? 1 : 0, 0);
+    lv_obj_set_style_border_width(c, CP_S(toggle ? 1 : 0), 0);
     lv_obj_set_style_outline_color(c, lv_color_white(), 0);
     lv_obj_set_style_outline_width(c, 0, 0);
     lv_obj_set_style_outline_pad(c, 0, 0);
-    lv_obj_set_style_border_color(c, kText, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(c, 2, LV_STATE_FOCUS_KEY);
+    nav_focus_ring(c, kText);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(c, on_cell_clicked, LV_EVENT_CLICKED,
@@ -363,8 +362,8 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
     if (!toggle) {
         lv_obj_t* stripe = lv_obj_create(c);
         lv_obj_remove_style_all(stripe);
-        lv_obj_set_size(stripe, 4, h);
-        lv_obj_set_style_radius(stripe, 2, 0);
+        lv_obj_set_size(stripe, CP_S(4), CP_S(h));
+        lv_obj_set_style_radius(stripe, CP_S(2), 0);
         lv_obj_set_style_bg_opa(stripe, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(stripe, col, 0);
         lv_obj_remove_flag(stripe, LV_OBJ_FLAG_CLICKABLE);
@@ -373,19 +372,19 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
     /* Name on top; the hint and the pad number share the bottom line. */
     const lv_color_t labelCol = (e.kind == ModeKind::Rare) ? kText : col;
     lv_obj_t* l = label(c, &lv_font_montserrat_14, labelCol, e.label);
-    lv_obj_set_width(l, w - 12);
-    lv_obj_set_pos(l, 9, 4);
+    lv_obj_set_width(l, CP_S(w - 12));
+    lv_obj_set_pos(l, CP_S(9), CP_S(4));
 
     if (e.hint && *e.hint && h >= 36) {
         lv_obj_t* hl = label(c, &lv_font_montserrat_10, kDim, e.hint);
-        lv_obj_set_width(hl, w - 26);
-        lv_obj_set_pos(hl, 9, h - 15);
+        lv_obj_set_width(hl, CP_S(w - 26));
+        lv_obj_set_pos(hl, CP_S(9), CP_S(h - 15));
     }
 
     char num[4];
     lv_snprintf(num, sizeof num, "%u", static_cast<unsigned>(e.pad));
     lv_obj_t* n = label(c, &lv_font_montserrat_10, kDim, num);
-    lv_obj_align(n, LV_ALIGN_BOTTOM_RIGHT, -5, -3);
+    lv_obj_align(n, LV_ALIGN_BOTTOM_RIGHT, CP_S(-5), CP_S(-3));
     return c;
 }
 
@@ -395,7 +394,7 @@ void paint_cells(const std::array<lv_obj_t*, kPads>& cells)
         lv_obj_t* c = cells[i];
         const ModeEntry* e = entry_for_pad(i + 1);
         if (!c || !e) continue;
-        lv_obj_set_style_outline_width(c, is_running(*e) ? 2 : 0, 0);
+        lv_obj_set_style_outline_width(c, CP_S(is_running(*e) ? 2 : 0), 0);
         if (e->kind == ModeKind::Toggle) {
             const bool on = e->isOn && e->isOn();
             lv_obj_set_style_bg_opa(c, on ? LV_OPA_30 : LV_OPA_TRANSP, 0);
@@ -411,14 +410,14 @@ lv_obj_t* build_map(lv_obj_t* parent, int32_t w, int32_t h, std::array<lv_obj_t*
 {
     lv_obj_t* o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
-    lv_obj_set_size(o, w, h);
+    lv_obj_set_size(o, CP_S(w), CP_S(h));
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(o, kBg, 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);   // swallow taps between cells
 
     lv_obj_t* head = label(o, &lv_font_montserrat_10, kDim, "MODE  -  hit a pad or tap");
-    lv_obj_set_pos(head, 8, 4);
+    lv_obj_set_pos(head, CP_S(8), CP_S(4));
 
     constexpr int32_t kMargin = 4, kGap = 4, kHead = 18;
     const int32_t cw = (w - 2 * kMargin - 3 * kGap) / 4;
@@ -482,7 +481,7 @@ void open_over_app()
     lv_area_t a;
     lv_obj_get_coords(s.appContainer, &a);
     lv_obj_t* parent = getOverlayParent();
-    s.overlay = build_map(parent, lv_area_get_width(&a), lv_area_get_height(&a), s.overlayCells);
+    s.overlay = build_map(parent, cp_unscale(lv_area_get_width(&a)), cp_unscale(lv_area_get_height(&a)), s.overlayCells);
     /* Floating and aligned, not placed: the overlay parent is not the screen
      * everywhere -- the simulator's is its LCD container, the main screen's
      * flex column, which would lay the map out below the app container. */
@@ -493,13 +492,8 @@ void open_over_app()
 
     /* The encoder walks the cells in pad order and a click chooses; the app
      * under the map must not be driven blind. */
-    if (lv_indev_t* enc = getGuiPlatform().getNavigationEncoder()) {
-        s.group = lv_group_create();
-        lv_group_set_wrap(s.group, true);
-        join_cells(s.group, s.overlayCells);
-        s.priorGroup = lv_indev_get_group(enc);
-        lv_indev_set_group(enc, s.group);
-    }
+    s.group = nav_group_open();
+    join_cells(s.group, s.overlayCells);
     s.backToken = ui_back_push(on_back, nullptr);
     update_open();
     transportbar_refresh();
@@ -537,20 +531,15 @@ void open_more(lv_obj_t* over)
     lv_obj_set_size(s.more, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_opa(s.more, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s.more, kBg, 0);
-    lv_obj_set_style_pad_all(s.more, kMorePad, 0);
-    lv_obj_set_style_pad_row(s.more, kMorePad, 0);
+    lv_obj_set_style_pad_all(s.more, CP_S(kMorePad), 0);
+    lv_obj_set_style_pad_row(s.more, CP_S(kMorePad), 0);
     lv_obj_set_flex_flow(s.more, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(s.more, LV_OBJ_FLAG_SCROLLABLE);   // the kit tiles scroll, not the page
     lv_obj_add_flag(s.more, LV_OBJ_FLAG_CLICKABLE);
     const bool firmware = hasFwViewService();
     fw_page_head(s.more, "More", firmware ? "hold a kit: details" : nullptr);
 
-    if (lv_indev_t* enc = getGuiPlatform().getNavigationEncoder()) {
-        s.moreGroup = lv_group_create();
-        lv_group_set_wrap(s.moreGroup, true);
-        s.morePriorGroup = lv_indev_get_group(enc);
-        lv_indev_set_group(enc, s.moreGroup);
-    }
+    s.moreGroup = nav_group_open();
     mode_more_build(s.more, names, pick_more, s.moreGroup);
     if (firmware) fw_sd_kits_build(s.more, s.moreGroup);
     else if (names.empty()) label(s.more, &lv_font_montserrat_10, kDim, "No other apps");
@@ -564,13 +553,7 @@ void close_more()
     fw_sd_kits_close();   // first: a kit card or a question from its rows gives the encoder back to More's group
     ui_back_remove(s.moreBackToken);
     s.moreBackToken = 0;
-    if (s.moreGroup) {
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        if (enc && lv_indev_get_group(enc) == s.moreGroup) lv_indev_restore_group(enc, s.morePriorGroup);
-        lv_group_delete_deferred(s.moreGroup);
-        s.moreGroup = nullptr;
-        s.morePriorGroup = nullptr;
-    }
+    nav_group_close(s.moreGroup);
     if (s.more) {
         /* Closed from a row's CLICKED: hidden now, gone after. */
         lv_obj_add_flag(s.more, LV_OBJ_FLAG_HIDDEN);
@@ -619,8 +602,8 @@ lv_obj_t* mode_overlay_create_home(lv_obj_t* parent, lv_group_t* group)
 {
     if (!parent) return nullptr;
     lv_obj_update_layout(parent);
-    s.home = build_map(parent, lv_obj_get_content_width(parent),
-                       lv_obj_get_content_height(parent), s.homeCells);
+    s.home = build_map(parent, cp_unscale(lv_obj_get_content_width(parent)),
+                       cp_unscale(lv_obj_get_content_height(parent)), s.homeCells);
     lv_obj_add_event_cb(s.home, on_home_delete, LV_EVENT_DELETE, nullptr);
     if (group) join_cells(group, s.homeCells);
     schedule_check();   // the pads are the map's once nothing is over it
@@ -647,17 +630,9 @@ void mode_overlay_close()
     close_more();
     ui_back_remove(s.backToken);
     s.backToken = 0;
-    if (s.group) {
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        if (enc && lv_indev_get_group(enc) == s.group) lv_indev_restore_group(enc, s.priorGroup);
-        /* Closed from a cell's CLICKED, the encoder's input read is still
-         * using this group; it goes once that read is over. */
-        lv_group_delete_deferred(s.group);
-        s.group = nullptr;
-        s.priorGroup = nullptr;
-    }
+    nav_group_close(s.group);
     if (s.overlay) {
-        /* Same reason, for the cell being clicked: hidden now, gone after. */
+        /* Closed from a cell's CLICKED: hidden now, gone after. */
         lv_obj_add_flag(s.overlay, LV_OBJ_FLAG_HIDDEN);
         lv_obj_delete_async(s.overlay);
         s.overlay = nullptr;

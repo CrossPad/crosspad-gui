@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -196,13 +197,13 @@ lv_obj_t* make_box(lv_obj_t* parent) {
 
 void build_header(lv_obj_t* wrap) {
     lv_obj_t* bar = make_box(wrap);
-    lv_obj_set_size(bar, LV_PCT(100), kHeaderH);
-    lv_obj_set_style_pad_hor(bar, kListPad, 0);
-    lv_obj_set_style_pad_top(bar, kHeaderPadTop, 0);
+    lv_obj_set_size(bar, LV_PCT(100), CP_S(kHeaderH));
+    lv_obj_set_style_pad_hor(bar, CP_S(kListPad), 0);
+    lv_obj_set_style_pad_top(bar, CP_S(kHeaderPadTop), 0);
 
     lv_obj_t* mark = make_box(bar);
-    lv_obj_set_size(mark, kHeaderMarkW, kHeaderMarkH);
-    lv_obj_set_style_radius(mark, kHeaderMarkR, 0);
+    lv_obj_set_size(mark, CP_S(kHeaderMarkW), CP_S(kHeaderMarkH));
+    lv_obj_set_style_radius(mark, CP_S(kHeaderMarkR), 0);
     lv_obj_set_style_bg_color(mark, CROSSPAD_THEME_PRIMARY, 0);
     lv_obj_set_style_bg_opa(mark, LV_OPA_COVER, 0);
     lv_obj_align(mark, LV_ALIGN_LEFT_MID, 0, 0);
@@ -211,8 +212,8 @@ void build_header(lv_obj_t* wrap) {
     lv_obj_set_style_text_font(s_barKit, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_barKit, lv_color_hex(kBarText), 0);
     lv_label_set_long_mode(s_barKit, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(s_barKit, kHeaderKitW);
-    lv_obj_align(s_barKit, LV_ALIGN_LEFT_MID, kHeaderKitX, 0);
+    lv_obj_set_width(s_barKit, CP_S(kHeaderKitW));
+    lv_obj_align(s_barKit, LV_ALIGN_LEFT_MID, CP_S(kHeaderKitX), 0);
     if (s_config.heading) {
         lv_label_set_text(s_barKit, s_config.heading);
     } else {
@@ -249,10 +250,10 @@ void add_row(const LauncherAppInfo& info, const char* prefix) {
     r.row = make_box(s_list);
     lv_obj_add_style(r.row, &styleSettingsRow, 0);
     lv_obj_add_style(r.row, &styleSettingsRowFocused, LV_STATE_FOCUSED);
-    lv_obj_set_size(r.row, LV_PCT(100), kRowH);
+    lv_obj_set_size(r.row, LV_PCT(100), CP_S(kRowH));
     lv_obj_set_flex_flow(r.row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r.row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(r.row, kRowIconGap, 0);
+    lv_obj_set_style_pad_column(r.row, CP_S(kRowIconGap), 0);
     lv_obj_add_flag(r.row, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(r.row, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(r.row, row_focused_cb, LV_EVENT_FOCUSED, (void*)(uintptr_t)i);
@@ -269,7 +270,7 @@ void add_row(const LauncherAppInfo& info, const char* prefix) {
     } else {
         lv_obj_t* icon = lv_image_create(r.row);
         lv_obj_remove_flag(icon, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(icon, kIcon, kIcon);
+        lv_obj_set_size(icon, CP_S(kIcon), CP_S(kIcon));
         if (iconSrc) lv_image_set_src(icon, iconSrc);
         lv_image_set_inner_align(icon, LV_IMAGE_ALIGN_CONTAIN);
         lv_obj_set_style_image_recolor(icon, CROSSPAD_THEME_PRIMARY, 0);
@@ -320,8 +321,8 @@ lv_obj_t* launcher_create_menu(
     lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(s_list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(s_list, kListPad, 0);
-    lv_obj_set_style_pad_row(s_list, kRowGap, 0);
+    lv_obj_set_style_pad_all(s_list, CP_S(kListPad), 0);
+    lv_obj_set_style_pad_row(s_list, CP_S(kRowGap), 0);
 
     /* The table's order first, then whatever it does not name. */
     size_t order[kMaxRows];

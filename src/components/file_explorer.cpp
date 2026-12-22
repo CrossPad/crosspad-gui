@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/file_explorer.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
@@ -18,6 +19,7 @@
 #include <utility>
 
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 static lv_group_t * file_explorer_group = nullptr;
 /* Two panes: the folders of the current directory on the left, and whatever
@@ -106,8 +108,6 @@ static void RememberFolder(const std::string & who, const std::string & folder) 
     s_lastFolders.emplace_back(who, folder);
 }
 static FileFilter _fileFilter;
-static lv_group_t * s_prevEncoderGroup = nullptr;
-static lv_indev_t * s_prevEncoderIndev = nullptr;
 
 // Optional callbacks
 static file_preview_cb_t s_previewCb = nullptr;
@@ -333,15 +333,7 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
     /* The back gesture still climbs to where the caller asked, then closes. */
     s_rootPath = startPath;
 
-    // Remember the previous binding, to restore it on close.
-    static lv_group_t * fe_group = lv_group_create();
-    file_explorer_group = fe_group;
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_prevEncoderIndev = nav;
-        s_prevEncoderGroup = lv_indev_get_group(nav);
-        lv_indev_set_group(nav, fe_group);
-    }
+    file_explorer_group = crosspad_gui::nav_group_open();
 
     // PCT(100) ties to the parent's post-layout box rather than a stale
     // content_height; SCROLLABLE off so children cannot push past the bounds.
@@ -396,13 +388,7 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
         s_rememberAs.clear();
         crosspad_gui::ui_back_remove(s_backToken);
         s_backToken = 0;
-        if (s_prevEncoderIndev) {
-            // Guarded: by the time an app teardown reaches this DELETE, the
-            // group the explorer was opened over is usually already freed.
-            lv_indev_restore_group(s_prevEncoderIndev, s_prevEncoderGroup);
-            s_prevEncoderIndev = nullptr;
-            s_prevEncoderGroup = nullptr;
-        }
+        crosspad_gui::nav_group_close(file_explorer_group);
     }, LV_EVENT_DELETE, NULL);
 
     // Subject for folder title
@@ -419,7 +405,7 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
     const int titleY    = 4;
     const int listY     = 28;
     const int listLR    = 8;
-    const int contW     = lv_obj_get_content_width(cont);
+    const int contW     = cp_unscale(lv_obj_get_content_width(cont));
     const int btnW      = 90;
     const int btnGap    = 12;
     const int btnXOff   = (btnW + btnGap) / 2;
@@ -435,22 +421,22 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
     lv_obj_t * title = lv_label_create(cont);
     lv_label_bind_text(title, &Folder, NULL);
     lv_obj_add_style(title, &styleTitle, 0);
-    lv_obj_set_size(title, titleW, LV_SIZE_CONTENT);
+    lv_obj_set_size(title, CP_S(titleW), LV_SIZE_CONTENT);
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(title, titleX, titleY);
+    lv_obj_set_pos(title, CP_S(titleX), CP_S(titleY));
 
     closeButton = lv_CreateFooterButton(cont, "Close", -btnXOff, [](lv_event_t *) {
         CloseExplorer();
     });
-    lv_obj_set_width(closeButton, btnW);
+    lv_obj_set_width(closeButton, CP_S(btnW));
 
     loadButton = lv_CreateFooterButton(cont, "Load", btnXOff, cb, user_data);
-    lv_obj_set_width(loadButton, btnW);
+    lv_obj_set_width(loadButton, CP_S(btnW));
 
     /* Where the footer actually landed, bottom-aligned in whatever height this
      * parent gave: the lists get what is left above it. */
     lv_obj_update_layout(cont);
-    const int footerTop = lv_obj_get_y(closeButton);
+    const int footerTop = cp_unscale(lv_obj_get_y(closeButton));
     int listH = footerTop - listY - 6;
     if (listH < 48) listH = 48;     // a parent too short to be comfortable still lists
 
@@ -462,8 +448,8 @@ lv_obj_t * lv_CreateFileExplorer(lv_obj_t * parent, FileFilter fileFilter,
         lv_obj_t * list = lv_list_create(cont);
         lv_obj_add_style(list, &styleFileExplorerList, 0);
         lv_obj_add_style(list, &styleFileExplorerScrollbar, LV_PART_SCROLLBAR);
-        lv_obj_set_size(list, paneW, listH);
-        lv_obj_set_pos(list, x, listY);
+        lv_obj_set_size(list, CP_S(paneW), CP_S(listH));
+        lv_obj_set_pos(list, CP_S(x), CP_S(listY));
         /* The theme draws the border after the children, a second pass over the
          * whole list on every refresh, for one pixel of black on a dark
          * screen. */
@@ -532,10 +518,10 @@ static void AttachRow(lv_obj_t * btn, int pane, size_t idx) {
      * is about half the coverage of a 14 px one -- text is what this list
      * spends its time drawing. */
     lv_obj_set_style_text_font(btn, &lv_font_montserrat_10, 0);
-    lv_obj_set_style_pad_ver(btn, 2, 0);
-    lv_obj_set_style_pad_hor(btn, 4, 0);
-    lv_obj_set_style_pad_column(btn, 4, 0);
-    lv_obj_set_height(btn, 18);
+    lv_obj_set_style_pad_ver(btn, CP_S(2), 0);
+    lv_obj_set_style_pad_hor(btn, CP_S(4), 0);
+    lv_obj_set_style_pad_column(btn, CP_S(4), 0);
+    lv_obj_set_height(btn, CP_S(18));
     lv_obj_add_style(btn, &styleFileExplorerEntry, 0);
     lv_obj_add_style(btn, &styleFileExplorerEntrySelected, LV_STATE_FOCUSED);
     lv_obj_add_style(btn, &styleFileExplorerEntrySelected, LV_STATE_FOCUS_KEY);
@@ -956,7 +942,7 @@ static void ItemSelected_cb(lv_event_t * e) {
                     ListDirectory(subFolderPath, subEntries);
                     UpdateFileList();
                 }
-                FocusPane(1);
+                if (!subEntries.empty()) FocusPane(1);   // "empty" is no row to stand on
             } else {
                 EnterFolder(*item);
             }

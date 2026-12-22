@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace {
 
@@ -83,8 +84,8 @@ lv_obj_t * create_segment_meter(lv_obj_t * parent, int32_t height)
 
     lv_obj_t* well = lv_obj_create(parent);
     lv_obj_remove_style_all(well);
-    lv_obj_set_size(well, kSegmentMeterW, height);
-    lv_obj_set_style_radius(well, 2, 0);
+    lv_obj_set_size(well, CP_S(kSegmentMeterW), CP_S(height));
+    lv_obj_set_style_radius(well, CP_S(2), 0);
     lv_obj_set_style_bg_color(well, kWell, 0);
     lv_obj_set_style_bg_opa(well, LV_OPA_COVER, 0);
     lv_obj_remove_flag(well, LV_OBJ_FLAG_SCROLLABLE);
@@ -95,8 +96,8 @@ lv_obj_t * create_segment_meter(lv_obj_t * parent, int32_t height)
         for (int i = 0; i < m->count; ++i) {
             lv_obj_t* seg = lv_obj_create(well);
             lv_obj_remove_style_all(seg);
-            lv_obj_set_pos(seg, 2 + c * 4, height - 2 - i * kSegPitch);
-            lv_obj_set_size(seg, kSegSize, kSegSize);
+            lv_obj_set_pos(seg, CP_S(2 + c * 4), CP_S(height - 2 - i * kSegPitch));
+            lv_obj_set_size(seg, CP_S(kSegSize), CP_S(kSegSize));
             lv_obj_set_style_bg_color(seg, m->db[i] >= -1.0f ? kRed : m->db[i] >= -6.0f ? kAmber : kGreen, 0);
             lv_obj_set_style_bg_opa(seg, LV_OPA_20, 0);
             lv_obj_remove_flag(seg, LV_OBJ_FLAG_CLICKABLE);

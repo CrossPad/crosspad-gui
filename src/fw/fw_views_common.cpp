@@ -17,6 +17,7 @@
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad/net/WifiTypes.hpp"
 #include "fw_text.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 using crosspad_gui::FwNetTab;
 using crosspad_gui::FwUpdaterState;
@@ -125,10 +126,10 @@ static void styles_init(void) {
     }
     lv_style_set_bg_color(&s_tile, kFwCell);
     lv_style_set_bg_opa(&s_tile, LV_OPA_COVER);
-    lv_style_set_radius(&s_tile, kFwRadius);
-    lv_style_set_pad_hor(&s_tile, kTilePad);
-    lv_style_set_outline_width(&s_tileFocused, kFocusRing);
-    lv_style_set_outline_pad(&s_tileFocused, -kFocusRing);
+    lv_style_set_radius(&s_tile, CP_S(kFwRadius));
+    lv_style_set_pad_hor(&s_tile, CP_S(kTilePad));
+    lv_style_set_outline_width(&s_tileFocused, CP_S(kFocusRing));
+    lv_style_set_outline_pad(&s_tileFocused, CP_S(-kFocusRing));
     lv_style_set_outline_color(&s_tileFocused, kFwText);
     lv_style_set_text_font(&s_text, &lv_font_montserrat_10);
     lv_style_set_text_color(&s_text, kFwText);
@@ -138,32 +139,32 @@ static void styles_init(void) {
     lv_style_set_text_color(&s_title, kFwText);
     lv_style_set_text_font(&s_header, &lv_font_montserrat_10);
     lv_style_set_text_color(&s_header, kFwDim);
-    lv_style_set_pad_left(&s_header, kFwPad);   // in line with the page head (fw_page_head)
+    lv_style_set_pad_left(&s_header, CP_S(kFwPad));   // in line with the page head (fw_page_head)
     lv_style_set_text_font(&s_section, &lv_font_montserrat_10);
     lv_style_set_text_color(&s_section, kFwDim);
-    lv_style_set_pad_top(&s_section, kFwPad);
+    lv_style_set_pad_top(&s_section, CP_S(kFwPad));
     lv_style_set_text_font(&s_letter, &lv_font_montserrat_24);
     lv_style_set_text_color(&s_letter, CROSSPAD_THEME_PRIMARY);
     lv_style_set_text_align(&s_letter, LV_TEXT_ALIGN_CENTER);
-    lv_style_set_pad_top(&s_letter, (kIconSide - lv_font_get_line_height(&lv_font_montserrat_24)) / 2);
+    lv_style_set_pad_top(&s_letter, CP_S((kIconSide - cp_unscale(lv_font_get_line_height(&lv_font_montserrat_24))) / 2));
     // Keys: the map's cell, its white focus edge; the main one in the theme colour.
     lv_style_set_bg_color(&s_button, kFwCell);
     lv_style_set_bg_opa(&s_button, LV_OPA_COVER);
-    lv_style_set_radius(&s_button, kFwRadius);
+    lv_style_set_radius(&s_button, CP_S(kFwRadius));
     lv_style_set_text_font(&s_button, &lv_font_montserrat_14);
     lv_style_set_text_color(&s_button, kFwText);
-    lv_style_set_pad_hor(&s_button, kButtonPadH);
+    lv_style_set_pad_hor(&s_button, CP_S(kButtonPadH));
     lv_style_set_border_color(&s_button, kFwText);
     lv_style_set_bg_color(&s_buttonPrimary, CROSSPAD_THEME_PRIMARY);
     lv_style_set_text_color(&s_buttonPrimary, kFwBg);
     lv_style_set_bg_color(&s_buttonPressed, lv_color_lighten(kFwCell, kPressedLighten));
-    lv_style_set_border_width(&s_buttonFocused, kFocusRing);
+    lv_style_set_border_width(&s_buttonFocused, CP_S(kFocusRing));
     lv_style_set_opa(&s_buttonDisabled, LV_OPA_40);
     lv_style_set_bg_color(&s_panel, kFwCell);
     lv_style_set_bg_opa(&s_panel, LV_OPA_COVER);
-    lv_style_set_radius(&s_panel, kFwRadius);
-    lv_style_set_pad_all(&s_panel, kPanelPad);
-    lv_style_set_pad_row(&s_panel, kFwPad / 2);
+    lv_style_set_radius(&s_panel, CP_S(kFwRadius));
+    lv_style_set_pad_all(&s_panel, CP_S(kPanelPad));
+    lv_style_set_pad_row(&s_panel, CP_S(kFwPad / 2));
     s_stylesReady = true;
 }
 
@@ -179,7 +180,7 @@ lv_obj_t* fw_button(lv_obj_t* parent, const char* text, FwButtonKind kind, lv_gr
     else lv_obj_add_style(b, &s_buttonPressed, LV_STATE_PRESSED);
     lv_obj_add_style(b, &s_buttonFocused, LV_STATE_FOCUS_KEY);
     lv_obj_add_style(b, &s_buttonDisabled, LV_STATE_DISABLED);
-    lv_obj_set_size(b, LV_SIZE_CONTENT, kFwButtonH);
+    lv_obj_set_size(b, LV_SIZE_CONTENT, CP_S(kFwButtonH));
     lv_obj_t* l = lv_label_create(b);
     lv_label_set_text(l, text);
     lv_obj_center(l);
@@ -209,10 +210,10 @@ lv_obj_t* fw_stripe(lv_obj_t* parent) {
     lv_obj_remove_style_all(st);
     lv_obj_add_flag(st, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN));
     lv_obj_remove_flag(st, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
-    lv_obj_set_size(st, kFwStripeW, LV_PCT(100));
-    lv_obj_set_style_radius(st, kFwStripeW / 2, 0);
+    lv_obj_set_size(st, CP_S(kFwStripeW), LV_PCT(100));
+    lv_obj_set_style_radius(st, CP_S(kFwStripeW / 2), 0);
     lv_obj_set_style_bg_opa(st, LV_OPA_COVER, 0);
-    lv_obj_align(st, LV_ALIGN_LEFT_MID, -lv_obj_get_style_pad_left(parent, LV_PART_MAIN), 0);
+    lv_obj_align(st, LV_ALIGN_LEFT_MID, CP_S(-cp_unscale(lv_obj_get_style_pad_left(parent, LV_PART_MAIN))), 0);
     return st;
 }
 
@@ -229,7 +230,7 @@ lv_obj_t* fw_page_head(lv_obj_t* parent, const char* title, const char* hint) {
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_remove_flag(row, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
-    lv_obj_set_style_pad_hor(row, kFwPad, 0);
+    lv_obj_set_style_pad_hor(row, CP_S(kFwPad), 0);
     lv_obj_t* t = lv_label_create(row);
     lv_obj_set_style_text_font(t, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(t, kFwText, 0);
@@ -251,9 +252,9 @@ lv_obj_t* fw_tag(lv_obj_t* parent, const char* text, lv_color_t color) {
     lv_obj_set_style_text_color(l, color, 0);
     lv_obj_set_style_bg_color(l, color, 0);
     lv_obj_set_style_bg_opa(l, kTagFillOpa, 0);
-    lv_obj_set_style_radius(l, kFwRadius, 0);
-    lv_obj_set_style_pad_hor(l, kTagPadH, 0);
-    lv_obj_set_style_pad_ver(l, kTagPadV, 0);
+    lv_obj_set_style_radius(l, CP_S(kFwRadius), 0);
+    lv_obj_set_style_pad_hor(l, CP_S(kTagPadH), 0);
+    lv_obj_set_style_pad_ver(l, CP_S(kTagPadV), 0);
     lv_label_set_text(l, text);
     return l;
 }
@@ -272,6 +273,7 @@ static void drop_icon(TileState* st) {
     st->ticket = 0;
     if (st->icon) {
         lv_image_set_src(st->img, nullptr);   // detached before the buffer can go
+        cp_image_scale(st->img);
         fw_icons_release(st->icon);
         st->icon = nullptr;
     }
@@ -297,38 +299,38 @@ static void tile_create(lv_obj_t* tile, void*) {
     lv_obj_add_style(tile, &s_tileFocused, LV_STATE_FOCUSED);
     st->index = kNoIndex;
     st->img = lv_image_create(tile);   // child 0: state_of() finds the state here
-    lv_obj_set_size(st->img, kIconSide, kIconSide);
-    lv_obj_align(st->img, LV_ALIGN_LEFT_MID, kTilePad, 0);
+    lv_obj_set_size(st->img, CP_S(kIconSide), CP_S(kIconSide));
+    lv_obj_align(st->img, LV_ALIGN_LEFT_MID, CP_S(kTilePad), 0);
     lv_obj_add_flag(st->img, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_user_data(st->img, st);
     st->letter = lv_label_create(tile);
     lv_obj_add_style(st->letter, &s_letter, 0);
-    lv_obj_set_size(st->letter, kIconSide, kIconSide);
-    lv_obj_align(st->letter, LV_ALIGN_LEFT_MID, kTilePad, 0);
+    lv_obj_set_size(st->letter, CP_S(kIconSide), CP_S(kIconSide));
+    lv_obj_align(st->letter, LV_ALIGN_LEFT_MID, CP_S(kTilePad), 0);
     lv_label_set_text(st->letter, "");
     st->name = lv_label_create(tile);
     lv_obj_add_style(st->name, &s_title, 0);
-    lv_obj_align(st->name, LV_ALIGN_TOP_LEFT, kTextX, kNameY);
+    lv_obj_align(st->name, LV_ALIGN_TOP_LEFT, CP_S(kTextX), CP_S(kNameY));
     st->meta = lv_label_create(tile);
     lv_obj_add_style(st->meta, &s_dim, 0);
-    lv_obj_align(st->meta, LV_ALIGN_TOP_LEFT, kTextX, kMetaY);
+    lv_obj_align(st->meta, LV_ALIGN_TOP_LEFT, CP_S(kTextX), CP_S(kMetaY));
     // One line each, cut with dots: a long name must not wrap over the version.
     lv_label_set_long_mode(st->name, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(st->name, LV_PCT(kTextW), lv_font_get_line_height(&lv_font_montserrat_14));
+    lv_obj_set_size(st->name, LV_PCT(kTextW), CP_S(cp_unscale(lv_font_get_line_height(&lv_font_montserrat_14))));
     lv_label_set_text(st->name, "");
     lv_label_set_long_mode(st->meta, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(st->meta, LV_PCT(kTextW), lv_font_get_line_height(&lv_font_montserrat_10));
+    lv_obj_set_size(st->meta, LV_PCT(kTextW), CP_S(cp_unscale(lv_font_get_line_height(&lv_font_montserrat_10))));
     lv_label_set_text(st->meta, "");
     st->note = lv_label_create(tile);
     lv_obj_add_style(st->note, &s_dim, 0);
     lv_obj_set_style_text_color(st->note, CROSSPAD_THEME_PRIMARY, 0);
-    lv_obj_align(st->note, LV_ALIGN_TOP_LEFT, kTextX, kNoteY);
+    lv_obj_align(st->note, LV_ALIGN_TOP_LEFT, CP_S(kTextX), CP_S(kNoteY));
     lv_label_set_long_mode(st->note, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(st->note, LV_PCT(kTextW), lv_font_get_line_height(&lv_font_montserrat_10));
+    lv_obj_set_size(st->note, LV_PCT(kTextW), CP_S(cp_unscale(lv_font_get_line_height(&lv_font_montserrat_10))));
     lv_label_set_text(st->note, "");
     lv_obj_add_flag(st->note, LV_OBJ_FLAG_HIDDEN);
     st->stripe = fw_stripe(tile);
-    lv_obj_set_height(st->stripe, kTileH - 2 * kTilePad);
+    lv_obj_set_height(st->stripe, CP_S(kTileH - 2 * kTilePad));
     lv_obj_add_event_cb(tile, tile_deleted_cb, LV_EVENT_DELETE, nullptr);
 }
 
@@ -348,7 +350,7 @@ lv_obj_t* fw_grid_create(lv_obj_t* parent, lv_group_t* group, crosspad_gui::Tile
     cfg.create = tile_create;
     cfg.unused = tile_unused;
     lv_obj_t* grid = crosspad_gui::ui_tile_grid_create(parent, group, cfg);
-    lv_obj_set_size(grid, LV_PCT(100), LV_MAX(height, kTileH));
+    lv_obj_set_size(grid, LV_PCT(100), CP_S(LV_MAX(height, kTileH)));
     return grid;
 }
 
@@ -370,8 +372,8 @@ void fw_tile_show(lv_obj_t* tile, uint32_t index, const FwTileView& v) {
     if (lv_obj_has_flag(st->note, LV_OBJ_FLAG_HIDDEN) == note) {   // a refill that keeps the layout moves nothing
         if (note) lv_obj_remove_flag(st->note, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(st->note, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_align(st->name, LV_ALIGN_TOP_LEFT, kTextX, note ? kNameNoteY : kNameY);
-        lv_obj_align(st->meta, LV_ALIGN_TOP_LEFT, kTextX, note ? kMetaNoteY : kMetaY);
+        lv_obj_align(st->name, LV_ALIGN_TOP_LEFT, CP_S(kTextX), CP_S(note ? kNameNoteY : kNameY));
+        lv_obj_align(st->meta, LV_ALIGN_TOP_LEFT, CP_S(kTextX), CP_S(note ? kMetaNoteY : kMetaY));
     }
     fw_stripe_set(st->stripe, v.edge != FwEdge::None, v.edge == FwEdge::Warn ? kFwWarn : CROSSPAD_THEME_PRIMARY);
     const lv_opa_t opa = v.dim ? LV_OPA_50 : LV_OPA_COVER;
@@ -391,6 +393,7 @@ static void icon_done(const lv_image_dsc_t* icon, void* user) {
     }
     st->icon = icon;
     lv_image_set_src(st->img, icon);
+    cp_image_scale(st->img);
     lv_obj_remove_flag(st->img, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(st->letter, LV_OBJ_FLAG_HIDDEN);
 }

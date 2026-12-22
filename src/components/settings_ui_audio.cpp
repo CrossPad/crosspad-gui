@@ -15,6 +15,7 @@
 #include "crosspad/audio/IAudioBuffer.hpp"
 
 #include <cstdio>
+#include "crosspad-gui/design/cp_scale.h"
 
 using namespace crosspad;
 
@@ -357,7 +358,7 @@ void settings_detail::cat_build_audio(lv_obj_t * parent, lv_group_t * group) {
         audio_buffer_options(*ab, options, sizeof(options));
         s_audioBufferDd = row_dropdown(settings_row_dropdown(parent, group, "Buffer", options,
                                                              &s_audioBufferIdx, audio_buffer_cb));
-        if (s_audioBufferDd) lv_obj_set_width(s_audioBufferDd, 120);
+        if (s_audioBufferDd) lv_obj_set_width(s_audioBufferDd, CP_S(120));
         settings_section_header(parent, "Engine (restart required)");
     } else {
         settings_section_header(parent, "Engine (restart required)");
@@ -450,7 +451,7 @@ void settings_detail::cat_build_usb(lv_obj_t * parent, lv_group_t * group) {
                                                 &s_usbModeIdx, usb_mode_cb);
     // The shared 90 px default clips both labels, and a mode you cannot read
     // is the reason this row exists.
-    if (lv_obj_t * dd = row_dropdown(mode_row)) lv_obj_set_width(dd, 140);
+    if (lv_obj_t * dd = row_dropdown(mode_row)) lv_obj_set_width(dd, CP_S(140));
 
     settings_row_info(parent, "Active", s->usbAudioEnabled ? "MIDI + Audio (UAC2)"
                                                            : "MIDI + Serial (CDC)");

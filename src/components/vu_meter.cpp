@@ -6,6 +6,7 @@
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include <atomic>
 #include <cmath>
+#include "crosspad-gui/design/cp_scale.h"
 
 // ── Audio level storage (set via crosspad_gui::vu_set_levels) ────────────────
 static int16_t s_audio_max[2] = {0, 0};
@@ -79,35 +80,35 @@ lv_obj_t * create_vu_meter(lv_obj_t * parent, int width, int height) {
     lv_obj_set_size(cont, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_all(cont, 0, 0);
-    lv_obj_set_style_pad_column(cont, 2, 0);
+    lv_obj_set_style_pad_column(cont, CP_S(2), 0);
 
     lv_obj_t * barL = lv_bar_create(cont);
     lv_obj_set_style_radius(barL, 0, 0);
-    lv_obj_set_size(barL, width, height);
+    lv_obj_set_size(barL, CP_S(width), CP_S(height));
     lv_bar_set_range(barL, 0, height);
     lv_bar_set_value(barL, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(barL, lv_color_hex(0x202020), LV_PART_MAIN);
-    lv_obj_set_style_border_width(barL, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_width(barL, CP_S(1), LV_PART_MAIN);
     lv_obj_set_style_border_color(barL, lv_color_hex(0x404040), LV_PART_MAIN);
 
     lv_obj_t * barR = lv_bar_create(cont);
     lv_obj_set_style_radius(barR, 0, 0);
-    lv_obj_set_size(barR, width, height);
+    lv_obj_set_size(barR, CP_S(width), CP_S(height));
     lv_bar_set_range(barR, 0, height);
     lv_bar_set_value(barR, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(barR, lv_color_hex(0x202020), LV_PART_MAIN);
-    lv_obj_set_style_border_width(barR, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_width(barR, CP_S(1), LV_PART_MAIN);
     lv_obj_set_style_border_color(barR, lv_color_hex(0x404040), LV_PART_MAIN);
 
     lv_obj_t * peakL = lv_obj_create(barL);
-    lv_obj_set_size(peakL, width - 2, 2);
+    lv_obj_set_size(peakL, CP_S(width - 2), CP_S(2));
     lv_obj_set_style_bg_color(peakL, lv_color_hex(0xFF0000), 0);
     lv_obj_set_style_border_width(peakL, 0, 0);
     lv_obj_set_style_radius(peakL, 0, 0);
     lv_obj_add_flag(peakL, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t * peakR = lv_obj_create(barR);
-    lv_obj_set_size(peakR, width - 2, 2);
+    lv_obj_set_size(peakR, CP_S(width - 2), CP_S(2));
     lv_obj_set_style_bg_color(peakR, lv_color_hex(0xFF0000), 0);
     lv_obj_set_style_border_width(peakR, 0, 0);
     lv_obj_set_style_radius(peakR, 0, 0);
@@ -119,7 +120,7 @@ lv_obj_t * create_vu_meter(lv_obj_t * parent, int width, int height) {
         lv_obj_t * barL = lv_obj_get_child(cont, 0);
         lv_obj_t * barR = lv_obj_get_child(cont, 1);
 
-        int barHeight = lv_obj_get_height(barL);
+        int barHeight = cp_unscale(lv_obj_get_height(barL));
 
         int16_t levelL = int16toLogScale(s_audio_max[0], barHeight);
         int16_t levelR = int16toLogScale(s_audio_max[1], barHeight);
@@ -162,7 +163,7 @@ lv_obj_t * create_vu_meter(lv_obj_t * parent, int width, int height) {
         }
         if (vuState.peakL > 2) {
             int yPos = barHeight - vuState.peakL;
-            lv_obj_set_pos(peakIndicatorL, 1, yPos);
+            lv_obj_set_pos(peakIndicatorL, CP_S(1), CP_S(yPos));
             lv_obj_clear_flag(peakIndicatorL, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(peakIndicatorL, LV_OBJ_FLAG_HIDDEN);
@@ -178,7 +179,7 @@ lv_obj_t * create_vu_meter(lv_obj_t * parent, int width, int height) {
         }
         if (vuState.peakR > 2) {
             int yPos = barHeight - vuState.peakR;
-            lv_obj_set_pos(peakIndicatorR, 1, yPos);
+            lv_obj_set_pos(peakIndicatorR, CP_S(1), CP_S(yPos));
             lv_obj_clear_flag(peakIndicatorR, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(peakIndicatorR, LV_OBJ_FLAG_HIDDEN);

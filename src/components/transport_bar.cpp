@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/transport_bar.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include "crosspad-gui/components/metronome_popup.h"
 #include "crosspad-gui/components/mode_overlay.h"
@@ -17,6 +18,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/design/cp_shapes.h"
+#include "crosspad-gui/design/cp_style.h"
 
 namespace crosspad_gui {
 
@@ -28,6 +32,15 @@ namespace {
  *   36 tall at y 2; the transport keys stay 38 wide. */
 
 constexpr int32_t TB_H   = TRANSPORT_BAR_HEIGHT;   // 40
+/* The design's width. A wider panel (the simulator's 16:9 fullscreen)
+ * stretches every tile by its width over this; at 320 nothing moves. */
+constexpr int32_t kDesignW = 320;
+static int32_t s_bar_w = kDesignW;
+
+/// A design x on the bar as it is drawn.
+static int32_t bx(int32_t x) { return x * s_bar_w / kDesignW; }
+/// The drawn width of a design span starting at @p x.
+static int32_t bw(int32_t x, int32_t w) { return bx(x + w) - bx(x); }
 constexpr int32_t TILE_Y = 2;
 constexpr int32_t TILE_H = 36;
 constexpr int32_t TILE_R = 6;
@@ -43,6 +56,18 @@ constexpr int32_t TILE_R = 6;
 
 constexpr lv_opa_t kWash    = 36;   // an idle tile: 14 % ink
 constexpr int32_t  kBatFill = 12;   // the battery's inside: 18 wide, a 1 px outline and 2 px in
+
+/* The play triangle above scale 1, and the bolt of a battery on mains; the
+ * bolt's scale 1 form is kBoltRows. */
+constexpr cp_point_t kPlayShape[] = { {0, 0}, {14, 8}, {0, 16} };
+constexpr cp_point_t kBoltShape[] = { {4.6f, 0}, {0, 4.8f}, {3.2f, 4.8f},
+                                      {1.8f, 3.2f}, {5, 3.2f}, {0.4f, 8} };
+struct BoltRow { int8_t x, w; };
+constexpr BoltRow kBoltRows[] = { {3, 2}, {2, 2}, {1, 2}, {0, 5}, {0, 5}, {2, 2}, {1, 2}, {0, 2} };
+
+/// What the battery's place shows: the board's cell, a cell on mains (with a
+/// bolt), or no cell at all ("AC").
+enum class BatLook : uint8_t { Cell, CellOnMains, Mains };
 constexpr lv_opa_t kPressed = 72;   // a finger on it: 28 %
 
 /* In the encoder's order, left to right; the VOICES + battery tile (T.bat)
@@ -78,7 +103,9 @@ struct {
     lv_obj_t * mt_bob = nullptr;
     lv_obj_t * vox = nullptr;
     lv_obj_t * cpu = nullptr;          ///< the render's load over the voices ("VOICES" where none is measured)
-    lv_obj_t * bat_fill = nullptr;
+    lv_obj_t * bat_fill = nullptr;    ///< null while the look is Mains
+    lv_obj_t * bat_row = nullptr;     ///< holds the battery, rebuilt when the look changes
+    BatLook    bat_look = BatLook::Cell;
     lv_obj_t * bat = nullptr;         ///< VOICES + battery: the encoder's way to the status icons
     lv_obj_t * loading = nullptr;
     lv_obj_t * status_bar = nullptr;
@@ -147,9 +174,9 @@ lv_obj_t * box(lv_obj_t * p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t
 {
     lv_obj_t * o = lv_obj_create(p);
     lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
-    lv_obj_set_style_radius(o, r, 0);
+    lv_obj_set_pos(o, CP_S(x), CP_S(y));
+    lv_obj_set_size(o, CP_S(w), CP_S(h));
+    lv_obj_set_style_radius(o, CP_S(r), 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
     return o;
@@ -175,8 +202,21 @@ lv_obj_t * label(lv_obj_t * p, const lv_font_t * f, const char * t)
 lv_obj_t * line(lv_obj_t * p, const lv_point_precise_t * pts, uint32_t n, int32_t w)
 {
     lv_obj_t * l = lv_line_create(p);
-    lv_line_set_points(l, pts, n);
-    lv_obj_set_style_line_width(l, w, 0);
+    if (cp_ui_scale() == 1.0f) {
+        lv_line_set_points(l, pts, n);
+    } else {
+        // The design's points at the UI scale, owned by the line.
+        lv_point_precise_t * s = (lv_point_precise_t *)lv_malloc(n * sizeof(*s));
+        for (uint32_t i = 0; i < n; i++) {
+            s[i].x = cp_s((int32_t)pts[i].x);
+            s[i].y = cp_s((int32_t)pts[i].y);
+        }
+        lv_line_set_points_mutable(l, s, n);
+        lv_obj_add_event_cb(l, [](lv_event_t * e) {
+            lv_free(lv_line_get_points_mutable((lv_obj_t *)lv_event_get_target(e)));
+        }, LV_EVENT_DELETE, nullptr);
+    }
+    lv_obj_set_style_line_width(l, CP_S(w), 0);
     lv_obj_set_style_line_rounded(l, true, 0);
     lv_obj_set_style_line_color(l, INK, 0);
     lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
@@ -205,9 +245,9 @@ void set_fitted(lv_obj_t * l, const char * text, int32_t room, const lv_font_t *
     lv_point_t sz;
     const int32_t ls = lv_obj_get_style_text_letter_space(l, LV_PART_MAIN);
     lv_text_get_size(&sz, text, big, ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const lv_font_t * f = sz.x <= room ? big : small;
+    const lv_font_t * f = cp_unscale(sz.x) <= room ? big : small;
     if (lv_obj_get_style_text_font(l, LV_PART_MAIN) != f) lv_obj_set_style_text_font(l, f, 0);
-    if (strcmp(lv_label_get_text(l), text) != 0) lv_label_set_text(l, text);
+    cp_label_text(l, text);
 }
 
 void press(uint8_t b)
@@ -266,15 +306,17 @@ void ev_cb(lv_event_t * e)
     if (code == LV_EVENT_SHORT_CLICKED) press(b);
 }
 
+/// Ink outside, white inside: one of them reads on the bar's colour, the
+/// other on a key that is on, which is ink itself.
+void bar_focus_ring(lv_obj_t * o) { nav_focus_ring(o, INK, lv_color_white(), 0); }
+
 /// A key tile: an ink wash, darker under a finger, a ring under the encoder.
 lv_obj_t * tile(uint8_t id, int32_t x, int32_t w)
 {
-    lv_obj_t * o = box(T.bar, x, TILE_Y, w, TILE_H, TILE_R);
+    lv_obj_t * o = box(T.bar, bx(x), TILE_Y, bw(x, w), TILE_H, TILE_R);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, 2, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(o);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     /* A finger on a key must not take the encoder off the screen: the next
      * power click would then only hand the focus back (powerBack()'s
@@ -298,6 +340,8 @@ lv_obj_t * tile(uint8_t id, int32_t x, int32_t w)
 // grid follow it.
 
 void paint_value(uint8_t id);
+void paint_battery();
+void build_battery(BatLook look);
 void paint_readouts();
 
 bool begin_edit(uint8_t id)
@@ -389,14 +433,12 @@ lv_obj_t * value_tile(uint8_t id, int32_t x, int32_t w)
 {
     lv_obj_t * o = lv_CreateEditableButton(T.bar);
     lv_obj_remove_style_all(o);
-    lv_obj_set_pos(o, x, TILE_Y);
-    lv_obj_set_size(o, w, TILE_H);
-    lv_obj_set_style_radius(o, TILE_R, 0);
+    lv_obj_set_pos(o, CP_S(bx(x)), CP_S(TILE_Y));
+    lv_obj_set_size(o, CP_S(bw(x, w)), CP_S(TILE_H));
+    lv_obj_set_style_radius(o, CP_S(TILE_R), 0);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, 2, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(o);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(o, value_cb, LV_EVENT_FOCUSED, (void *)(uintptr_t)id);
@@ -492,6 +534,9 @@ void repaint()
     } else {
         lv_obj_remove_flag(T.play_tri, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(T.play_sq, LV_OBJ_FLAG_HIDDEN);
+        /* The drawn triangle's colour; the columns at scale 1 are painted one
+         * by one. */
+        if (lv_obj_get_child_count(T.play_tri) == 0) lv_obj_set_style_bg_color(T.play_tri, pfg, 0);
         uint32_t n = lv_obj_get_child_count(T.play_tri);
         for (uint32_t i = 0; i < n; i++) fill(lv_obj_get_child(T.play_tri, i), pfg, LV_OPA_COVER);
     }
@@ -499,7 +544,7 @@ void repaint()
     paint_metro();
 
     static const char * const kWord[] = {"STOP", "COUNT", "PLAY", "REC"};
-    lv_label_set_text(T.pos_l, T.dub_on ? "DUB" : kWord[(uint8_t)T.st]);
+    cp_label_text(T.pos_l, T.dub_on ? "DUB" : kWord[(uint8_t)T.st]);
 
     paint_value(B_BPM);
     paint_value(B_POS);
@@ -524,24 +569,25 @@ void paint_readouts()
          * thing that had one. */
         snprintf(buf, sizeof(buf), "--");
     }
-    set_fitted(T.bpm_v, buf, lv_obj_get_width(T.btn[B_BPM]) - 2, F14, F10);
+    set_fitted(T.bpm_v, buf, cp_unscale(lv_obj_get_width(T.btn[B_BPM])) - 2, F14, F10);
 
     const crosspad::TransportPos p = crosspad::transportPosition();
     snprintf(buf, sizeof(buf), "%u.%u", (unsigned)p.bar, (unsigned)p.beat);
-    set_fitted(T.pos_v, buf, lv_obj_get_width(T.btn[B_POS]) - 2, F16, F14);
+    set_fitted(T.pos_v, buf, cp_unscale(lv_obj_get_width(T.btn[B_POS])) - 2, F16, F14);
 
     /* Sounding / the kit's ceiling. Dim with nothing sounding, and inverted
      * -- an ink chip, the number in the bar colour -- at the ceiling, because
      * the next hit steals a voice and the player should know before it is
      * heard. "--" with no kit in an engine. */
     const VoiceMeter vm = getGuiPlatform().getVoiceMeter();
-    const bool full = vm.limit != 0 && (vm.full || vm.active >= vm.limit);
-    if (vm.limit == 0) snprintf(buf, sizeof(buf), "--");
-    else               snprintf(buf, sizeof(buf), "%u/%u", (unsigned)vm.active, (unsigned)vm.limit);
-    if (strcmp(lv_label_get_text(T.vox), buf) != 0) lv_label_set_text(T.vox, buf);
-    lv_obj_set_style_text_opa(T.vox, (vm.limit != 0 && vm.active == 0) ? LV_OPA_50 : LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_opa(T.vox, full ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_color(T.vox, full ? bar_color() : INK, 0);
+    const bool full = !vm.unlimited && vm.limit != 0 && (vm.full || vm.active >= vm.limit);
+    if (vm.unlimited)       snprintf(buf, sizeof(buf), "%u", (unsigned)vm.active);
+    else if (vm.limit == 0) snprintf(buf, sizeof(buf), "--");
+    else                    snprintf(buf, sizeof(buf), "%u/%u", (unsigned)vm.active, (unsigned)vm.limit);
+    cp_label_text(T.vox, buf);
+    cp_style_num(T.vox, LV_STYLE_TEXT_OPA, ((vm.unlimited || vm.limit != 0) && vm.active == 0) ? LV_OPA_50 : LV_OPA_COVER);
+    cp_style_num(T.vox, LV_STYLE_BG_OPA, full ? LV_OPA_COVER : LV_OPA_TRANSP);
+    cp_style_color(T.vox, LV_STYLE_TEXT_COLOR, full ? bar_color() : INK);
 
     /* The render's load over the voices: what a pass averages of its block.
      * An ink chip, amber from 75 % -- at 85 % the engines stop adding voices
@@ -554,21 +600,90 @@ void paint_readouts()
         s_cpu_overruns = dl.overruns;
         const bool late = s_cpu_late_at && lv_tick_elaps(s_cpu_late_at) < kCpuLateMs;
         snprintf(buf, sizeof(buf), "CPU %u%%", (unsigned)s_cpu_pct);
-        if (strcmp(lv_label_get_text(T.cpu), buf) != 0) lv_label_set_text(T.cpu, buf);
+        cp_label_text(T.cpu, buf);
         const bool red = late || s_cpu_pct >= 90;
         const bool amber = !red && s_cpu_pct >= 75;
-        lv_obj_set_style_bg_opa(T.cpu, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_text_color(T.cpu, red ? C_RED : amber ? C_AMB : INK, 0);
+        cp_style_num(T.cpu, LV_STYLE_BG_OPA, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP);
+        cp_style_color(T.cpu, LV_STYLE_TEXT_COLOR, red ? C_RED : amber ? C_AMB : INK);
     }
 
-    /* The battery: up to kBatFill px of fill inside an 18 x 8 outline, red
-     * when low. */
+    paint_battery();
+}
+
+/// A box of the battery's glyph, in ink.
+lv_obj_t * ink(lv_obj_t * parent, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r)
+{
+    lv_obj_t * o = box(parent, x, y, w, h, r);
+    fill(o, INK, LV_OPA_COVER);
+    return o;
+}
+
+/// The battery for @p look, and the room the two lines above it leave. A look
+/// other than Cell exists only where the platform says where its power comes
+/// from.
+void build_battery(BatLook look)
+{
+    T.bat_look = look;
+    T.bat_fill = nullptr;
+    lv_obj_clean(T.bat_row);
+
+    /* The AC outline is 3 px taller than the cell's, taken from the air around
+     * the lines above. Above scale 1 the lines are held to the bitmap fonts'
+     * heights: the scaled TrueType face's are taller, and the column would
+     * push the battery out of the tile. */
+    const bool mains = look == BatLook::Mains;
+    const bool scaled = cp_ui_scale() > 1.0f;
+    lv_obj_set_height(T.cpu, mains || scaled ? CP_S(10) : LV_SIZE_CONTENT);
+    lv_obj_set_height(T.vox, mains ? CP_S(scaled ? 13 : 14) : scaled ? CP_S(15) : LV_SIZE_CONTENT);
+
+    /* Clear of the taller outline. A build without the 12 px face takes the 10. */
+#if LV_FONT_MONTSERRAT_12
+    lv_obj_set_style_text_font(T.vox, mains ? &lv_font_montserrat_12 : F14, 0);
+#else
+    lv_obj_set_style_text_font(T.vox, mains ? F10 : F14, 0);
+#endif
+    if (mains) {
+        lv_obj_set_size(T.bat_row, CP_S(20), CP_S(11));
+        cp_ac_battery_create(T.bat_row, INK);
+        return;
+    }
+
+    const int32_t x = look == BatLook::CellOnMains ? 7 : 0;
+    lv_obj_set_size(T.bat_row, CP_S(x + 20), CP_S(8));
+    if (look == BatLook::CellOnMains) {
+        if (scaled) {
+            lv_obj_t * b = cp_triangles_create(T.bat_row, 5, 8, kBoltShape, 2);
+            lv_obj_set_style_bg_color(b, INK, 0);
+        } else {
+            for (int y = 0; y < 8; y++) ink(T.bat_row, kBoltRows[y].x, y, kBoltRows[y].w, 1, 0);
+        }
+    }
+    lv_obj_t * bat = box(T.bat_row, x, 0, 18, 8, 2);
+    lv_obj_set_style_border_width(bat, CP_S(1), 0);
+    lv_obj_set_style_border_color(bat, INK, 0);
+    T.bat_fill = ink(bat, 2, 2, kBatFill, 4, 1);
+    /* Its y counts from inside the outline, which leaves the fill 2 px of air
+     * above and none below: with pixels to spare it sits in the middle. */
+    if (scaled) lv_obj_align(T.bat_fill, LV_ALIGN_LEFT_MID, CP_S(1), 0);
+    ink(T.bat_row, x + 18, 2, 2, 4, 1);
+}
+
+/// The battery: up to kBatFill px of fill inside an 18 x 8 outline, red when
+/// low; "AC" in a taller one where there is no cell.
+void paint_battery()
+{
+    const PowerSource src = getGuiPlatform().getPowerSource();
+    const BatLook look = src.noBattery ? BatLook::Mains
+                       : src.external  ? BatLook::CellOnMains : BatLook::Cell;
+    if (look != T.bat_look) build_battery(look);
+    if (!T.bat_fill) return;
+
     uint8_t pct = platformStatus().batteryPct;
     if (pct > 100) pct = 100;
     int32_t w = (kBatFill * (int32_t)pct) / 100;
     if (w < 1) w = 1;
-    if (lv_obj_get_width(T.bat_fill) != w) lv_obj_set_width(T.bat_fill, w);
-    lv_obj_set_style_bg_color(T.bat_fill, pct < 15 ? C_RED : INK, 0);
+    if (cp_unscale(lv_obj_get_width(T.bat_fill)) != w) lv_obj_set_width(T.bat_fill, CP_S(w));
+    cp_style_color(T.bat_fill, LV_STYLE_BG_COLOR, pct < 15 ? C_RED : INK);
 }
 
 BarState bar_state_from(crosspad::TransportState s)
@@ -610,12 +725,6 @@ lv_obj_t * last_not_ours(lv_group_t * g)
     return last;
 }
 
-lv_group_t * nav_group()
-{
-    lv_indev_t * nav = getGuiPlatform().getNavigationEncoder();
-    return nav ? lv_indev_get_group(nav) : nullptr;
-}
-
 /// Put the keys in the group the encoder is on, appended, so every screen
 /// keeps its own navigation order and gains the transport at its end. With
 /// the status icons on screen the status bar's arrow takes their place: the
@@ -642,6 +751,9 @@ void join_current_group()
      * an app would open with its focus on the transport instead of its own
      * first control. */
     if (lv_group_get_obj_count(g) == 0) return;
+    /* A window over the whole display covers the bar: no key of it could be
+     * seen, or tapped. */
+    if (!transportbar_reached()) return;
 
     for (uint8_t i = 0; i < B_COUNT; i++) {
         if (T.btn[i]) lv_group_add_obj(g, T.btn[i]);
@@ -749,7 +861,7 @@ void row_scroll_cb(lv_event_t * e)
         }
         return;
     }
-    set_page(lv_obj_get_scroll_x(T.row) > lv_obj_get_width(T.row) / 2);
+    set_page(cp_unscale(lv_obj_get_scroll_x(T.row)) > cp_unscale(lv_obj_get_width(T.row)) / 2);
 }
 
 void bar_delete_cb(lv_event_t *)
@@ -787,9 +899,13 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
      * touch_gesture's sideways back/forward swipe, which it would otherwise
      * be: that veto is any horizontally scrollable ancestor with somewhere
      * to go. */
+    lv_obj_update_layout(parent);
+    s_bar_w = cp_unscale(lv_obj_get_content_width(parent));
+    if (s_bar_w < kDesignW) s_bar_w = kDesignW;
+
     T.row = lv_obj_create(parent);
     lv_obj_remove_style_all(T.row);
-    lv_obj_set_size(T.row, 320, TB_H);
+    lv_obj_set_size(T.row, CP_S(s_bar_w), CP_S(TB_H));
     lv_obj_set_flex_flow(T.row, LV_FLEX_FLOW_ROW);
     lv_obj_set_scroll_dir(T.row, LV_DIR_HOR);
     lv_obj_set_scroll_snap_x(T.row, LV_SCROLL_SNAP_START);
@@ -798,13 +914,13 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_add_event_cb(T.row, row_scroll_cb, LV_EVENT_SCROLL_BEGIN, nullptr);
     lv_obj_add_event_cb(T.row, row_scroll_cb, LV_EVENT_SCROLL_END, nullptr);
 
-    T.bar = box(T.row, 0, 0, 320, TB_H, 0);
+    T.bar = box(T.row, 0, 0, s_bar_w, TB_H, 0);
     lv_obj_set_style_bg_opa(T.bar, LV_OPA_COVER, 0);
     lv_obj_add_event_cb(T.bar, bar_delete_cb, LV_EVENT_DELETE, nullptr);
 
     /* BPM */
     T.bpm_v = stack(value_tile(B_BPM, 2, 40), "BPM", F14, nullptr);
-    lv_obj_set_style_text_letter_space(T.bpm_v, -1, 0);
+    lv_obj_set_style_text_letter_space(T.bpm_v, CP_S(-1), 0);
 
     /* POS: the state word over bar.beat */
     T.pos_v = stack(value_tile(B_POS, 44, 38), "STOP", F16, &T.pos_l);
@@ -815,7 +931,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_center(grid);
     for (int i = 0; i < 4; i++) {
         lv_obj_t * s = box(grid, (i % 2) * 12, (i / 2) * 12, 9, 9, 2);
-        lv_obj_set_style_border_width(s, 2, 0);
+        lv_obj_set_style_border_width(s, CP_S(2), 0);
         lv_obj_set_style_border_color(s, INK, 0);
         T.mode_sq[i] = s;
     }
@@ -824,29 +940,33 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_t * r = tile(B_REC, 124, 38);
     T.rec_dot = box(r, 0, 0, 16, 16, LV_RADIUS_CIRCLE);
     lv_obj_center(T.rec_dot);
-    lv_obj_set_style_border_width(T.rec_dot, 2, 0);
+    lv_obj_set_style_border_width(T.rec_dot, CP_S(2), 0);
     lv_obj_set_style_border_color(T.rec_dot, INK, 0);
 
     /* DUB: an open ring and a filled dot -- a layer on what is there --
      * over the word */
     lv_obj_t * d = tile(B_DUB, 164, 38);
     lv_obj_t * dg = box(d, 0, 0, 20, 11, 0);
-    lv_obj_align(dg, LV_ALIGN_CENTER, 0, -6);
+    lv_obj_align(dg, LV_ALIGN_CENTER, 0, CP_S(-6));
     T.dub_ring = box(dg, 1, 1, 9, 9, LV_RADIUS_CIRCLE);
-    lv_obj_set_style_border_width(T.dub_ring, 2, 0);
+    lv_obj_set_style_border_width(T.dub_ring, CP_S(2), 0);
     T.dub_dot = box(dg, 10, 1, 9, 9, LV_RADIUS_CIRCLE);
     T.dub_l = label(d, F10, "DUB");
-    lv_obj_align(T.dub_l, LV_ALIGN_CENTER, 0, 7);
+    lv_obj_align(T.dub_l, LV_ALIGN_CENTER, 0, CP_S(7));
 
     /* PLAY / STOP: a 14 x 16 triangle of 1 px columns, or a 13 px square */
     lv_obj_t * p = tile(B_PLAY, 204, 38);
-    T.play_tri = box(p, 0, 0, 14, 16, 0);
-    lv_obj_align(T.play_tri, LV_ALIGN_CENTER, 2, 0);
-    for (int x = 0; x < 14; x++) {
-        int32_t h = 16 - (x * 16) / 14;
-        if (h < 2) h = 2;
-        box(T.play_tri, x, (16 - h) / 2, 1, h, 0);
+    if (cp_ui_scale() > 1.0f) {
+        T.play_tri = cp_triangles_create(p, 14, 16, kPlayShape, 1);
+    } else {
+        T.play_tri = box(p, 0, 0, 14, 16, 0);
+        for (int x = 0; x < 14; x++) {
+            int32_t h = 16 - (x * 16) / 14;
+            if (h < 2) h = 2;
+            box(T.play_tri, x, (16 - h) / 2, 1, h, 0);
+        }
     }
+    lv_obj_align(T.play_tri, LV_ALIGN_CENTER, CP_S(2), 0);
     T.play_sq = box(p, 0, 0, 13, 13, 2);
     lv_obj_center(T.play_sq);
 
@@ -866,12 +986,10 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
      * battery under it. A tap, or the encoder's click -- it is the last key
      * in the rotation -- swaps in the status bar. A tap must not take the
      * encoder's focus off the screen with it. */
-    T.bat = box(T.bar, 274, TILE_Y, 44, TILE_H, TILE_R);
+    T.bat = box(T.bar, bx(274), TILE_Y, bw(274, 44), TILE_H, TILE_R);
     fill(T.bat, INK, kWash);
     lv_obj_set_style_bg_opa(T.bat, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(T.bat, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(T.bat, 2, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(T.bat, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(T.bat);
     lv_obj_add_flag(T.bat, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(T.bat, LV_OBJ_FLAG_CLICK_FOCUSABLE);
     lv_obj_add_event_cb(T.bat, battery_cb, LV_EVENT_CLICKED, nullptr);
@@ -880,22 +998,17 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     T.cpu = label(col, F10, "VOICES");
     lv_obj_set_style_bg_color(T.cpu, INK, 0);
-    lv_obj_set_style_radius(T.cpu, 3, 0);
-    lv_obj_set_style_pad_hor(T.cpu, 1, 0);
+    lv_obj_set_style_radius(T.cpu, CP_S(3), 0);
+    lv_obj_set_style_pad_hor(T.cpu, CP_S(1), 0);
     lv_obj_set_style_text_line_space(T.cpu, 0, 0);
     T.vox = label(col, F14, "--");
-    lv_obj_set_style_text_letter_space(T.vox, -1, 0);
+    lv_obj_set_style_text_letter_space(T.vox, CP_S(-1), 0);
     lv_obj_set_style_text_line_space(T.vox, 0, 0);
     lv_obj_set_style_bg_color(T.vox, INK, 0);
-    lv_obj_set_style_radius(T.vox, 3, 0);
-    lv_obj_set_style_pad_hor(T.vox, 1, 0);
-    lv_obj_t * bw = box(col, 0, 0, 20, 8, 0);
-    lv_obj_t * bat = box(bw, 0, 0, 18, 8, 2);
-    lv_obj_set_style_border_width(bat, 1, 0);
-    lv_obj_set_style_border_color(bat, INK, 0);
-    T.bat_fill = box(bat, 2, 2, kBatFill, 4, 1);
-    fill(T.bat_fill, INK, LV_OPA_COVER);
-    fill(box(bw, 18, 2, 2, 4, 1), INK, LV_OPA_COVER);
+    lv_obj_set_style_radius(T.vox, CP_S(3), 0);
+    lv_obj_set_style_pad_hor(T.vox, CP_S(1), 0);
+    T.bat_row = box(col, 0, 0, 20, 8, 0);
+    build_battery(BatLook::Cell);
 
     /* What the status bar's loader shows, as 2 px along the bottom edge: a
      * kit loading is something the player waits for. */
@@ -907,7 +1020,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
             lv_obj_t * ln = lv_observer_get_target_obj(o);
             const int32_t v = lv_subject_get_int(sj);
             if (v < 0) { lv_obj_add_flag(ln, LV_OBJ_FLAG_HIDDEN); return; }
-            lv_obj_set_width(ln, (320 * (v > 100 ? 100 : v)) / 100);
+            lv_obj_set_width(ln, CP_S((s_bar_w * (v > 100 ? 100 : v)) / 100));
             lv_obj_remove_flag(ln, LV_OBJ_FLAG_HIDDEN);
         }, T.loading, nullptr);
     }
@@ -915,7 +1028,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     if (status_bar) {
         lv_obj_move_to_index(T.row, lv_obj_get_index(status_bar));
         lv_obj_set_parent(status_bar, T.row);
-        lv_obj_set_height(status_bar, TB_H);
+        lv_obj_set_height(status_bar, CP_S(TB_H));
         lv_obj_remove_flag(status_bar, LV_OBJ_FLAG_HIDDEN);
         statusbar_set_drawer_anchor(T.row);
     }
@@ -996,7 +1109,7 @@ void transportbar_show(bool show)
      * the page is already the one asked for -- a drag let go half way can
      * leave the row between the two. */
     set_page(!show);
-    lv_obj_scroll_to_x(T.row, show ? 0 : lv_obj_get_width(T.row), LV_ANIM_ON);
+    lv_obj_scroll_to_x(T.row, CP_S(show ? 0 : cp_unscale(lv_obj_get_width(T.row))), LV_ANIM_ON);
 }
 
 void transportbar_set_hidden(bool hidden)
@@ -1043,7 +1156,14 @@ uint8_t transportbar_probe(TransportBarReadout * out, uint8_t max)
 
 int32_t transportbar_row_scroll()
 {
-    return T.row ? lv_obj_get_scroll_x(T.row) : -1;
+    return T.row ? cp_unscale(lv_obj_get_scroll_x(T.row)) : -1;
+}
+
+bool transportbar_reached() { return T.btn[B_MODE] && nav_reached(T.btn[B_MODE]); }
+
+bool transportbar_owns(const lv_obj_t * obj)
+{
+    return obj && (is_ours(obj) || obj == statusbar_get_arrow());
 }
 
 bool transportbar_has_focus()

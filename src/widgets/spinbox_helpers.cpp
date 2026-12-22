@@ -4,13 +4,14 @@
 #include "crosspad-gui/widgets/spinbox_helpers.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/styles/styles.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 lv_obj_t * lv_CreateStandardSpinbox(lv_obj_t * parent, int32_t min_value, int32_t max_value,
                                     int32_t initial_value, lv_event_cb_t value_changed_cb,
                                     lv_group_t * group, void * user_data, const lv_font_t * font) {
     lv_obj_t * spinbox = lv_spinbox_create(parent);
     uint8_t digits = CalcDigits(max_value);
-    lv_obj_set_width(spinbox, 5 + (8 * digits));
+    lv_obj_set_width(spinbox, CP_S(5 + (8 * digits)));
 
     lv_spinbox_set_range(spinbox, min_value, max_value);
     lv_spinbox_set_value(spinbox, initial_value);
@@ -51,7 +52,7 @@ lv_obj_t * lv_CreateSimpleSpinbox(lv_obj_t * parent, int32_t min_value, int32_t 
                                   lv_group_t * group, void * user_data) {
     lv_obj_t * spinbox = lv_spinbox_create(parent);
     uint8_t digits = CalcDigits(max_value);
-    lv_obj_set_width(spinbox, 5 + (8 * digits));
+    lv_obj_set_width(spinbox, CP_S(5 + (8 * digits)));
 
     lv_spinbox_set_range(spinbox, min_value, max_value);
     lv_spinbox_set_value(spinbox, initial_value);

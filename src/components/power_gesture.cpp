@@ -2,11 +2,13 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/power_gesture.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/status_bar.h"
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/mode_overlay.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/twin/twin_mirror.h"
 
 namespace crosspad_gui {
 
@@ -24,12 +26,6 @@ constexpr int kMaxBackSlots = 8;
 BackSlot  s_slots[kMaxBackSlots];
 int       s_slotCount = 0;
 uint32_t  s_nextToken = 1;
-
-lv_group_t* navGroup()
-{
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    return nav ? lv_indev_get_group(nav) : nullptr;
-}
 
 /* An open dropdown is not necessarily the focused object of the navigation
  * group — one opened by touch never is, and LVGL puts its list on the top
@@ -87,6 +83,7 @@ bool ui_back_has_overlay() { return s_slotCount > 0; }
 
 namespace {
 lv_timer_t* s_holdTimer = nullptr;
+bool        s_down = false;
 
 /* An emulated button is never the one that woke the device and has no sleep
  * to come out of: it starts released, awake, with the GUI up. */
@@ -104,7 +101,9 @@ void hold_timer_cb(lv_timer_t* t)
 {
     (void)t;
     s_holdTimer = nullptr;   // repeat_count 1: LVGL deletes it after this call
-    if (feedEmulated(true) == PowerGesture::Hold) powerToggleQuickSettings();
+    if (feedEmulated(true) != PowerGesture::Hold) return;
+    twin_mirror_power(true);
+    powerToggleQuickSettings();
 }
 } // namespace
 
@@ -112,6 +111,7 @@ void powerButtonPress()
 {
     if (s_holdTimer) { lv_timer_delete(s_holdTimer); s_holdTimer = nullptr; }
     feedEmulated(true);
+    s_down = true;
     s_holdTimer = lv_timer_create(hold_timer_cb, kPowerHoldMs, nullptr);
     lv_timer_set_repeat_count(s_holdTimer, 1);
     /* Visual feedback for the same threshold the timer above is counting
@@ -126,14 +126,18 @@ void powerButtonPress()
 void powerButtonRelease()
 {
     if (s_holdTimer) { lv_timer_delete(s_holdTimer); s_holdTimer = nullptr; }
+    s_down = false;
     if (feedEmulated(false) == PowerGesture::Click) {
         /* Released before the threshold: the charge animation (if any)
          * eases back rather than snapping, then the click is handled as
          * the ordinary contextual back. */
         statusbar_arrow_hold_cancel();
+        twin_mirror_power(false);
         powerBack();
     }
 }
+
+bool powerButtonDown() { return s_down; }
 
 // ── Gestures ─────────────────────────────────────────────────────────────────
 
@@ -148,6 +152,7 @@ bool powerToggleQuickSettings()
      * on screen, or no transport bar at all, the hold is the drawer's, as
      * the arrow's charge on the press already said. */
     if (statusbar_drawer_is_open()) return statusbar_toggle_drawer();
+    if (transportbar_shown() && !transportbar_reached()) return false;   // under a window: neither
     if (transportbar_toggle_focus()) return true;
     return statusbar_toggle_drawer();
 }
@@ -158,7 +163,7 @@ BackResult powerBack()
      * the steps below ask the platform for its encoder. */
     if (!guiPlatformOrNull()) return BackResult::None;
 
-    lv_group_t* group = navGroup();
+    lv_group_t* group = nav_group();
 
     /* 1. An open dropdown list is the most local thing on screen — and it is
      *    LVGL's own object, not one of ours on the overlay stack. */
@@ -178,8 +183,10 @@ BackResult powerBack()
     }
 
     /* 3. Encoder edit mode (a slider or spinbox being turned) — the same exit
-     *    a click of the encoder itself performs. */
-    if (group && lv_group_get_editing(group)) {
+     *    a click of the encoder itself performs. Text being scrolled is not
+     *    a value being edited: nothing to let go of. */
+    lv_obj_t* focused = group && lv_group_get_editing(group) ? lv_group_get_focused(group) : nullptr;
+    if (focused && (lv_obj_is_editable(focused) || !lv_obj_has_flag(focused, LV_OBJ_FLAG_SCROLLABLE))) {
         lv_group_set_editing(group, false);
         return BackResult::Editing;
     }

@@ -11,10 +11,10 @@ namespace crosspad_gui {
 
 /// Free and total heap memory, in bytes.
 struct HeapStats {
-    uint32_t sram_free;     ///< internal SRAM free
-    uint32_t sram_total;    ///< internal SRAM total
-    uint32_t psram_free;    ///< PSRAM free
-    uint32_t psram_total;   ///< PSRAM total
+    size_t sram_free;     ///< internal SRAM free
+    size_t sram_total;    ///< internal SRAM total
+    size_t psram_free;    ///< PSRAM free
+    size_t psram_total;   ///< PSRAM total
 };
 
 /// Performance figures for the status displays.
@@ -69,6 +69,9 @@ struct VoiceMeter {
     /// One engine at its own ceiling: with several engines up (a song's kit
     /// tracks and its Pitch track) the sums above can be under the total.
     bool    full      = false;
+    /// A platform with voices to spare: the count alone is shown, always, and
+    /// `limit` and `full` say nothing.
+    bool    unlimited = false;
 };
 
 /// What the USB Audio host records, and where each codec sends its output.
@@ -92,6 +95,13 @@ enum class InteractionEvent : uint8_t {
     PressLost,
     LongPressed,
     LongPressedRepeat
+};
+
+/// Where the unit's power comes from, on a platform that is not the battery
+/// powered board (the PC simulator).
+struct PowerSource {
+    bool noBattery = false;   ///< no cell at all: the indicator reads "AC"
+    bool external = false;    ///< on mains: a bolt beside the transport bar's battery
 };
 
 /**
@@ -251,6 +261,15 @@ public:
     /// Highest audio engine rate this platform can run, in Hz; Settings lists
     /// no rate above it. 0 = every rate in AudioEngineSettings::kSampleRates.
     virtual uint32_t maxAudioSampleRate() { return 0; }
+
+    /// What the battery indicators cannot read from CrosspadStatus. The
+    /// default draws them from the status alone. The board always has its cell:
+    /// a constant there, so the other looks and their font are not linked.
+#if defined(ESP_PLATFORM)
+    PowerSource getPowerSource() { return {}; }
+#else
+    virtual PowerSource getPowerSource() { return {}; }
+#endif
 };
 
 /// Install the platform implementation (call once at start-up).

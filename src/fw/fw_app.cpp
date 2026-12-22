@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/fw/fw_app.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include <memory>
 
@@ -17,6 +18,7 @@
 #include "crosspad/pad/IPadLogicHandler.hpp"
 #include "crosspad/pad/PadLedController.hpp"
 #include "crosspad/pad/PadManager.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -36,7 +38,6 @@ static lv_obj_t * s_tabs = nullptr;
 static lv_timer_t * s_tick = nullptr;
 static int s_shownTab = -1;
 
-static lv_group_t * home_group() { return s_hooks && s_hooks->homeGroup ? s_hooks->homeGroup() : nullptr; }
 
 // ── Tabs ────────────────────────────────────────────────────────────────
 
@@ -155,7 +156,7 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
     lv_obj_set_style_bg_opa(container, LV_OPA_COVER, 0);
     lv_obj_remove_flag(container, LV_OBJ_FLAG_SCROLLABLE);
 
-    s_group = lv_group_create();
+    s_group = nav_group_open();
     s_tabs = lv_tabview_create(container);
     lv_tabview_set_tab_bar_size(s_tabs, kTabBarH);
     lv_obj_set_size(s_tabs, LV_PCT(100), LV_PCT(100));
@@ -164,9 +165,9 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
     lv_obj_remove_flag(lv_tabview_get_content(s_tabs), LV_OBJ_FLAG_SCROLLABLE);
     for (const AppTab & t : kAppTabs) {
         lv_obj_t * page = lv_tabview_add_tab(s_tabs, t.title);
-        lv_obj_set_style_pad_all(page, kFwPad, 0);
+        lv_obj_set_style_pad_all(page, CP_S(kFwPad), 0);
         lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(page, kFwPad, 0);
+        lv_obj_set_style_pad_row(page, CP_S(kFwPad), 0);
         if (!t.scrolls) lv_obj_remove_flag(page, LV_OBJ_FLAG_SCROLLABLE);
     }
     // The map's flat look: dim titles, the shown one bright over a theme-coloured line.
@@ -182,16 +183,12 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
         lv_obj_set_style_text_color(button, kFwText, LV_STATE_CHECKED);
         lv_obj_set_style_border_side(button, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_width(button, 0, 0);
-        lv_obj_set_style_border_width(button, kTabUnderline, LV_STATE_CHECKED);
+        lv_obj_set_style_border_width(button, CP_S(kTabUnderline), LV_STATE_CHECKED);
         lv_obj_set_style_border_color(button, CROSSPAD_THEME_PRIMARY, LV_STATE_CHECKED);
-        lv_obj_set_style_bg_color(button, kFwCell, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_outline_width(button, 0, LV_STATE_FOCUS_KEY);
+        nav_focus_ring(button);
         lv_group_add_obj(s_group, button);
         lv_obj_add_event_cb(button, tab_button_clicked_cb, LV_EVENT_CLICKED, nullptr);
     }
-    lv_indev_t * nav = getGuiPlatform().getNavigationEncoder();
-    if (nav) lv_indev_set_group(nav, s_group);
 
     fwViewService().uiHost("app");
     show_tab(0);
@@ -203,14 +200,8 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
     }
 
     a->setOnShow([](lv_obj_t *) {
-        lv_indev_t * enc = getGuiPlatform().getNavigationEncoder();
-        if (s_group && enc) lv_indev_set_group(enc, s_group);
         fwViewService().uiHost("app");
         if (s_hooks && s_hooks->shown) s_hooks->shown();
-    });
-
-    a->setOnHide([](lv_obj_t *) {
-        lv_indev_restore_group(getGuiPlatform().getNavigationEncoder(), home_group());
     });
 
     return container;
@@ -235,11 +226,7 @@ void fw_app_destroy(lv_obj_t * app) {
     s_shownTab = -1;
     s_tabs = nullptr;
 
-    if (s_group) {
-        lv_group_delete(s_group);
-        s_group = nullptr;
-    }
-    lv_indev_restore_group(getGuiPlatform().getNavigationEncoder(), home_group());
+    nav_group_close(s_group);
     fwViewService().uiReset();
     s_app = nullptr;
 

@@ -2,9 +2,11 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/kit_loader.h"
+#include "crosspad-gui/components/boot_splash.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 
 #include <cstdio>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -51,15 +53,15 @@ void make_labels(lv_obj_t* parent, Labels& l, lv_color_t col)
     lv_obj_set_style_text_font(l.name, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(l.name, col, 0);
     lv_label_set_long_mode(l.name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(l.name, kW - 2 * kPad - kPctW);
-    lv_obj_align(l.name, LV_ALIGN_LEFT_MID, kPad, 0);
+    lv_obj_set_width(l.name, CP_S(kW - 2 * kPad - kPctW));
+    lv_obj_align(l.name, LV_ALIGN_LEFT_MID, CP_S(kPad), 0);
 
     l.pct = lv_label_create(parent);
     lv_obj_set_style_text_font(l.pct, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(l.pct, col, 0);
     lv_obj_set_style_text_align(l.pct, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_set_width(l.pct, kPctW);
-    lv_obj_align(l.pct, LV_ALIGN_RIGHT_MID, -kPad, 0);
+    lv_obj_set_width(l.pct, CP_S(kPctW));
+    lv_obj_align(l.pct, LV_ALIGN_RIGHT_MID, CP_S(-kPad), 0);
 }
 
 void set_text(const char* name, const char* pct)
@@ -73,7 +75,7 @@ void set_text(const char* name, const char* pct)
 void set_fill(uint8_t pct)
 {
     if (pct > 100) pct = 100;
-    lv_obj_set_width(s_fill, kW * pct / 100);
+    lv_obj_set_width(s_fill, CP_S(kW * pct / 100));
 }
 
 void cancel_timer()
@@ -142,9 +144,9 @@ bool ensure()
 
     s_root = lv_obj_create(parent);
     bare(s_root);
-    lv_obj_set_pos(s_root, kX, kY);
-    lv_obj_set_size(s_root, kW, kH);
-    lv_obj_set_style_radius(s_root, 4, 0);
+    lv_obj_set_pos(s_root, CP_S(kX), CP_S(kY));
+    lv_obj_set_size(s_root, CP_S(kW), CP_S(kH));
+    lv_obj_set_style_radius(s_root, CP_S(4), 0);
     lv_obj_set_style_clip_corner(s_root, true, 0);
     lv_obj_set_style_bg_color(s_root, kPanel, 0);
     lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
@@ -157,7 +159,7 @@ bool ensure()
     s_fill = lv_obj_create(s_root);
     bare(s_fill);
     lv_obj_set_pos(s_fill, 0, 0);
-    lv_obj_set_size(s_fill, 0, kH);
+    lv_obj_set_size(s_fill, 0, CP_S(kH));
     lv_obj_set_style_bg_color(s_fill, kMint, 0);
     lv_obj_set_style_bg_opa(s_fill, LV_OPA_COVER, 0);
 
@@ -165,7 +167,7 @@ bool ensure()
     lv_obj_t* inkBox = lv_obj_create(s_fill);
     bare(inkBox);
     lv_obj_set_pos(inkBox, 0, 0);
-    lv_obj_set_size(inkBox, kW, kH);
+    lv_obj_set_size(inkBox, CP_S(kW), CP_S(kH));
     lv_obj_add_flag(inkBox, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     make_labels(inkBox, s_ink, kInk);
 
@@ -173,10 +175,12 @@ bool ensure()
     return true;
 }
 
-/// Up, opaque, above whatever else is on the layer.
+/// Up, opaque, above whatever else is on the layer. Not over the boot splash:
+/// kit_loader_show_held() brings it up after it.
 void show()
 {
     cancel_timer();
+    if (boot_splash_covering()) return;
     lv_anim_delete(s_root, opa_cb);
     lv_obj_set_style_opa(s_root, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
@@ -212,6 +216,8 @@ void kit_loader_set(uint8_t pct)
 void kit_loader_done(uint8_t loaded, uint8_t total)
 {
     if (!s_root || s_state != State::Loading) return;
+    /* Loaded before the splash was over: there is no bar to finish. */
+    if (boot_splash_covering()) { kit_loader_hide(); return; }
     char p[12];
     /* A kit with no sample on any pad (one just made) is loaded, not 0/0. */
     if (total == 0) snprintf(p, sizeof(p), "EMPTY");
@@ -235,6 +241,11 @@ void kit_loader_error(const char* msg)
     set_clickable(true);
     show();
     s_state = State::Error;
+}
+
+void kit_loader_show_held()
+{
+    if (s_root && (s_state == State::Loading || s_state == State::Error)) show();
 }
 
 void kit_loader_hide()

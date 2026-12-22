@@ -14,6 +14,9 @@
  * It replaces the status bar's arc, which the transport bar hides. On the
  * overlay layer, so a screen rebuild does not take it away. Built on first
  * use. LVGL task only.
+ *
+ * While the boot splash is up the bar stays away; a kit still loading (or
+ * failed) when it goes is shown then.
  */
 #ifdef USE_LVGL
 #include "lvgl.h"
@@ -35,6 +38,9 @@ void kit_loader_done(uint8_t loaded, uint8_t total);
 void kit_loader_error(const char* msg);
 
 void kit_loader_hide();
+
+/// The splash has gone: show the load or the error it covered, if any.
+void kit_loader_show_held();
 
 } // namespace crosspad_gui
 

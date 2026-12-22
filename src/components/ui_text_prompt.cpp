@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/ui_text_prompt.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include <cstdio>
 
@@ -10,6 +11,7 @@
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -35,7 +37,6 @@ struct PromptCtx {
     lv_obj_t* eye;
     lv_obj_t* eye_label;
     lv_group_t* group;
-    lv_group_t* prev_group;
     uint32_t back_token;
     bool finished;
     bool required;   // UI_TEXT_REQUIRED: OK on an empty field is not an answer
@@ -49,9 +50,7 @@ void release(PromptCtx* ctx, bool ok) {
     ui_back_remove(ctx->back_token);
     // Copied before the overlay goes: the field dies with it.
     snprintf(ctx->text, sizeof(ctx->text), "%s", ok ? lv_textarea_get_text(ctx->field) : "");
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav) lv_indev_restore_group(nav, ctx->prev_group);
-    lv_group_delete_deferred(ctx->group);
+    nav_group_close(ctx->group);
     ctx->done(ok, ctx->text, ctx->user);
 }
 
@@ -133,18 +132,18 @@ void style_keyboard(lv_obj_t* kb) {
     lv_obj_remove_style_all(kb);
     lv_obj_set_style_bg_color(kb, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(kb, kKeyGap, 0);
-    lv_obj_set_style_pad_gap(kb, kKeyGap, 0);
+    lv_obj_set_style_pad_all(kb, CP_S(kKeyGap), 0);
+    lv_obj_set_style_pad_gap(kb, CP_S(kKeyGap), 0);
     lv_obj_set_style_bg_color(kb, kKey, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
-    lv_obj_set_style_radius(kb, kKeyRadius, LV_PART_ITEMS);
+    lv_obj_set_style_radius(kb, CP_S(kKeyRadius), LV_PART_ITEMS);
     lv_obj_set_style_text_color(kb, lv_color_white(), LV_PART_ITEMS);
     lv_obj_set_style_text_font(kb, &lv_font_montserrat_14, LV_PART_ITEMS);
     lv_obj_set_style_bg_color(kb, kKeyMode, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(kb, kKeyPressed, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_PRESSED);
     // The key under the encoder: a ring, as on the modal's buttons.
     lv_obj_set_style_outline_color(kb, CROSSPAD_THEME_PRIMARY, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_width(kb, kFocusRingW, (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(kb, CP_S(kFocusRingW), (lv_style_selector_t)LV_PART_ITEMS | LV_STATE_FOCUSED);
 }
 
 } // namespace
@@ -162,8 +161,8 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
     lv_obj_set_size(overlay, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(overlay, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(overlay, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(overlay, kPad, 0);
-    lv_obj_set_style_pad_row(overlay, kPad, 0);
+    lv_obj_set_style_pad_all(overlay, CP_S(kPad), 0);
+    lv_obj_set_style_pad_row(overlay, CP_S(kPad), 0);
     lv_obj_set_flex_flow(overlay, LV_FLEX_FLOW_COLUMN);
     lv_obj_add_flag(overlay, LV_OBJ_FLAG_CLICKABLE);   // touches stop here; nothing under it reacts
     lv_obj_remove_flag(overlay, LV_OBJ_FLAG_SCROLLABLE);
@@ -179,9 +178,9 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
 
     lv_obj_t* row = lv_obj_create(overlay);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_PCT(100), kFieldH);
+    lv_obj_set_size(row, LV_PCT(100), CP_S(kFieldH));
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, kPad, 0);
+    lv_obj_set_style_pad_column(row, CP_S(kPad), 0);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* field = lv_textarea_create(row);
@@ -189,7 +188,7 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
     lv_textarea_set_max_length(field, (uint32_t)(max_len < kTextMax ? max_len : kTextMax));
     lv_textarea_set_password_mode(field, password);
     lv_textarea_set_text(field, initial ? initial : "");
-    lv_obj_set_height(field, kFieldH);
+    lv_obj_set_height(field, CP_S(kFieldH));
     lv_obj_set_flex_grow(field, 1);
     ctx->field = field;
 
@@ -197,7 +196,7 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
     if (password) {
         eye = lv_button_create(row);
         ctx->eye = eye;
-        lv_obj_set_size(eye, kEyeW, kFieldH);
+        lv_obj_set_size(eye, CP_S(kEyeW), CP_S(kFieldH));
         // A touch shows the password and nothing else: the focus stays on the
         // keys, so the encoder is where it was and a hardware keyboard goes on
         // typing (a focused eye is the encoder's doing only).
@@ -219,9 +218,7 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
     lv_obj_add_event_cb(kb, keyboard_event_cb, LV_EVENT_CANCEL, ctx);
     lv_obj_add_event_cb(kb, keyboard_value_cb, LV_EVENT_VALUE_CHANGED, nullptr);   // after the keyboard's own
 
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    ctx->prev_group = nav ? lv_indev_get_group(nav) : nullptr;
-    ctx->group = lv_group_create();
+    ctx->group = nav_group_open();
     if (eye) {
         lv_group_add_obj(ctx->group, eye);
         lv_obj_add_event_cb(kb, keyboard_key_cb,
@@ -233,7 +230,6 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
     // Highlighted from the start, so an encoder user sees where they are; the
     // keyboard picks one on focus only when the encoder already owns the group.
     lv_buttonmatrix_set_selected_button(kb, kFirstKey);
-    if (nav) lv_indev_set_group(nav, ctx->group);
     ctx->back_token = ui_back_push(back_cb, ctx);
 }
 

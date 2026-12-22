@@ -12,6 +12,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 using namespace crosspad;
 
@@ -159,18 +160,20 @@ void settings_detail::focus_scroll_instant(lv_obj_t * obj) {
 }
 
 static lv_obj_t* make_nav_button(lv_obj_t* parent, const char* icon_text,
-                                  const char* label_text, lv_color_t bg_color,
+                                  const char* label_text, lv_color_t color,
                                   lv_event_cb_t cb, void* user_data) {
     lv_obj_t * btn = lv_button_create(parent);
-    lv_obj_set_size(btn, LV_PCT(100), 32);
+    lv_obj_set_size(btn, LV_PCT(100), CP_S(32));
     /* The default theme pads a button 8 px top and bottom on a <=320 px
      * display (PAD_SMALL), which left the inner row 16 px for a 17 px
      * Montserrat 14 line: the row clipped g/y/p tails ("Exit Settinas",
      * "Displav"). The text centres in the full 32 px instead. */
     lv_obj_set_style_pad_ver(btn, 0, 0);
-    lv_obj_set_style_bg_color(btn, bg_color, 0);
-    lv_obj_set_style_radius(btn, 8, 0);
-    lv_obj_set_style_outline_width(btn, 2, LV_STATE_FOCUSED);
+    /* As dark as the rows: filled with the theme colour it looked chosen,
+     * whatever row had the focus. */
+    lv_obj_set_style_bg_color(btn, lv_color_make(35, 35, 35), 0);
+    lv_obj_set_style_radius(btn, CP_S(8), 0);
+    lv_obj_set_style_outline_width(btn, CP_S(2), LV_STATE_FOCUSED);
     lv_obj_set_style_outline_color(btn, lv_color_white(), LV_STATE_FOCUSED);
 
     lv_obj_t * inner = lv_obj_create(btn);
@@ -180,17 +183,17 @@ static lv_obj_t* make_nav_button(lv_obj_t* parent, const char* icon_text,
     lv_obj_set_style_pad_all(inner, 0, 0);
     lv_obj_set_flex_flow(inner, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(inner, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(inner, 6, 0);
+    lv_obj_set_style_pad_column(inner, CP_S(6), 0);
     lv_obj_remove_flag(inner, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
     lv_obj_add_flag(inner, LV_OBJ_FLAG_EVENT_BUBBLE);
 
     lv_obj_t * icon = lv_label_create(inner);
     lv_label_set_text(icon, icon_text);
-    lv_obj_set_style_text_color(icon, lv_color_black(), 0);
+    lv_obj_set_style_text_color(icon, color, 0);
 
     lv_obj_t * lbl = lv_label_create(inner);
     lv_label_set_text(lbl, label_text);
-    lv_obj_set_style_text_color(lbl, lv_color_black(), 0);
+    lv_obj_set_style_text_color(lbl, color, 0);
     lv_obj_set_style_text_font(lbl, &lv_font_montserrat_14, 0);
 
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, user_data);
@@ -205,6 +208,7 @@ static lv_obj_t* make_nav_button(lv_obj_t* parent, const char* icon_text,
 // ===================================================================
 
 static void show_categories() {
+    const int from = s_current_category;   // the page come back from has the focus
     clear_content();
     s_current_category = -1;
 
@@ -224,7 +228,7 @@ static void show_categories() {
         /* Without the theme: its 80 ms transition on every state change costs
          * three full redraws of two rows per focus step instead of one. */
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, LV_PCT(100), 36);
+        lv_obj_set_size(row, LV_PCT(100), CP_S(36));
         lv_obj_add_style(row, &styleSettingsRow, 0);
         lv_obj_add_style(row, &styleSettingsRowFocused, LV_STATE_FOCUSED);
 
@@ -235,7 +239,7 @@ static void show_categories() {
         lv_obj_set_style_pad_all(inner, 0, 0);
         lv_obj_set_flex_flow(inner, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(inner, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(inner, 8, 0);
+        lv_obj_set_style_pad_column(inner, CP_S(8), 0);
         lv_obj_remove_flag(inner, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
         lv_obj_add_flag(inner, LV_OBJ_FLAG_EVENT_BUBBLE);
 
@@ -257,6 +261,10 @@ static void show_categories() {
         lv_obj_add_event_cb(row, category_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         focus_scroll_instant(row);
         if (s_group) lv_group_add_obj(s_group, row);
+        if (i == from) {
+            lv_obj_update_layout(s_content);   // the focus handler scrolls to the row's place
+            lv_group_focus_obj(row);
+        }
     }
 
     printf("[Settings] Category list shown\n");

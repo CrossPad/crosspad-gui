@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -213,7 +214,7 @@ void midi_ble_settings_build(lv_obj_t* parent, lv_group_t* group)
     lv_obj_remove_style_all(s_page.devices);
     lv_obj_set_size(s_page.devices, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s_page.devices, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s_page.devices, lv_obj_get_style_pad_row(parent, LV_PART_MAIN), 0);
+    lv_obj_set_style_pad_row(s_page.devices, CP_S(cp_unscale(lv_obj_get_style_pad_row(parent, LV_PART_MAIN))), 0);
     lv_obj_remove_flag(s_page.devices, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_page.devices, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_page.devices, page_deleted_cb, LV_EVENT_DELETE, nullptr);

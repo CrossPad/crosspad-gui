@@ -8,6 +8,7 @@
 
 #include <crosspad/pad/PadManager.hpp>
 #include <crosspad/led/RgbColor.hpp>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -32,18 +33,18 @@ void VirtualPadGrid::create(lv_obj_t* parent, int32_t x, int32_t y,
 
             /* -- Pad button ------------------------------------------------ */
             lv_obj_t* pad = lv_obj_create(parent);
-            lv_obj_set_pos(pad, px, py);
-            lv_obj_set_size(pad, padSize, padSize);
+            lv_obj_set_pos(pad, CP_S(px), CP_S(py));
+            lv_obj_set_size(pad, CP_S(padSize), CP_S(padSize));
 
-            lv_obj_set_style_radius(pad, 8, 0);
+            lv_obj_set_style_radius(pad, CP_S(8), 0);
             lv_obj_set_style_bg_color(pad, PAD_OFF_COLOR, 0);
             lv_obj_set_style_bg_opa(pad, LV_OPA_COVER, 0);
-            lv_obj_set_style_border_width(pad, 2, 0);
+            lv_obj_set_style_border_width(pad, CP_S(2), 0);
             lv_obj_set_style_border_color(pad, lv_color_hex(0xAAAAAA), 0);
 
             // LED glow via shadow
-            lv_obj_set_style_shadow_width(pad, 20, 0);
-            lv_obj_set_style_shadow_spread(pad, 2, 0);
+            lv_obj_set_style_shadow_width(pad, CP_S(20), 0);
+            lv_obj_set_style_shadow_spread(pad, CP_S(2), 0);
             lv_obj_set_style_shadow_color(pad, PAD_OFF_COLOR, 0);
             lv_obj_set_style_shadow_opa(pad, LV_OPA_70, 0);
 
@@ -64,16 +65,16 @@ void VirtualPadGrid::create(lv_obj_t* parent, int32_t x, int32_t y,
             /* -- Label below pad ------------------------------------------- */
             lv_obj_t* lbl = lv_label_create(parent);
             lv_label_set_text_fmt(lbl, "PAD %d", displayNum);
-            lv_obj_set_pos(lbl, px, py + padSize + LABEL_MARGIN);
-            lv_obj_set_height(lbl, LABEL_H);
+            lv_obj_set_pos(lbl, CP_S(px), CP_S(py + padSize + LABEL_MARGIN));
+            lv_obj_set_height(lbl, CP_S(LABEL_H));
             lv_obj_set_style_text_font(lbl, &lv_font_montserrat_10, 0);
             lv_obj_set_style_text_color(lbl, lv_color_hex(0x1A1A1A), 0);
             lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
-            lv_obj_set_style_pad_hor(lbl, 2, 0);
+            lv_obj_set_style_pad_hor(lbl, CP_S(2), 0);
             lv_obj_set_style_bg_color(lbl, lv_color_hex(0xF0EDE6), 0);
             lv_obj_set_style_bg_opa(lbl, LV_OPA_COVER, 0);
-            lv_obj_set_style_pad_top(lbl, (LABEL_H - 10) / 2, 0);  // vertically center text
-            lv_obj_set_style_radius(lbl, 2, 0);
+            lv_obj_set_style_pad_top(lbl, CP_S((LABEL_H - 10) / 2), 0);  // vertically center text
+            lv_obj_set_style_radius(lbl, CP_S(2), 0);
             lv_obj_remove_flag(lbl, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
         }
     }

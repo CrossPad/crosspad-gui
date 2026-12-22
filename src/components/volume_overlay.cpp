@@ -2,12 +2,14 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/volume_overlay.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/platform/GuiServices.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/settings/ISettingsUI.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 
@@ -20,7 +22,6 @@ static lv_obj_t *    s_slider        = nullptr;
 static lv_obj_t *    s_label         = nullptr;
 static lv_obj_t *    s_value_label   = nullptr;
 static lv_group_t *  s_group         = nullptr;
-static lv_group_t *  s_saved_group   = nullptr;
 static int           s_mode          = 0; // 0=hidden, 1=speakers, 2=headphones
 static lv_timer_t *  s_auto_hide_timer = nullptr;
 
@@ -90,14 +91,14 @@ static void show(int mode) {
     s_mode = mode;
 
     s_overlay = lv_obj_create(crosspad_gui::getOverlayParent());
-    lv_obj_set_size(s_overlay, 280, 55);
+    lv_obj_set_size(s_overlay, CP_S(280), CP_S(55));
     lv_obj_align(s_overlay, LV_ALIGN_CENTER, 0, 0);
     lv_obj_set_style_bg_color(s_overlay, lv_color_hex(0x1A1A1A), 0);
     lv_obj_set_style_bg_opa(s_overlay, LV_OPA_90, 0);
     lv_obj_set_style_border_color(s_overlay, lv_color_hex(0x444444), 0);
-    lv_obj_set_style_border_width(s_overlay, 1, 0);
-    lv_obj_set_style_radius(s_overlay, 8, 0);
-    lv_obj_set_style_pad_all(s_overlay, 8, 0);
+    lv_obj_set_style_border_width(s_overlay, CP_S(1), 0);
+    lv_obj_set_style_radius(s_overlay, CP_S(8), 0);
+    lv_obj_set_style_pad_all(s_overlay, CP_S(8), 0);
     lv_obj_clear_flag(s_overlay, LV_OBJ_FLAG_SCROLLABLE);
 
     s_label = lv_label_create(s_overlay);
@@ -112,8 +113,8 @@ static void show(int mode) {
 
     s_slider = lv_slider_create(s_overlay);
     lv_slider_set_range(s_slider, 0, 100);  // codec volume range
-    lv_obj_set_width(s_slider, 256);
-    lv_obj_set_height(s_slider, 10);
+    lv_obj_set_width(s_slider, CP_S(256));
+    lv_obj_set_height(s_slider, CP_S(10));
     lv_obj_align(s_slider, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_add_event_cb(s_slider, slider_cb, LV_EVENT_VALUE_CHANGED, nullptr);
 
@@ -129,13 +130,8 @@ static void show(int mode) {
         lv_label_set_text_fmt(s_value_label, "%d", (int)v);
     }
 
-    s_group = lv_group_create();
+    s_group = nav_group_open();
     lv_group_add_obj(s_group, s_slider);
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_saved_group = lv_indev_get_group(nav);
-        lv_indev_set_group(nav, s_group);
-    }
     lv_group_focus_obj(s_slider);
     lv_group_set_editing(s_group, true);
 
@@ -173,15 +169,7 @@ void volume_overlay_dismiss() {
         s_label       = nullptr;
         s_value_label = nullptr;
     }
-    if (s_group) {
-        lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-        if (s_saved_group && nav) {
-            lv_indev_restore_group(nav, s_saved_group);
-        }
-        lv_group_del(s_group);
-        s_group       = nullptr;
-        s_saved_group = nullptr;
-    }
+    nav_group_close(s_group);
     s_mode = 0;
 }
 

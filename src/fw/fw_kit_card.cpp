@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/fw/fw_kit_card.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include <cstdio>
 #include <cstring>
@@ -21,6 +22,7 @@
 #include "crosspad/fw/Semver.hpp"
 #include "src/misc/cache/instance/lv_image_cache.h"   // lv_image_cache_drop(): lvgl.h stopped exporting it in 9.4
 #include "fw_text.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 using crosspad_gui::FwLibItem;
 using crosspad_gui::FwLibrarySnap;
@@ -72,7 +74,6 @@ struct Card {
     lv_obj_t * olderBtn;
     lv_obj_t * olderBox;
     lv_group_t * group;
-    lv_group_t * prevGroup;
     uint32_t backToken;
     uint32_t iconTicket;
     const lv_image_dsc_t * icon;
@@ -273,11 +274,11 @@ static void build_chips(const crosspad::FwKitDetail & d) {
     for (uint8_t i = 0; i < d.appCount; ++i) {
         lv_obj_t * chip = lv_obj_create(s.chips);
         lv_obj_remove_style_all(chip);
-        lv_obj_set_size(chip, LV_SIZE_CONTENT, kChipH);
+        lv_obj_set_size(chip, LV_SIZE_CONTENT, CP_S(kChipH));
         lv_obj_set_style_bg_color(chip, kFwCell, 0);
         lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(chip, kFwRadius, 0);
-        lv_obj_set_style_pad_hor(chip, kPad / 2, 0);
+        lv_obj_set_style_radius(chip, CP_S(kFwRadius), 0);
+        lv_obj_set_style_pad_hor(chip, CP_S(kPad / 2), 0);
         lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_remove_flag(chip, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
@@ -285,11 +286,12 @@ static void build_chips(const crosspad::FwKitDetail & d) {
         if (app && app->getIcon() && icons < kChipIconsMax) {
             lv_obj_t * img = lv_image_create(chip);
             lv_image_set_src(img, app->getIcon());
+            cp_image_scale(img);
             s.chipImg[icons] = img;
             s.chipSrc[icons] = app->getIcon();
             ++icons;
             lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
-            lv_obj_set_size(img, kChipIconSide, kChipIconSide);
+            lv_obj_set_size(img, CP_S(kChipIconSide), CP_S(kChipIconSide));
         } else {
             lv_obj_t * l = lv_label_create(chip);
             lv_obj_add_style(l, fw_views_text_style(), 0);
@@ -298,7 +300,7 @@ static void build_chips(const crosspad::FwKitDetail & d) {
         if (const char * ver = app_version(d, i); ver[0]) {
             lv_obj_t * l = lv_label_create(chip);
             lv_obj_add_style(l, fw_views_dim_style(), 0);
-            lv_obj_set_style_pad_left(l, kPad / 2, 0);
+            lv_obj_set_style_pad_left(l, CP_S(kPad / 2), 0);
             lv_label_set_text(l, ver);
         }
     }
@@ -348,6 +350,7 @@ static void icon_done(const lv_image_dsc_t * icon, void *) {
     }
     s.icon = icon;
     lv_image_set_src(s.img, icon);
+    cp_image_scale(s.img);
     set_hidden(s.img, false);
     set_hidden(s.letter, true);
 }
@@ -433,7 +436,7 @@ static void keep_text_width(lv_obj_t * b) {
     lv_text_get_size(&size, lv_label_get_text(l), lv_obj_get_style_text_font(l, LV_PART_MAIN), 0, 0, LV_COORD_MAX,
                      LV_TEXT_FLAG_NONE);
     lv_obj_set_style_min_width(
-        b, size.x + lv_obj_get_style_pad_left(b, LV_PART_MAIN) + lv_obj_get_style_pad_right(b, LV_PART_MAIN), 0);
+        b, CP_S(cp_unscale(size.x) + cp_unscale(lv_obj_get_style_pad_left(b, LV_PART_MAIN)) + cp_unscale(lv_obj_get_style_pad_right(b, LV_PART_MAIN))), 0);
 }
 
 static lv_obj_t * box(lv_obj_t * parent, lv_flex_flow_t flow, int32_t gap) {
@@ -441,7 +444,7 @@ static lv_obj_t * box(lv_obj_t * parent, lv_flex_flow_t flow, int32_t gap) {
     lv_obj_remove_style_all(b);
     lv_obj_set_size(b, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(b, flow);
-    lv_obj_set_style_pad_gap(b, gap, 0);
+    lv_obj_set_style_pad_gap(b, CP_S(gap), 0);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     return b;
 }
@@ -454,27 +457,27 @@ static void build(void) {
     lv_obj_set_size(s.overlay, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s.overlay, kFwBg, 0);
     lv_obj_set_style_bg_opa(s.overlay, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(s.overlay, kPad, 0);
-    lv_obj_set_style_pad_row(s.overlay, kPad, 0);
+    lv_obj_set_style_pad_all(s.overlay, CP_S(kPad), 0);
+    lv_obj_set_style_pad_row(s.overlay, CP_S(kPad), 0);
     lv_obj_set_flex_flow(s.overlay, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scroll_dir(s.overlay, LV_DIR_VER);
     lv_obj_add_flag(s.overlay, LV_OBJ_FLAG_CLICKABLE);   // touches stop here, not on the tab below
 
     lv_obj_t * head = box(s.overlay, LV_FLEX_FLOW_ROW, kPad);
-    lv_obj_set_height(head, kIconSide);
+    lv_obj_set_height(head, CP_S(kIconSide));
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_t * back = fw_button(head, LV_SYMBOL_LEFT, FwButtonKind::Normal, s.group);
-    lv_obj_set_size(back, kBackW, kIconSide);
+    lv_obj_set_size(back, CP_S(kBackW), CP_S(kIconSide));
     lv_obj_add_event_cb(back, back_clicked_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t * iconBox = lv_obj_create(head);
     lv_obj_remove_style_all(iconBox);
-    lv_obj_set_size(iconBox, kIconSide, kIconSide);
+    lv_obj_set_size(iconBox, CP_S(kIconSide), CP_S(kIconSide));
     lv_obj_set_style_bg_color(iconBox, kFwCell, 0);
     lv_obj_set_style_bg_opa(iconBox, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(iconBox, kFwRadius, 0);
+    lv_obj_set_style_radius(iconBox, CP_S(kFwRadius), 0);
     lv_obj_remove_flag(iconBox, LV_OBJ_FLAG_SCROLLABLE);
     s.img = lv_image_create(iconBox);
-    lv_obj_set_size(s.img, kIconSide, kIconSide);
+    lv_obj_set_size(s.img, CP_S(kIconSide), CP_S(kIconSide));
     lv_obj_add_flag(s.img, LV_OBJ_FLAG_HIDDEN);
     s.letter = lv_label_create(iconBox);
     lv_obj_set_style_text_font(s.letter, &lv_font_montserrat_24, 0);
@@ -531,9 +534,7 @@ static void open_async(void *) {
     s.tab = s_openingTab;
     if (s.target.pkg[0]) crosspad_gui::fw_text::copy(s.pkg, s.target.pkg, sizeof s.pkg);
     else if (s.target.kit[0]) crosspad::fwPackageName(s.target.kit, s.target.version, s.pkg, sizeof s.pkg);
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    s.prevGroup = nav ? lv_indev_get_group(nav) : nullptr;
-    s.group = lv_group_create();
+    s.group = crosspad_gui::nav_group_open();
     build();
     char name[kNameMax];
     if (s.target.kit[0]) crosspad_gui::fw_text::copy(name, s.target.kit, sizeof name);
@@ -542,7 +543,6 @@ static void open_async(void *) {
     fw_letter_of(name, letter, sizeof letter);
     lv_label_set_text(s.letter, letter);
     lv_label_set_text(s.name, name);
-    if (nav) lv_indev_set_group(nav, s.group);
     s.backToken = crosspad_gui::ui_back_push(card_back_cb, nullptr);
     fwViewService().loadDetail(s.target.kit, s.target.version, s.pkg);
     s.detailGen = fwViewService().detailGen();
@@ -572,17 +572,18 @@ void fw_kit_card_close(void) {
     if (s.iconTicket) fw_icons_cancel(s.iconTicket);
     if (s.icon) {
         lv_image_set_src(s.img, nullptr);
+        cp_image_scale(s.img);
         fw_icons_release(s.icon);
     }
     // The launcher decodes its icons again when it is drawn: the Firmware app
     // does not keep them meanwhile, nor does the radio's PSRAM gate count them.
     for (size_t i = 0; i < kChipIconsMax && s.chipImg[i]; ++i) {
         lv_image_set_src(s.chipImg[i], nullptr);
+        cp_image_scale(s.chipImg[i]);
         lv_image_cache_drop(s.chipSrc[i]);
     }
     crosspad_gui::ui_back_remove(s.backToken);
-    lv_indev_restore_group(crosspad_gui::getGuiPlatform().getNavigationEncoder(), s.prevGroup);
-    lv_group_delete_deferred(s.group);   // closed from its own Back button: the encoder read may still hold it
+    crosspad_gui::nav_group_close(s.group);
     lv_obj_add_flag(s.overlay, LV_OBJ_FLAG_HIDDEN);
     lv_obj_delete_async(s.overlay);
     s = Card{};

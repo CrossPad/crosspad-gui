@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include "crosspad-gui/design/cp_scale.h"
 
 namespace crosspad_gui {
 namespace {
@@ -82,7 +83,7 @@ void notify_window(Grid* g) {
 }
 
 int32_t pitch(const Grid* g) { return g->cfg.tileH + g->cfg.gap; }
-int32_t view_h(const Grid* g) { return lv_obj_get_content_height(g->obj); }
+int32_t view_h(const Grid* g) { return cp_unscale(lv_obj_get_content_height(g->obj)); }
 
 int32_t row_of(const Grid* g, uint32_t index) {
     int32_t lo = 0;
@@ -145,7 +146,7 @@ lv_obj_t* group_step(lv_group_t* group, lv_obj_t* from, bool forward) {
 }
 
 void visible_rows(const Grid* g, int32_t& first, int32_t& last) {
-    const int32_t sy = lv_obj_get_scroll_y(g->obj);
+    const int32_t sy = cp_unscale(lv_obj_get_scroll_y(g->obj));
     const int32_t h = view_h(g);
     first = last = -1;
     for (uint32_t r = 0; r < g->rowCount; ++r) {
@@ -197,7 +198,7 @@ void place_row(Grid* g, Slot& s, int32_t row) {
             free_tile(g, t);
             continue;
         }
-        lv_obj_set_pos(t, c * (g->tileW + g->cfg.gap), r.y);
+        lv_obj_set_pos(t, CP_S(c * (g->tileW + g->cfg.gap)), CP_S(r.y));
         set_index(t, r.first + c);
         lv_obj_remove_flag(t, LV_OBJ_FLAG_HIDDEN);
         if (g->cfg.fill) g->cfg.fill(t, r.first + c, g->cfg.user);
@@ -283,12 +284,12 @@ bool update_window(Grid* g) {
 void scroll_into_view(Grid* g, uint32_t index) {
     const int32_t r = row_of(g, index);
     if (r < 0) return;
-    const int32_t sy = lv_obj_get_scroll_y(g->obj);
+    const int32_t sy = cp_unscale(lv_obj_get_scroll_y(g->obj));
     const int32_t h = view_h(g);
     int32_t want = sy;
     if (g->rows[r].top < sy) want = g->rows[r].top;
     else if (g->rows[r].y + g->cfg.tileH > sy + h) want = g->rows[r].y + g->cfg.tileH - h;
-    if (want != sy) lv_obj_scroll_to_y(g->obj, want, LV_ANIM_OFF);
+    if (want != sy) lv_obj_scroll_to_y(g->obj, CP_S(want), LV_ANIM_OFF);
 }
 
 void select_index(Grid* g, uint32_t index, bool focus) {
@@ -414,7 +415,7 @@ void deleted_cb(lv_event_t* e) {
 lv_obj_t* make_tile(Grid* g) {
     lv_obj_t* t = lv_obj_create(g->obj);
     lv_obj_remove_style_all(t);
-    lv_obj_set_size(t, g->tileW, g->cfg.tileH);
+    lv_obj_set_size(t, CP_S(g->tileW), CP_S(g->cfg.tileH));
     lv_obj_add_flag(t, LV_OBJ_FLAG_CLICKABLE);
     // We scroll for the encoder ourselves (one row, no animation):
     // LVGL's scroll-on-focus would animate and fight the window.
@@ -436,7 +437,7 @@ lv_obj_t* make_tile(Grid* g) {
 /// are added (never removed) until the viewport and its slack are covered.
 void fit_pool(Grid* g) {
     lv_obj_update_layout(g->obj);
-    const int32_t w = lv_obj_get_content_width(g->obj);
+    const int32_t w = cp_unscale(lv_obj_get_content_width(g->obj));
     const int32_t tileW = (w - (g->cfg.cols - 1) * g->cfg.gap) / g->cfg.cols;
     g->tileW = tileW > 1 ? tileW : 1;
     int32_t rows = (view_h(g) + pitch(g) - 1) / pitch(g) + 2 * kSlackRows;
@@ -451,8 +452,8 @@ void fit_pool(Grid* g) {
     }
     for (uint8_t s = 0; s < g->slotCount; ++s) {
         for (uint8_t c = 0; c < g->cfg.cols; ++c) {
-            lv_obj_set_size(g->slots[s].tiles[c], g->tileW, g->cfg.tileH);
-            if (g->slots[s].row >= 0) lv_obj_set_x(g->slots[s].tiles[c], c * (g->tileW + g->cfg.gap));
+            lv_obj_set_size(g->slots[s].tiles[c], CP_S(g->tileW), CP_S(g->cfg.tileH));
+            if (g->slots[s].row >= 0) lv_obj_set_x(g->slots[s].tiles[c], CP_S(c * (g->tileW + g->cfg.gap)));
         }
     }
     g->quiet = wasQuiet;
@@ -486,7 +487,7 @@ lv_obj_t* ui_tile_grid_create(lv_obj_t* parent, lv_group_t* group, const TileGri
     // gives the content its height (the scroll extent).
     g->tail = lv_obj_create(obj);
     lv_obj_remove_style_all(g->tail);
-    lv_obj_set_size(g->tail, 1, 1);
+    lv_obj_set_size(g->tail, CP_S(1), CP_S(1));
     lv_obj_remove_flag(g->tail, LV_OBJ_FLAG_CLICKABLE);
     g->empty = lv_label_create(obj);
     lv_label_set_text(g->empty, cfg.emptyText ? cfg.emptyText : "");
@@ -537,7 +538,7 @@ void ui_tile_grid_set_sections(lv_obj_t* obj, const TileGridSection* sections, u
             lv_obj_t* h = lv_label_create(obj);
             if (g->cfg.headerStyle) lv_obj_add_style(h, g->cfg.headerStyle, 0);
             lv_label_set_text(h, sec.title);
-            lv_obj_set_pos(h, 0, y);
+            lv_obj_set_pos(h, 0, CP_S(y));
             g->headers[i] = h;
             y += g->cfg.headerH;
         }
@@ -552,7 +553,7 @@ void ui_tile_grid_set_sections(lv_obj_t* obj, const TileGridSection* sections, u
         first += sec.count;
     }
     g->rowCount = r;
-    lv_obj_set_pos(g->tail, 0, y > g->cfg.gap ? y - g->cfg.gap : 0);
+    lv_obj_set_pos(g->tail, 0, CP_S(y > g->cfg.gap ? y - g->cfg.gap : 0));
     if (g->sel >= static_cast<int32_t>(count)) g->sel = static_cast<int32_t>(count) - 1;
     if (count == 0) {
         g->sel = -1;
@@ -617,7 +618,7 @@ bool ui_tile_grid_index_visible(lv_obj_t* obj, uint32_t index) {
     if (!g) return false;
     const int32_t r = row_of(g, index);
     if (r < 0) return false;
-    const int32_t sy = lv_obj_get_scroll_y(g->obj);
+    const int32_t sy = cp_unscale(lv_obj_get_scroll_y(g->obj));
     const int32_t top = g->rows[r].y > sy ? g->rows[r].y : sy;
     const int32_t rowBottom = g->rows[r].y + g->cfg.tileH;
     const int32_t viewBottom = sy + view_h(g);

@@ -6,6 +6,60 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.25.0 — 2026-12-22
+
+- **UI scale** (`design/cp_scale.h`): `cp_set_ui_scale()` / `cp_ui_scale()`, `CP_S()` for a length passed to
+  LVGL, `cp_unscale()` for one read back, `cp_image_scale()` for a bitmap. 1 unless the platform sets it, and
+  every one of them is the identity then: the board draws what it drew before. The PC simulator sets it from
+  its window (`--hires`). On the board they are inline constants, with no code of their own.
+- Every component's geometry goes through it.
+- The transport bar, the boot splash and the home screens fill a panel wider than 320 px.
+- `IGuiPlatform::getPowerSource()`: a platform with no battery shows "AC" in the battery, one on mains a bolt
+  beside it. The default draws the battery from `CrosspadStatus` alone, as before.
+- `HeapStats` counts in `size_t`, and the status bar's memory columns go on to "61M" and "18G": a computer's
+  memory fits both. The board's figures read as before.
+- No message over the boot splash: a toast raised under it and the kit loader's bar wait until it has gone
+  (`boot_splash_covering()`); a kit loaded by then says nothing.
+- `VoiceMeter::unlimited`: the voice count alone, without a ceiling.
+- `design/cp_shapes.h`: anti-aliased triangles for glyphs which are 1 px boxes at scale 1. Above it the play
+  triangle, the drawer's chevrons and the status bar's logo are drawn smooth.
+- `powerButtonDown()`: the emulated power button is held, whichever key, mouse button or verb holds it.
+- `components/wave_shape.h`: `WaveShape`, a waveform's lows and highs drawn as one picture instead of a fill per
+  column, for a UI scale above 1. The scope view draws at the display's own pixels there too.
+- `design/cp_style.h`: `cp_style_color()`, `cp_style_num()` and `cp_label_text()` set a style or a text only when
+  it changes. LVGL redraws on every set; the transport bar was drawn again 8 times a second with nothing
+  happening, on the board too.
+- **`twin/`**: the CrossPad's side of being followed by a computer, moved here from platform-idf's `main/` so that the
+  simulator can play it: `twin_mirror.h` (the inputs, sent as SysEx) and `twin_state.h` (the safety net; the whole
+  `TWIN_STATE` line is `state_line()` now, one copy for both sides). The wire format is as it was.
+- **`twin/app_feed.h`**: an app sends its own state to the same app on the computer that shows this CrossPad (frame
+  kind 9), and can ask that computer to open the view (`F0 7D 1F 0B 01 F7`).
+- The emulated power button's gestures go to the mirror, as the board's do.
+- `components/nav_group.h`: the encoder's groups in one place. `nav_group_open()` / `nav_group_close()` instead of
+  each window saving the group before it, so the order windows close in no longer matters; the header states
+  what a screen owes the encoder.
+- An app that opens no group gets one with everything a finger can use on it. It used to leave the encoder on the
+  launcher under it.
+- The focus is watched: on something hidden, disabled or scrolled away it moves or comes back into view.
+- The theme's focus outline is white and opaque instead of blue at half opacity, and goes inside an object whose
+  container would cut it. The Firmware app's tabs have it too.
+- `nav_focus_ring()` draws two lines, light and dark, so that the focus reads on a dark, a bright and a coloured
+  object alike; the top bar's keys are ink outside and white inside, and read on a key that is on, too. A slider's
+  ring is white, 2 px.
+- The switches of the settings rows follow the UI scale.
+- One thing looks focused. `nav_set_picked()` / `kNavPicked` is the dim frame round what the keys act on while the
+  encoder is on them; a window opened takes the focus mark off what is under it; the back row of Settings is no
+  longer filled with the theme colour.
+- The top bar's keys leave the encoder's walk while a window covers the bar (`transportbar_reached()`), and the power
+  hold does nothing under one.
+- `nav_add_scroll_area()`: text is scrolled by turning, and left at its end. A quick turn that goes over it no longer leaves
+  the encoder dead on what comes after.
+- Settings: back from a page, the focus is on the row it was opened from.
+- File explorer: an empty folder is not walked into. DFU screen: a press or a power click asks to leave, where the
+  encoder works. An app starting closes the drawer.
+- `ui_tree_probe()`: `acts`, `hit` and `nav` for each widget; the display's own size instead of 320x240.
+- `MainScreenConfig::encoder` and `FwAppHooks::homeGroup` are no longer read.
+
 ## 2.24.0 — 2026-12-20
 
 ### Added

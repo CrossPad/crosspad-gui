@@ -12,6 +12,7 @@
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/settings/ISettingsUI.hpp"
 #include "crosspad/stm32/reg_map.h"
+#include "crosspad-gui/design/cp_scale.h"
 
 using namespace crosspad;
 
@@ -163,11 +164,11 @@ static void open_global_pad_sliders(lv_obj_t* parent, lv_group_t* group) {
         lv_obj_t* sl = lv_slider_create(parent);
         lv_slider_set_range(sl, 1, 4095);
         lv_slider_set_value(sl, (int32_t)s->stm.sensitivity(0), LV_ANIM_OFF);
-        lv_obj_set_size(sl, LV_PCT(95), 10);
+        lv_obj_set_size(sl, LV_PCT(95), CP_S(10));
         lv_obj_set_style_bg_color(sl, lv_color_make(60, 60, 60), LV_PART_MAIN);
         lv_obj_set_style_bg_color(sl, CROSSPAD_THEME_PRIMARY, LV_PART_INDICATOR);
         lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_KNOB);
-        lv_obj_set_style_pad_all(sl, 3, LV_PART_KNOB);
+        lv_obj_set_style_pad_all(sl, CP_S(3), LV_PART_KNOB);
         lv_obj_add_event_cb(sl, global_sens_val_cb, LV_EVENT_VALUE_CHANGED, nullptr);
         lv_obj_add_event_cb(sl, global_sens_val_cb, LV_EVENT_RELEASED, nullptr);
         focus_scroll_instant(sl);

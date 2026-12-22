@@ -16,9 +16,14 @@
 /// Show a temporary message at the bottom of the screen, coloured by
 /// @p severity (UI_TOAST_*), for @p duration_ms or as long as the message
 /// takes to read, whichever is longer. It replaces a toast already shown.
+/// While the boot splash is up it waits, and only the last one of the most
+/// severe is kept.
 void ui_toast_show(const char * message, uint32_t duration_ms = 2000, uint8_t severity = UI_TOAST_INFO);
 
-/// Dismiss any active toast immediately.
+/// Dismiss any active toast immediately, or the one waiting for the splash.
 void ui_toast_dismiss(void);
+
+/// The splash has gone: show the toast which waited for it, if any.
+void ui_toast_show_held(void);
 
 #endif // USE_LVGL
