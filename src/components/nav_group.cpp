@@ -148,7 +148,6 @@ namespace {
 constexpr uint32_t kWatchMs = 100;
 
 lv_timer_t * s_watch = nullptr;
-bool         s_touched = false;   ///< a finger was last, not the encoder: no ring under it
 int32_t      s_wasX, s_wasY;      ///< the focused object's place at the last look
 
 /// As LVGL's own walk judges it.
@@ -243,8 +242,6 @@ void watch_cb(lv_timer_t *)
         if (!f || !can_have_focus(f)) return;
     }
 
-    if (lv_obj_has_state(f, LV_STATE_FOCUS_KEY)) s_touched = false;
-    if (s_touched) return;
     lv_obj_add_state(f, LV_STATE_FOCUS_KEY);
     if (transportbar_owns(f)) return;
     if (!shows_focus(f)) nav_focus_ring(f);
@@ -265,10 +262,6 @@ void watch_cb(lv_timer_t *)
 void nav_watch_start()
 {
     if (s_watch) return;
-    for (lv_indev_t * i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) {
-        if (lv_indev_get_type(i) != LV_INDEV_TYPE_POINTER) continue;
-        lv_indev_add_event_cb(i, [](lv_event_t *) { s_touched = true; }, LV_EVENT_PRESSED, nullptr);
-    }
     s_watch = lv_timer_create(watch_cb, kWatchMs, nullptr);
 }
 
