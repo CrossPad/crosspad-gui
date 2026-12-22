@@ -9,8 +9,9 @@
  * with more pixels (the PC simulator on a 1920x1080 monitor) sets a scale
  * above 1 and the platform draws the Montserrat fonts at that many times their
  * size; a screen passes every length through CP_S() so its geometry follows.
- * On the board the scale is 1 and CP_S() returns what it is given, so a screen
- * draws there exactly as it did before it used CP_S().
+ * On the board (ESP_PLATFORM) the scale is the constant 1: CP_S() returns what
+ * it is given and compiles to nothing, and the compiler leaves out whatever a
+ * screen draws only above scale 1.
  */
 
 #include <stdint.h>
@@ -18,6 +19,17 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef struct _lv_obj_t lv_obj_t;
+
+#if defined(ESP_PLATFORM)
+
+static inline float   cp_ui_scale(void) { return 1.0f; }
+static inline int32_t cp_s(int32_t v) { return v; }
+static inline int32_t cp_unscale(int32_t v) { return v; }
+static inline void    cp_image_scale(lv_obj_t * img) { (void)img; }
+
+#else
 
 /// Display pixels per design pixel; 1 unless the platform set another.
 float cp_ui_scale(void);
@@ -34,10 +46,11 @@ int32_t cp_s(int32_t v);
 /// A display length in design pixels (an area's size, to lay out by).
 int32_t cp_unscale(int32_t v);
 
-typedef struct _lv_obj_t lv_obj_t;
 /// After lv_image_set_src(): an image the screen left at its own size drawn
 /// at the UI scale, pixel for pixel. Does nothing at scale 1.
 void cp_image_scale(lv_obj_t * img);
+
+#endif
 
 #ifdef __cplusplus
 }

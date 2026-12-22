@@ -11,7 +11,7 @@ are described in their commits.
 - **UI scale** (`design/cp_scale.h`): `cp_set_ui_scale()` / `cp_ui_scale()`, `CP_S()` for a length passed to
   LVGL, `cp_unscale()` for one read back, `cp_image_scale()` for a bitmap. 1 unless the platform sets it, and
   every one of them is the identity then: the board draws what it drew before. The PC simulator sets it from
-  its window (`--hires`).
+  its window (`--hires`). On the board they are inline constants, with no code of their own.
 - Every component's geometry goes through it.
 - The transport bar, the boot splash and the home screens fill a panel wider than 320 px.
 - `IGuiPlatform::getPowerSource()`: a platform with no battery shows "AC" in the battery, one on mains a bolt
