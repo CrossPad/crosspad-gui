@@ -15,6 +15,7 @@
 #endif
 
 #include "crosspad/platform/IClock.hpp"
+#include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/platform/GuiServices.h"
@@ -24,7 +25,13 @@ namespace {
 
 enum Kind : uint8_t { TOUCH = 0, ENCODER = 1, PAD = 2, POWER = 3, HOST = 4, CLOCK = 5, LOST = 6, STATUS = 8, APP = 9 };
 
-int64_t now_us() { return crosspad::getClock().getTimeUs(); }
+/* An indev is read from the boot splash on, before the platform is there:
+ * nobody follows yet. */
+int64_t now_us()
+{
+    crosspad::IClock *c = crosspad::getPlatformServices().clock;
+    return c ? c->getTimeUs() : 0;
+}
 
 /* The ring's lock: held for a few moves, from any task. */
 #ifdef ESP_PLATFORM
@@ -149,21 +156,6 @@ void push_hidden()
     s_lost = true;
 }
 
-/* A text prompt is up: its keyboard is among the overlay layer's children and
- * grandchildren. */
-bool text_entry_open()
-{
-    lv_obj_t *layer = crosspad_gui::getOverlayParent();
-    if (!layer) return false;
-    for (uint32_t i = 0, n = lv_obj_get_child_count(layer); i < n; ++i) {
-        lv_obj_t *c = lv_obj_get_child(layer, (int32_t)i);
-        if (lv_obj_check_type(c, &lv_keyboard_class)) return true;
-        for (uint32_t j = 0, m = lv_obj_get_child_count(c); j < m; ++j)
-            if (lv_obj_check_type(lv_obj_get_child(c, (int32_t)j), &lv_keyboard_class)) return true;
-    }
-    return false;
-}
-
 void read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
     Tap *t = nullptr;
@@ -182,11 +174,11 @@ void read_cb(lv_indev_t *indev, lv_indev_data_t *data)
         if (data->enc_diff != 0 || data->state != t->state || held) {
             int d = data->enc_diff;
             d = d < -63 ? -63 : (d > 63 ? 63 : d);
-            if (text_entry_open()) push_hidden();
+            if (twin_mirror_text_entry_open()) push_hidden();
             else push(ENCODER, data->state == LV_INDEV_STATE_PRESSED, (int16_t)(d + 64), 0);
         }
     } else {
-        if (held && t->state != LV_INDEV_STATE_PRESSED) t->hidden = text_entry_open();
+        if (held && t->state != LV_INDEV_STATE_PRESSED) t->hidden = twin_mirror_text_entry_open();
         if (data->state != t->state || held || lv_indev_get_scroll_obj(indev) != nullptr) {
             if (t->hidden) push_hidden();
             else push(TOUCH, data->state == LV_INDEV_STATE_PRESSED, (int16_t)data->point.x, (int16_t)data->point.y);
@@ -234,6 +226,21 @@ void release_buffers()
 }
 
 } // namespace
+
+/* The gui has no "is a prompt open" call, so this looks for the prompt's
+ * keyboard among the overlay layer's children and grandchildren. */
+bool twin_mirror_text_entry_open(void)
+{
+    lv_obj_t *layer = crosspad_gui::getOverlayParent();
+    if (!layer) return false;
+    for (uint32_t i = 0, n = lv_obj_get_child_count(layer); i < n; ++i) {
+        lv_obj_t *c = lv_obj_get_child(layer, (int32_t)i);
+        if (lv_obj_check_type(c, &lv_keyboard_class)) return true;
+        for (uint32_t j = 0, m = lv_obj_get_child_count(c); j < m; ++j)
+            if (lv_obj_check_type(lv_obj_get_child(c, (int32_t)j), &lv_keyboard_class)) return true;
+    }
+    return false;
+}
 
 void twin_mirror_attach(lv_indev_t *indev)
 {

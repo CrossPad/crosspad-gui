@@ -69,6 +69,10 @@ void twin_mirror_power(bool hold);
 void twin_mirror_enable(bool on);
 bool twin_mirror_active(void);
 
+/** A text prompt's keyboard is on screen: what is typed there is never
+ *  mirrored. LVGL task. */
+bool twin_mirror_text_entry_open(void);
+
 /** MIDI task: send what is queued, then a clock frame. @p send is null while
  *  no computer is there. */
 void twin_mirror_pump(void (*send)(const uint8_t *frame, size_t len));
