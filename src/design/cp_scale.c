@@ -44,3 +44,16 @@ void cp_image_scale(lv_obj_t * img)
 }
 
 #endif
+
+lv_point_t cp_touch_in(const lv_obj_t * obj)
+{
+    lv_point_t p = {0, 0};
+    lv_indev_t * indev = lv_indev_active();
+    if (!indev) return p;
+    lv_indev_get_point(indev, &p);
+    lv_area_t a = {0, 0, 0, 0};
+    if (obj) lv_obj_get_coords(obj, &a);
+    p.x = cp_unscale(p.x - a.x1);
+    p.y = cp_unscale(p.y - a.y1);
+    return p;
+}
