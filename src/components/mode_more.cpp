@@ -96,6 +96,11 @@ lv_obj_t* mode_more_build(lv_obj_t* parent, const std::vector<const char*>& name
 
     for (const char* name : names) {
         lv_obj_t* chip = lv_button_create(chips);
+        // LVGL's own scroll to the focus is animated: the list drawn again for every frame of it
+        lv_obj_remove_flag(chip, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+        lv_obj_add_event_cb(chip, [](lv_event_t* e) {
+            lv_obj_scroll_to_view_recursive(lv_event_get_target_obj(e), LV_ANIM_OFF);
+        }, LV_EVENT_FOCUSED, nullptr);
         lv_obj_remove_style_all(chip);
         lv_obj_set_size(chip, CP_S(chipW), CP_S(kChipH));
         lv_obj_set_style_radius(chip, CP_S(kRadius), 0);
