@@ -23,6 +23,7 @@ const char* resolveAppIcon(const char* icon) {
     // Already resolved (absolute path), or an LVGL symbol (LV_SYMBOL_* is a
     // 3-byte UTF-8 sequence starting at 0xEF, i.e. high bit set).
     if (icon[0] == '/' || (uint8_t)icon[0] >= 0x80) return icon;
+    if (icon[1] == ':') return icon;   // "C:/...": a drive's path, on Windows
 
     size_t idx = s_nextBuf < kMaxIconBufs ? s_nextBuf++ : kMaxIconBufs - 1;
     char* buf = s_iconBufs[idx];
