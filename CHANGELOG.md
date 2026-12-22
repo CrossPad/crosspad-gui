@@ -6,6 +6,15 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.26.0 — 2026-12-22
+
+- **`twin/`**: the CrossPad's side of being followed by a computer, moved here from platform-idf's `main/` so that the
+  simulator can play it: `twin_mirror.h` (the inputs, sent as SysEx) and `twin_state.h` (the safety net; the whole
+  `TWIN_STATE` line is `state_line()` now, one copy for both sides). The wire format is as it was.
+- **`twin/app_feed.h`**: an app sends its own state to the same app on the computer that shows this CrossPad (frame
+  kind 9), and can ask that computer to open the view (`F0 7D 1F 0B 01 F7`).
+- The emulated power button's gestures go to the mirror, as the board's do.
+
 ## 2.25.0 — 2026-12-21
 
 - **UI scale** (`design/cp_scale.h`): `cp_set_ui_scale()` / `cp_ui_scale()`, `CP_S()` for a length passed to
