@@ -218,8 +218,6 @@ lv_obj_t * settings_row_action(lv_obj_t * parent, lv_group_t * group,
     lv_obj_set_style_bg_color(btn, lv_color_make(60, 60, 60), 0);
     lv_obj_set_style_radius(btn, CP_S(6), 0);
     lv_obj_set_style_pad_hor(btn, CP_S(12), 0);
-    lv_obj_set_style_outline_width(btn, CP_S(2), LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_color(btn, CROSSPAD_THEME_PRIMARY, LV_STATE_FOCUSED);
 
     lv_obj_t * btn_lbl = lv_label_create(btn);
     lv_label_set_text(btn_lbl, btn_text);
@@ -290,8 +288,6 @@ lv_obj_t * settings_row_dropdown(lv_obj_t * parent, lv_group_t * group,
     lv_obj_set_style_bg_color(dd, lv_color_make(60, 60, 60), 0);
     lv_obj_set_style_text_color(dd, lv_color_white(), 0);
     lv_obj_set_style_border_color(dd, lv_color_make(80, 80, 80), 0);
-    lv_obj_set_style_outline_width(dd, CP_S(2), LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_color(dd, CROSSPAD_THEME_PRIMARY, LV_STATE_FOCUSED);
 
     // Style the dropdown list
     lv_obj_t * list = lv_dropdown_get_list(dd);

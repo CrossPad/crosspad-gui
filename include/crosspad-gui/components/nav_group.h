@@ -22,6 +22,9 @@
  *   whose styles were removed, or whose container would cut an outline, gets
  *   nav_focus_ring() or its own look for LV_STATE_FOCUS_KEY, one that can be
  *   seen at 320x240.
+ * - One thing looks focused. What the keys act on while the encoder is on
+ *   them (a strip, a slot, a row) is nav_set_picked(), or has a frame in
+ *   kNavPicked: never one as bright as the focus.
  * - After a list is built again the focus goes back to the same row, or to
  *   its neighbour when that row is gone.
  * - Hide what the encoder cannot use with LV_OBJ_FLAG_HIDDEN or
@@ -81,9 +84,22 @@ void nav_watch_start();
 /// click to get into nor out of, and the power click is not spent on it.
 void nav_add_scroll_area(lv_group_t * group, lv_obj_t * area);
 
-/// The focus as an outline, 2 px and white unless @p color says otherwise,
-/// drawn inside the object so that no container cuts it.
-void nav_focus_ring(lv_obj_t * obj, lv_color_t color = lv_color_white());
+/// Whether a press on the middle of @p obj reaches it, or something in it:
+/// it is on the display and nothing is drawn over it.
+bool nav_reached(lv_obj_t * obj);
+
+/// The frame round what the keys act on while the focus is on them.
+inline const lv_color_t kNavPicked = LV_COLOR_MAKE(0x5C, 0x63, 0x6C);
+
+/// Draw that frame at the edge of @p obj, or take it away.
+void nav_set_picked(lv_obj_t * obj, bool picked);
+
+/// The focus as two lines, 2 px each: @p color, and @p inner right inside it,
+/// so that it reads on a dark, a light and a coloured object alike. At
+/// @p pad from the object's edge; -2 keeps it inside, where no container cuts
+/// it. A slider gets one line, round its track.
+void nav_focus_ring(lv_obj_t * obj, lv_color_t color = lv_color_white(), lv_color_t inner = lv_color_black(),
+                    int32_t pad = -2);
 
 } // namespace crosspad_gui
 
