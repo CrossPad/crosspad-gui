@@ -153,6 +153,43 @@ TEST_CASE("nav_group: the watch brings a lost focus back and shows it", "[nav_gr
     nav_group_close(g);
 }
 
+TEST_CASE("nav_group: a list a finger scrolled stays there until the encoder turns", "[nav_group]")
+{
+    guitest::GuiFixture f;
+    static lv_point_t at;
+    static bool down;
+    down = false;
+    lv_indev_t* finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, [](lv_indev_t*, lv_indev_data_t* d) {
+        d->point = at;
+        d->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    });
+    nav_watch_start();
+    lv_group_t* g = nav_group_open();
+    lv_obj_t* list = lv_obj_create(f.screen);
+    lv_obj_set_size(list, 200, 100);
+    for (int i = 0; i < 12; ++i) lv_group_add_obj(g, button(list, i * 30));
+    f.advance(300);
+
+    at = {150, 90};   // beside the rows: the first one keeps the focus
+    down = true;
+    f.advance(50);
+    for (; at.y > 10; at.y -= 10) f.advance(20);
+    down = false;
+    for (int i = 0; i < 100; ++i) f.advance(20);   // the list glides, a step per look
+    const int32_t left = lv_obj_get_scroll_y(list);
+    CHECK(left > 40);
+    for (int i = 0; i < 25; ++i) f.advance(20);
+    CHECK(lv_obj_get_scroll_y(list) == left);
+
+    lv_group_focus_next(g);
+    for (int i = 0; i < 50; ++i) f.advance(20);
+    CHECK(lv_obj_get_scroll_y(list) < left);
+    nav_group_close(g);
+    lv_indev_delete(finger);
+}
+
 TEST_CASE("nav_group: a window has the only focus mark, and gives it back", "[nav_group]")
 {
     guitest::GuiFixture f;

@@ -149,6 +149,17 @@ constexpr uint32_t kWatchMs = 100;
 
 lv_timer_t * s_watch = nullptr;
 int32_t      s_wasX, s_wasY;      ///< the focused object's place at the last look
+const lv_obj_t * s_scrolled = nullptr;   ///< the focused object while a finger last scrolled: it may be out of view
+
+/// A finger is on the screen, or a list it threw still glides.
+bool finger_moves()
+{
+    for (lv_indev_t * i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER &&
+            (lv_indev_get_state(i) == LV_INDEV_STATE_PRESSED || lv_indev_get_scroll_obj(i))) return true;
+    }
+    return false;
+}
 
 /// As LVGL's own walk judges it.
 bool can_have_focus(const lv_obj_t * o)
@@ -246,7 +257,9 @@ void watch_cb(lv_timer_t *)
     if (transportbar_owns(f)) return;
     if (!shows_focus(f)) nav_focus_ring(f);
 
-    /* At rest and still out of view: not while an animated scroll brings it. */
+    /* At rest and still out of view: not while an animated scroll brings it,
+     * nor where a finger scrolled to. The next turn of the encoder does. */
+    if (finger_moves()) s_scrolled = f;
     lv_area_t now;
     lv_obj_get_coords(f, &now);
     const bool rests = now.x1 == s_wasX && now.y1 == s_wasY;
@@ -254,7 +267,7 @@ void watch_cb(lv_timer_t *)
     s_wasY = now.y1;
     if (!rests) return;
     if (in_view(f)) keep_ring_whole(f);
-    else lv_obj_scroll_to_view_recursive(f, LV_ANIM_OFF);
+    else if (f != s_scrolled) lv_obj_scroll_to_view_recursive(f, LV_ANIM_OFF);
 }
 
 } // namespace
