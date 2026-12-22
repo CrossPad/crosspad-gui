@@ -19,6 +19,7 @@
 #include <cstring>
 #include "crosspad-gui/design/cp_scale.h"
 #include "crosspad-gui/design/cp_shapes.h"
+#include "crosspad-gui/design/cp_style.h"
 
 namespace crosspad_gui {
 
@@ -245,7 +246,7 @@ void set_fitted(lv_obj_t * l, const char * text, int32_t room, const lv_font_t *
     lv_text_get_size(&sz, text, big, ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const lv_font_t * f = cp_unscale(sz.x) <= room ? big : small;
     if (lv_obj_get_style_text_font(l, LV_PART_MAIN) != f) lv_obj_set_style_text_font(l, f, 0);
-    if (strcmp(lv_label_get_text(l), text) != 0) lv_label_set_text(l, text);
+    cp_label_text(l, text);
 }
 
 void press(uint8_t b)
@@ -542,7 +543,7 @@ void repaint()
     paint_metro();
 
     static const char * const kWord[] = {"STOP", "COUNT", "PLAY", "REC"};
-    lv_label_set_text(T.pos_l, T.dub_on ? "DUB" : kWord[(uint8_t)T.st]);
+    cp_label_text(T.pos_l, T.dub_on ? "DUB" : kWord[(uint8_t)T.st]);
 
     paint_value(B_BPM);
     paint_value(B_POS);
@@ -582,10 +583,10 @@ void paint_readouts()
     if (vm.unlimited)       snprintf(buf, sizeof(buf), "%u", (unsigned)vm.active);
     else if (vm.limit == 0) snprintf(buf, sizeof(buf), "--");
     else                    snprintf(buf, sizeof(buf), "%u/%u", (unsigned)vm.active, (unsigned)vm.limit);
-    if (strcmp(lv_label_get_text(T.vox), buf) != 0) lv_label_set_text(T.vox, buf);
-    lv_obj_set_style_text_opa(T.vox, ((vm.unlimited || vm.limit != 0) && vm.active == 0) ? LV_OPA_50 : LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_opa(T.vox, full ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_color(T.vox, full ? bar_color() : INK, 0);
+    cp_label_text(T.vox, buf);
+    cp_style_num(T.vox, LV_STYLE_TEXT_OPA, ((vm.unlimited || vm.limit != 0) && vm.active == 0) ? LV_OPA_50 : LV_OPA_COVER);
+    cp_style_num(T.vox, LV_STYLE_BG_OPA, full ? LV_OPA_COVER : LV_OPA_TRANSP);
+    cp_style_color(T.vox, LV_STYLE_TEXT_COLOR, full ? bar_color() : INK);
 
     /* The render's load over the voices: what a pass averages of its block.
      * An ink chip, amber from 75 % -- at 85 % the engines stop adding voices
@@ -598,11 +599,11 @@ void paint_readouts()
         s_cpu_overruns = dl.overruns;
         const bool late = s_cpu_late_at && lv_tick_elaps(s_cpu_late_at) < kCpuLateMs;
         snprintf(buf, sizeof(buf), "CPU %u%%", (unsigned)s_cpu_pct);
-        if (strcmp(lv_label_get_text(T.cpu), buf) != 0) lv_label_set_text(T.cpu, buf);
+        cp_label_text(T.cpu, buf);
         const bool red = late || s_cpu_pct >= 90;
         const bool amber = !red && s_cpu_pct >= 75;
-        lv_obj_set_style_bg_opa(T.cpu, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_text_color(T.cpu, red ? C_RED : amber ? C_AMB : INK, 0);
+        cp_style_num(T.cpu, LV_STYLE_BG_OPA, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP);
+        cp_style_color(T.cpu, LV_STYLE_TEXT_COLOR, red ? C_RED : amber ? C_AMB : INK);
     }
 
     paint_battery();
@@ -681,7 +682,7 @@ void paint_battery()
     int32_t w = (kBatFill * (int32_t)pct) / 100;
     if (w < 1) w = 1;
     if (cp_unscale(lv_obj_get_width(T.bat_fill)) != w) lv_obj_set_width(T.bat_fill, CP_S(w));
-    lv_obj_set_style_bg_color(T.bat_fill, pct < 15 ? C_RED : INK, 0);
+    cp_style_color(T.bat_fill, LV_STYLE_BG_COLOR, pct < 15 ? C_RED : INK);
 }
 
 BarState bar_state_from(crosspad::TransportState s)

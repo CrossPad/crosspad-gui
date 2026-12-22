@@ -26,6 +26,9 @@ are described in their commits.
 - `powerButtonDown()`: the emulated power button is held, whichever key, mouse button or verb holds it.
 - `components/wave_shape.h`: `WaveShape`, a waveform's lows and highs drawn as one picture instead of a fill per
   column, for a UI scale above 1. The scope view draws at the display's own pixels there too.
+- `design/cp_style.h`: `cp_style_color()`, `cp_style_num()` and `cp_label_text()` set a style or a text only when
+  it changes. LVGL redraws on every set; the transport bar was drawn again 8 times a second with nothing
+  happening, on the board too.
 
 ## 2.24.0 — 2026-12-20
 
