@@ -6,6 +6,23 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## Unreleased
+
+- `components/nav_group.h`: the encoder's groups in one place. `nav_group_open()` / `nav_group_close()` instead of
+  each window saving the group before it, so the order windows close in no longer matters; the header states
+  what a screen owes the encoder.
+- An app that opens no group gets one with everything a finger can use on it. It used to leave the encoder on the
+  launcher under it.
+- The focus is watched: on something hidden, disabled or scrolled away it moves or comes back into view.
+- The theme's focus outline is white and opaque instead of blue at half opacity, and goes inside an object whose
+  container would cut it. The Firmware app's tabs have it too.
+- `nav_add_scroll_area()`: text is scrolled by turning, and left at its end.
+- Settings: back from a page, the focus is on the row it was opened from.
+- File explorer: an empty folder is not walked into. DFU screen: a press or a power click asks to leave, where the
+  encoder works. An app starting closes the drawer.
+- `ui_tree_probe()`: `acts`, `hit` and `nav` for each widget; the display's own size instead of 320x240.
+- `MainScreenConfig::encoder` and `FwAppHooks::homeGroup` are no longer read.
+
 ## 2.25.0 — 2026-12-21
 
 - **UI scale** (`design/cp_scale.h`): `cp_set_ui_scale()` / `cp_ui_scale()`, `CP_S()` for a length passed to

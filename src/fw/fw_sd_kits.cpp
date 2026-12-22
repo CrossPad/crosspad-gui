@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/fw/fw_sd_kits.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -502,8 +503,7 @@ void fw_sd_kits_close(void) {
     fw_views_release();
 }
 
-/* "Load App from SD": the tiles as an app's page, with an encoder group of its
- * own (the framework gives the encoder back after the destroy). */
+/* "Load App from SD": the tiles as an app's page. */
 static lv_group_t* s_appGroup;
 
 lv_obj_t* fw_sd_app_create(lv_obj_t* parent) {
@@ -517,21 +517,14 @@ lv_obj_t* fw_sd_app_create(lv_obj_t* parent) {
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     fw_page_head(root, FW_SD_APP_NAME, "hold a kit: details");
-    if (lv_indev_t* enc = crosspad_gui::getGuiPlatform().getNavigationEncoder()) {
-        s_appGroup = lv_group_create();
-        lv_group_set_wrap(s_appGroup, true);
-        lv_indev_set_group(enc, s_appGroup);
-    }
+    s_appGroup = crosspad_gui::nav_group_open();
     fw_sd_kits_build(root, s_appGroup);
     return root;
 }
 
 void fw_sd_app_destroy(lv_obj_t* root) {
     fw_sd_kits_close();
-    if (s_appGroup) {
-        lv_group_delete_deferred(s_appGroup);
-        s_appGroup = nullptr;
-    }
+    crosspad_gui::nav_group_close(s_appGroup);
     if (root) lv_obj_delete_async(root);
 }
 

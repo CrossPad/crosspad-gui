@@ -206,6 +206,7 @@ static lv_obj_t* make_nav_button(lv_obj_t* parent, const char* icon_text,
 // ===================================================================
 
 static void show_categories() {
+    const int from = s_current_category;   // the page come back from has the focus
     clear_content();
     s_current_category = -1;
 
@@ -258,6 +259,10 @@ static void show_categories() {
         lv_obj_add_event_cb(row, category_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         focus_scroll_instant(row);
         if (s_group) lv_group_add_obj(s_group, row);
+        if (i == from) {
+            lv_obj_update_layout(s_content);   // the focus handler scrolls to the row's place
+            lv_group_focus_obj(row);
+        }
     }
 
     printf("[Settings] Category list shown\n");

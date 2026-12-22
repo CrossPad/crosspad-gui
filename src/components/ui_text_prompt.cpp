@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/ui_text_prompt.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include <cstdio>
 
@@ -36,7 +37,6 @@ struct PromptCtx {
     lv_obj_t* eye;
     lv_obj_t* eye_label;
     lv_group_t* group;
-    lv_group_t* prev_group;
     uint32_t back_token;
     bool finished;
     bool required;   // UI_TEXT_REQUIRED: OK on an empty field is not an answer
@@ -50,9 +50,7 @@ void release(PromptCtx* ctx, bool ok) {
     ui_back_remove(ctx->back_token);
     // Copied before the overlay goes: the field dies with it.
     snprintf(ctx->text, sizeof(ctx->text), "%s", ok ? lv_textarea_get_text(ctx->field) : "");
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav) lv_indev_restore_group(nav, ctx->prev_group);
-    lv_group_delete_deferred(ctx->group);
+    nav_group_close(ctx->group);
     ctx->done(ok, ctx->text, ctx->user);
 }
 
@@ -220,9 +218,7 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
     lv_obj_add_event_cb(kb, keyboard_event_cb, LV_EVENT_CANCEL, ctx);
     lv_obj_add_event_cb(kb, keyboard_value_cb, LV_EVENT_VALUE_CHANGED, nullptr);   // after the keyboard's own
 
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    ctx->prev_group = nav ? lv_indev_get_group(nav) : nullptr;
-    ctx->group = lv_group_create();
+    ctx->group = nav_group_open();
     if (eye) {
         lv_group_add_obj(ctx->group, eye);
         lv_obj_add_event_cb(kb, keyboard_key_cb,
@@ -234,7 +230,6 @@ void ui_text_prompt(const char* title, const char* initial, uint32_t flags,
     // Highlighted from the start, so an encoder user sees where they are; the
     // keyboard picks one on focus only when the encoder already owns the group.
     lv_buttonmatrix_set_selected_button(kb, kFirstKey);
-    if (nav) lv_indev_set_group(nav, ctx->group);
     ctx->back_token = ui_back_push(back_cb, ctx);
 }
 

@@ -7,7 +7,7 @@
 #include "crosspad-gui/app/ILvglApp.h"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/app_lifecycle.h"
-#include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad/pad/PadManager.hpp"
 #include "crosspad/transport/Transport.hpp"
@@ -126,8 +126,7 @@ public:
         // teardown; without a framework-owned restore, the indev is left
         // pointing at a deleted group and the launcher loses the encoder.
         // Same ownership model as pushPadLogic()/popPadLogic() below.
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        priorEncoderGroup_ = enc ? lv_indev_get_group(enc) : nullptr;
+        priorEncoderGroup_ = nav_group();
 
         // A transport an app left stopped goes home first; an app with one of
         // its own claims it in its create or show, after this.
@@ -144,6 +143,9 @@ public:
         }
         this->app_c = parent;
         LV_LOG_TRACE("App created");
+        // An app that says nothing about the encoder would leave it on the
+        // launcher under it, which it then drives unseen.
+        if (nav_encoder() && nav_group() == priorEncoderGroup_) ownEncoderGroup_ = nav_group_open_for(app);
 
         // The root can be deleted by someone other than destroyApp():
         // build_main_screen() calls lv_obj_clean() on the whole screen, which
@@ -272,9 +274,11 @@ public:
              * nothing else queued one. */
             LV_LOG_WARN("App with no destroy function; deleting its root");
             lv_obj_delete_async(app_to_destroy);
+            nav_group_close(ownEncoderGroup_);
             restoreEncoderGroup();
             return;
         }
+        nav_group_close(ownEncoderGroup_);
         // After destroy_, because that is where the app deletes its own group.
         restoreEncoderGroup();
         LV_LOG_INFO("App destroyed");
@@ -334,6 +338,7 @@ private:
         // rebuilding the screen and installs its own group, and the group we
         // remembered is usually part of that same teardown.
         priorEncoderGroup_ = nullptr;
+        nav_group_close(ownEncoderGroup_);
 
         if (destroy_) destroy_(nullptr);
     }
@@ -342,17 +347,15 @@ private:
         static_cast<AppBase*>(lv_event_get_user_data(e))->onRootDeleted();
     }
 
-    /// Hand encoder navigation back to whoever held it when this app started.
-    /// No-op when the app never took it over, so apps that manage the encoder
-    /// themselves (modal overlays restoring their own prior group) are not
-    /// second-guessed.
+    /// Hand encoder navigation back to whoever held it when this app started,
+    /// for an app that did not (see nav_group.h). A window opened over the app
+    /// that is still there, the drawer say, keeps the encoder.
     void restoreEncoderGroup() {
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        if (!enc || !priorEncoderGroup_) return;
-        if (lv_indev_get_group(enc) == priorEncoderGroup_) return;
-        // Guarded: a launcher rebuild deletes the group this app started over.
-        lv_indev_restore_group(enc, priorEncoderGroup_);
+        lv_group_t* prior = priorEncoderGroup_;
         priorEncoderGroup_ = nullptr;
+        if (!prior || nav_group_is_over(prior)) return;
+        // Guarded: a launcher rebuild deletes the group this app started over.
+        lv_indev_restore_group(nav_encoder(), prior);
     }
 
     const char* name_;
@@ -362,6 +365,7 @@ private:
     AppFlags type_ = crosspad::APP_FLAG_NONE;
     const char* padLogicName_ = nullptr;
     lv_group_t* priorEncoderGroup_ = nullptr;
+    lv_group_t* ownEncoderGroup_ = nullptr;   ///< made here for an app that made none
 
     CreateFn  create_   = nullptr;
     DestroyFn destroy_  = lv_Default_onDestroy;

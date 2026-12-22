@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/app_orchestrator.h"
+#include "crosspad-gui/components/status_bar.h"
 #include "crosspad/app/AppRegistry.hpp"
 #include <algorithm>
 #include <cstring>
@@ -89,6 +90,7 @@ void AppOrchestrator::onAppSelected(void* app_ptr, lv_obj_t* app_container) {
 
     auto& self = getInstance();
     if (self.onBeforeLaunch_) self.onBeforeLaunch_();
+    statusbar_close_drawer();   // left open, it would cover the app the encoder is on
 
     // Destroy previous app if running
     auto* prev = self.runningApp_;

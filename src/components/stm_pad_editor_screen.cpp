@@ -16,6 +16,7 @@
 //    pending flag that an LVGL timer applies.
 
 #include "crosspad-gui/components/stm_pad_editor_screen.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 
 #if CROSSPAD_PAD_EDITOR_ENABLED
@@ -72,7 +73,6 @@ static lv_timer_t* s_pollTimer = nullptr;
 
 // Encoder focus group (restored on delete).
 static lv_group_t* s_group      = nullptr;
-static lv_group_t* s_savedGroup = nullptr;
 
 // Guard so field callbacks don't write while load_pad_fields() is mutating widgets.
 static bool s_loading = false;
@@ -292,11 +292,7 @@ static void on_delete(lv_event_t*) {
 
     if (s_pollTimer) { lv_timer_delete(s_pollTimer); s_pollTimer = nullptr; }
 
-    // Restore encoder group BEFORE deleting our group, else the indev dangles.
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav) lv_indev_restore_group(nav, s_savedGroup);
-    s_savedGroup = nullptr;
-    if (s_group) { lv_group_delete(s_group); s_group = nullptr; }
+    nav_group_close(s_group);
 
     // Clear widget pointers (root + children are being destroyed).
     s_root = s_headerLabel = s_sensSlider = s_lrSlider = nullptr;
@@ -464,8 +460,7 @@ lv_obj_t* stm_pad_editor_create(lv_obj_t* parent) {
     s_pendingSelValid = false;
     s_pollTimer = lv_timer_create(poll_cb, 50, nullptr);
 
-    // Encoder focus: save the caller's group, build ours, bind the encoder.
-    s_group = lv_group_create();
+    s_group = nav_group_open();
     lv_group_add_obj(s_group, s_sensSlider);
     lv_group_add_obj(s_group, s_lrSlider);
     lv_group_add_obj(s_group, s_analogDrop);
@@ -473,11 +468,6 @@ lv_obj_t* stm_pad_editor_create(lv_obj_t* parent) {
     lv_group_add_obj(s_group, s_floorInherit);
     lv_group_add_obj(s_group, s_floorSlider);
     lv_group_add_obj(s_group, closeBtn);
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    if (nav) {
-        s_savedGroup = lv_indev_get_group(nav);
-        lv_indev_set_group(nav, s_group);
-    }
 
     return root;
 }

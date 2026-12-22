@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/power_gesture.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/status_bar.h"
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/components/app_orchestrator.h"
@@ -25,12 +26,6 @@ constexpr int kMaxBackSlots = 8;
 BackSlot  s_slots[kMaxBackSlots];
 int       s_slotCount = 0;
 uint32_t  s_nextToken = 1;
-
-lv_group_t* navGroup()
-{
-    lv_indev_t* nav = getGuiPlatform().getNavigationEncoder();
-    return nav ? lv_indev_get_group(nav) : nullptr;
-}
 
 /* An open dropdown is not necessarily the focused object of the navigation
  * group — one opened by touch never is, and LVGL puts its list on the top
@@ -167,7 +162,7 @@ BackResult powerBack()
      * the steps below ask the platform for its encoder. */
     if (!guiPlatformOrNull()) return BackResult::None;
 
-    lv_group_t* group = navGroup();
+    lv_group_t* group = nav_group();
 
     /* 1. An open dropdown list is the most local thing on screen — and it is
      *    LVGL's own object, not one of ours on the overlay stack. */
@@ -187,8 +182,10 @@ BackResult powerBack()
     }
 
     /* 3. Encoder edit mode (a slider or spinbox being turned) — the same exit
-     *    a click of the encoder itself performs. */
-    if (group && lv_group_get_editing(group)) {
+     *    a click of the encoder itself performs. Text being scrolled is not
+     *    a value being edited: nothing to let go of. */
+    lv_obj_t* focused = group && lv_group_get_editing(group) ? lv_group_get_focused(group) : nullptr;
+    if (focused && (lv_obj_is_editable(focused) || !lv_obj_has_flag(focused, LV_OBJ_FLAG_SCROLLABLE))) {
         lv_group_set_editing(group, false);
         return BackResult::Editing;
     }

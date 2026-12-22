@@ -33,7 +33,7 @@ struct FwAppHooks {
     void (*closeUpdatesTail)(bool deleteBlock);
     /// The app is shown again.
     void (*shown)();
-    /// The launcher's encoder group, given back when the app hides or goes.
+    /// Unused: the encoder goes back to the group it was on.
     lv_group_t* (*homeGroup)();
 };
 

@@ -142,6 +142,15 @@ Row builders: `settings_row_switch`, `settings_row_slider`, `settings_row_info`,
   feeds it from its STM32 poll, `powerButtonPress()` / `powerButtonRelease()`
   from an emulated button.
 
+### Encoder
+
+Every screen works with the encoder and the power button alone. The rule for
+an app author is at the top of `components/nav_group.h`, with the few calls it
+takes: `nav_group_open()` / `nav_group_close()` for a screen and each window
+over it, `nav_add_scroll_area()` for text, `nav_focus_ring()` for an object
+without the theme's styles. An app that opens no group gets one filled with
+what a finger can use on it.
+
 ### Firmware App
 
 The firmware launcher: **Library** (packages on the card, the two slots),
@@ -182,6 +191,8 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 | **dfu_panel** | Firmware update info screen |
 | **midi_ble_panel** | The Settings "BLE MIDI" page (role, transposes, state, scan, devices, connect, monitor) over `MidiBleCallbacks`; rows without a callback are not shown |
 | **stm_pad_editor** | Per-pad analog tuning (logic + screen) |
+| **nav_group** | Which screen or window the encoder works for, and the watch that keeps its focus in view |
+| **ui_probe** | Every visible widget as data: what a press reaches, what the encoder reaches (the control ports' `UI_TREE` / `ui_tree`) |
 | **encoder_accel** | A fast turn of the navigation encoder steps x2/x4/x8 where Settings → Display → Encoder speed-up allows it; `kOwnEncoderSteps` keeps a control's own FINE/FAST as it is |
 | **touch_gesture** | Screen-wide swipes, recognised beneath LVGL's object layer |
 | **app_icon** | Icon path resolution against the platform's asset prefix |
@@ -195,7 +206,7 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 | **spinbox_helpers** | Styled spinbox builders |
 | **settings_widgets** | Text, switch and slider rows bound to a setting |
 | **footer_button** | Styled footer action button |
-| **gui_helpers** | Color utilities, visibility helpers, guarded encoder-group restore |
+| **gui_helpers** | Color utilities, visibility helpers, groups freed after the input read that closed them |
 
 ## App Framework
 
