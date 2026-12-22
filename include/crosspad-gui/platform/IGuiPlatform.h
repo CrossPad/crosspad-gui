@@ -263,8 +263,13 @@ public:
     virtual uint32_t maxAudioSampleRate() { return 0; }
 
     /// What the battery indicators cannot read from CrosspadStatus. The
-    /// default draws them from the status alone.
+    /// default draws them from the status alone. The board always has its cell:
+    /// a constant there, so the other looks and their font are not linked.
+#if defined(ESP_PLATFORM)
+    PowerSource getPowerSource() { return {}; }
+#else
     virtual PowerSource getPowerSource() { return {}; }
+#endif
 };
 
 /// Install the platform implementation (call once at start-up).
