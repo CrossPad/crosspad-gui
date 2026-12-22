@@ -19,6 +19,7 @@ are described in their commits.
 - `nav_focus_ring()` draws two lines, light and dark, so that the focus reads on a dark, a bright and a coloured
   object alike; the top bar's keys are ink outside and white inside, and read on a key that is on, too. A slider's
   ring is white, 2 px.
+- The switches of the settings rows follow the UI scale.
 - One thing looks focused. `nav_set_picked()` / `kNavPicked` is the dim frame round what the keys act on while the
   encoder is on them; a window opened takes the focus mark off what is under it; the back row of Settings is no
   longer filled with the theme colour.
