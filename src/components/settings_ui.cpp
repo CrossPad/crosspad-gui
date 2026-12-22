@@ -160,7 +160,7 @@ void settings_detail::focus_scroll_instant(lv_obj_t * obj) {
 }
 
 static lv_obj_t* make_nav_button(lv_obj_t* parent, const char* icon_text,
-                                  const char* label_text, lv_color_t bg_color,
+                                  const char* label_text, lv_color_t color,
                                   lv_event_cb_t cb, void* user_data) {
     lv_obj_t * btn = lv_button_create(parent);
     lv_obj_set_size(btn, LV_PCT(100), CP_S(32));
@@ -169,7 +169,9 @@ static lv_obj_t* make_nav_button(lv_obj_t* parent, const char* icon_text,
      * Montserrat 14 line: the row clipped g/y/p tails ("Exit Settinas",
      * "Displav"). The text centres in the full 32 px instead. */
     lv_obj_set_style_pad_ver(btn, 0, 0);
-    lv_obj_set_style_bg_color(btn, bg_color, 0);
+    /* As dark as the rows: filled with the theme colour it looked chosen,
+     * whatever row had the focus. */
+    lv_obj_set_style_bg_color(btn, lv_color_make(35, 35, 35), 0);
     lv_obj_set_style_radius(btn, CP_S(8), 0);
     lv_obj_set_style_outline_width(btn, CP_S(2), LV_STATE_FOCUSED);
     lv_obj_set_style_outline_color(btn, lv_color_white(), LV_STATE_FOCUSED);
@@ -187,11 +189,11 @@ static lv_obj_t* make_nav_button(lv_obj_t* parent, const char* icon_text,
 
     lv_obj_t * icon = lv_label_create(inner);
     lv_label_set_text(icon, icon_text);
-    lv_obj_set_style_text_color(icon, lv_color_black(), 0);
+    lv_obj_set_style_text_color(icon, color, 0);
 
     lv_obj_t * lbl = lv_label_create(inner);
     lv_label_set_text(lbl, label_text);
-    lv_obj_set_style_text_color(lbl, lv_color_black(), 0);
+    lv_obj_set_style_text_color(lbl, color, 0);
     lv_obj_set_style_text_font(lbl, &lv_font_montserrat_14, 0);
 
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, user_data);

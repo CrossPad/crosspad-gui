@@ -8,6 +8,7 @@
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/mode_overlay.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/twin/twin_mirror.h"
 
 namespace crosspad_gui {
 
@@ -100,7 +101,9 @@ void hold_timer_cb(lv_timer_t* t)
 {
     (void)t;
     s_holdTimer = nullptr;   // repeat_count 1: LVGL deletes it after this call
-    if (feedEmulated(true) == PowerGesture::Hold) powerToggleQuickSettings();
+    if (feedEmulated(true) != PowerGesture::Hold) return;
+    twin_mirror_power(true);
+    powerToggleQuickSettings();
 }
 } // namespace
 
@@ -129,6 +132,7 @@ void powerButtonRelease()
          * eases back rather than snapping, then the click is handled as
          * the ordinary contextual back. */
         statusbar_arrow_hold_cancel();
+        twin_mirror_power(false);
         powerBack();
     }
 }
@@ -148,6 +152,7 @@ bool powerToggleQuickSettings()
      * on screen, or no transport bar at all, the hold is the drawer's, as
      * the arrow's charge on the press already said. */
     if (statusbar_drawer_is_open()) return statusbar_toggle_drawer();
+    if (transportbar_shown() && !transportbar_reached()) return false;   // under a window: neither
     if (transportbar_toggle_focus()) return true;
     return statusbar_toggle_drawer();
 }

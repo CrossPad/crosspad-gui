@@ -1272,7 +1272,6 @@ static void check_ram_timer_cb(lv_timer_t * timer) {
 static lv_style_t style_track;
 static lv_style_t style_indicator;
 static lv_style_t style_knob;
-static lv_style_t style_knob_focused;   // the encoder's ring -- the drawer has no other cue
 static lv_style_t style_knob_edited;    // being turned: the knob takes the accent
 
 static const lv_color_t kDrawerDim = lv_color_hex(0x9AA0A8);
@@ -1339,8 +1338,7 @@ static lv_obj_t * lv_create_my_slider(lv_obj_t * parent, const char * icon, cons
     lv_obj_add_style(slider, &style_track, LV_PART_MAIN);
     lv_obj_add_style(slider, &style_indicator, LV_PART_INDICATOR);
     lv_obj_add_style(slider, &style_knob, LV_PART_KNOB);
-    lv_obj_add_style(slider, &style_knob_focused,
-                     (lv_style_selector_t)LV_PART_KNOB | LV_STATE_FOCUSED);
+    crosspad_gui::nav_focus_ring(slider);
     lv_obj_add_style(slider, &style_knob_edited,
                      (lv_style_selector_t)LV_PART_KNOB | LV_STATE_EDITED);
     lv_obj_add_style(slider, &style_knob_edited,
@@ -1446,11 +1444,6 @@ static void initSliderStyle() {
     lv_style_set_bg_color(&style_knob, lv_color_white());
     lv_style_set_radius(&style_knob, LV_RADIUS_CIRCLE);
     lv_style_set_pad_all(&style_knob, CP_S(5));
-
-    lv_style_init(&style_knob_focused);
-    lv_style_set_outline_color(&style_knob_focused, lv_color_white());
-    lv_style_set_outline_width(&style_knob_focused, CP_S(2));
-    lv_style_set_outline_pad(&style_knob_focused, CP_S(2));
 
     lv_style_init(&style_knob_edited);
     lv_style_set_bg_color(&style_knob_edited, CROSSPAD_THEME_PRIMARY);

@@ -20,6 +20,7 @@
 #include <cstring>
 #include "crosspad-gui/design/cp_scale.h"
 #include "crosspad-gui/design/cp_shapes.h"
+#include "crosspad-gui/design/cp_style.h"
 
 namespace crosspad_gui {
 
@@ -246,7 +247,7 @@ void set_fitted(lv_obj_t * l, const char * text, int32_t room, const lv_font_t *
     lv_text_get_size(&sz, text, big, ls, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const lv_font_t * f = cp_unscale(sz.x) <= room ? big : small;
     if (lv_obj_get_style_text_font(l, LV_PART_MAIN) != f) lv_obj_set_style_text_font(l, f, 0);
-    if (strcmp(lv_label_get_text(l), text) != 0) lv_label_set_text(l, text);
+    cp_label_text(l, text);
 }
 
 void press(uint8_t b)
@@ -305,15 +306,17 @@ void ev_cb(lv_event_t * e)
     if (code == LV_EVENT_SHORT_CLICKED) press(b);
 }
 
+/// Ink outside, white inside: one of them reads on the bar's colour, the
+/// other on a key that is on, which is ink itself.
+void bar_focus_ring(lv_obj_t * o) { nav_focus_ring(o, INK, lv_color_white(), 0); }
+
 /// A key tile: an ink wash, darker under a finger, a ring under the encoder.
 lv_obj_t * tile(uint8_t id, int32_t x, int32_t w)
 {
     lv_obj_t * o = box(T.bar, bx(x), TILE_Y, bw(x, w), TILE_H, TILE_R);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(o);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     /* A finger on a key must not take the encoder off the screen: the next
      * power click would then only hand the focus back (powerBack()'s
@@ -435,9 +438,7 @@ lv_obj_t * value_tile(uint8_t id, int32_t x, int32_t w)
     lv_obj_set_style_radius(o, CP_S(TILE_R), 0);
     fill(o, INK, kWash);
     lv_obj_set_style_bg_opa(o, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(o, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(o, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(o, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(o);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(o, value_cb, LV_EVENT_FOCUSED, (void *)(uintptr_t)id);
@@ -543,7 +544,7 @@ void repaint()
     paint_metro();
 
     static const char * const kWord[] = {"STOP", "COUNT", "PLAY", "REC"};
-    lv_label_set_text(T.pos_l, T.dub_on ? "DUB" : kWord[(uint8_t)T.st]);
+    cp_label_text(T.pos_l, T.dub_on ? "DUB" : kWord[(uint8_t)T.st]);
 
     paint_value(B_BPM);
     paint_value(B_POS);
@@ -583,10 +584,10 @@ void paint_readouts()
     if (vm.unlimited)       snprintf(buf, sizeof(buf), "%u", (unsigned)vm.active);
     else if (vm.limit == 0) snprintf(buf, sizeof(buf), "--");
     else                    snprintf(buf, sizeof(buf), "%u/%u", (unsigned)vm.active, (unsigned)vm.limit);
-    if (strcmp(lv_label_get_text(T.vox), buf) != 0) lv_label_set_text(T.vox, buf);
-    lv_obj_set_style_text_opa(T.vox, ((vm.unlimited || vm.limit != 0) && vm.active == 0) ? LV_OPA_50 : LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_opa(T.vox, full ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_color(T.vox, full ? bar_color() : INK, 0);
+    cp_label_text(T.vox, buf);
+    cp_style_num(T.vox, LV_STYLE_TEXT_OPA, ((vm.unlimited || vm.limit != 0) && vm.active == 0) ? LV_OPA_50 : LV_OPA_COVER);
+    cp_style_num(T.vox, LV_STYLE_BG_OPA, full ? LV_OPA_COVER : LV_OPA_TRANSP);
+    cp_style_color(T.vox, LV_STYLE_TEXT_COLOR, full ? bar_color() : INK);
 
     /* The render's load over the voices: what a pass averages of its block.
      * An ink chip, amber from 75 % -- at 85 % the engines stop adding voices
@@ -599,11 +600,11 @@ void paint_readouts()
         s_cpu_overruns = dl.overruns;
         const bool late = s_cpu_late_at && lv_tick_elaps(s_cpu_late_at) < kCpuLateMs;
         snprintf(buf, sizeof(buf), "CPU %u%%", (unsigned)s_cpu_pct);
-        if (strcmp(lv_label_get_text(T.cpu), buf) != 0) lv_label_set_text(T.cpu, buf);
+        cp_label_text(T.cpu, buf);
         const bool red = late || s_cpu_pct >= 90;
         const bool amber = !red && s_cpu_pct >= 75;
-        lv_obj_set_style_bg_opa(T.cpu, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_text_color(T.cpu, red ? C_RED : amber ? C_AMB : INK, 0);
+        cp_style_num(T.cpu, LV_STYLE_BG_OPA, red || amber ? LV_OPA_COVER : LV_OPA_TRANSP);
+        cp_style_color(T.cpu, LV_STYLE_TEXT_COLOR, red ? C_RED : amber ? C_AMB : INK);
     }
 
     paint_battery();
@@ -682,7 +683,7 @@ void paint_battery()
     int32_t w = (kBatFill * (int32_t)pct) / 100;
     if (w < 1) w = 1;
     if (cp_unscale(lv_obj_get_width(T.bat_fill)) != w) lv_obj_set_width(T.bat_fill, CP_S(w));
-    lv_obj_set_style_bg_color(T.bat_fill, pct < 15 ? C_RED : INK, 0);
+    cp_style_color(T.bat_fill, LV_STYLE_BG_COLOR, pct < 15 ? C_RED : INK);
 }
 
 BarState bar_state_from(crosspad::TransportState s)
@@ -750,6 +751,9 @@ void join_current_group()
      * an app would open with its focus on the transport instead of its own
      * first control. */
     if (lv_group_get_obj_count(g) == 0) return;
+    /* A window over the whole display covers the bar: no key of it could be
+     * seen, or tapped. */
+    if (!transportbar_reached()) return;
 
     for (uint8_t i = 0; i < B_COUNT; i++) {
         if (T.btn[i]) lv_group_add_obj(g, T.btn[i]);
@@ -985,9 +989,7 @@ lv_obj_t * transportbar_create(lv_obj_t * parent, lv_obj_t * status_bar)
     T.bat = box(T.bar, bx(274), TILE_Y, bw(274, 44), TILE_H, TILE_R);
     fill(T.bat, INK, kWash);
     lv_obj_set_style_bg_opa(T.bat, kPressed, LV_STATE_PRESSED);
-    lv_obj_set_style_outline_color(T.bat, INK, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_width(T.bat, CP_S(2), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_outline_pad(T.bat, 0, LV_STATE_FOCUS_KEY);
+    bar_focus_ring(T.bat);
     lv_obj_add_flag(T.bat, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(T.bat, LV_OBJ_FLAG_CLICK_FOCUSABLE);
     lv_obj_add_event_cb(T.bat, battery_cb, LV_EVENT_CLICKED, nullptr);
@@ -1156,6 +1158,8 @@ int32_t transportbar_row_scroll()
 {
     return T.row ? cp_unscale(lv_obj_get_scroll_x(T.row)) : -1;
 }
+
+bool transportbar_reached() { return T.btn[B_MODE] && nav_reached(T.btn[B_MODE]); }
 
 bool transportbar_owns(const lv_obj_t * obj)
 {

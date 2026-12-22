@@ -16,6 +16,14 @@ are described in their commits.
 - The focus is watched: on something hidden, disabled or scrolled away it moves or comes back into view.
 - The theme's focus outline is white and opaque instead of blue at half opacity, and goes inside an object whose
   container would cut it. The Firmware app's tabs have it too.
+- `nav_focus_ring()` draws two lines, light and dark, so that the focus reads on a dark, a bright and a coloured
+  object alike; the top bar's keys are ink outside and white inside, and read on a key that is on, too. A slider's
+  ring is white, 2 px.
+- One thing looks focused. `nav_set_picked()` / `kNavPicked` is the dim frame round what the keys act on while the
+  encoder is on them; a window opened takes the focus mark off what is under it; the back row of Settings is no
+  longer filled with the theme colour.
+- The top bar's keys leave the encoder's walk while a window covers the bar (`transportbar_reached()`), and the power
+  hold does nothing under one.
 - `nav_add_scroll_area()`: text is scrolled by turning, and left at its end.
 - Settings: back from a page, the focus is on the row it was opened from.
 - File explorer: an empty folder is not walked into. DFU screen: a press or a power click asks to leave, where the
@@ -43,6 +51,15 @@ are described in their commits.
 - `powerButtonDown()`: the emulated power button is held, whichever key, mouse button or verb holds it.
 - `components/wave_shape.h`: `WaveShape`, a waveform's lows and highs drawn as one picture instead of a fill per
   column, for a UI scale above 1. The scope view draws at the display's own pixels there too.
+- `design/cp_style.h`: `cp_style_color()`, `cp_style_num()` and `cp_label_text()` set a style or a text only when
+  it changes. LVGL redraws on every set; the transport bar was drawn again 8 times a second with nothing
+  happening, on the board too.
+- **`twin/`**: the CrossPad's side of being followed by a computer, moved here from platform-idf's `main/` so that the
+  simulator can play it: `twin_mirror.h` (the inputs, sent as SysEx) and `twin_state.h` (the safety net; the whole
+  `TWIN_STATE` line is `state_line()` now, one copy for both sides). The wire format is as it was.
+- **`twin/app_feed.h`**: an app sends its own state to the same app on the computer that shows this CrossPad (frame
+  kind 9), and can ask that computer to open the view (`F0 7D 1F 0B 01 F7`).
+- The emulated power button's gestures go to the mirror, as the board's do.
 
 ## 2.24.0 — 2026-12-20
 
