@@ -25,7 +25,8 @@ are described in their commits.
   longer filled with the theme colour.
 - The top bar's keys leave the encoder's walk while a window covers the bar (`transportbar_reached()`), and the power
   hold does nothing under one.
-- `nav_add_scroll_area()`: text is scrolled by turning, and left at its end.
+- `nav_add_scroll_area()`: text is scrolled by turning, and left at its end. A quick turn that goes over it no longer leaves
+  the encoder dead on what comes after.
 - Settings: back from a page, the focus is on the row it was opened from.
 - File explorer: an empty folder is not walked into. DFU screen: a press or a power click asks to leave, where the
   encoder works. An app starting closes the drawer.

@@ -111,6 +111,14 @@ TEST_CASE("nav_group: text scrolls under the encoder and lets go at its end", "[
     lv_group_focus_prev(g);
     CHECK(lv_group_get_focused(g) == page);
     CHECK(lv_group_get_editing(g));
+
+    /* A quick turn is several steps in one read: it goes over the text, and
+     * what it stops on must not be left in the text's editing mode, where no
+     * turn moves the focus. */
+    lv_group_focus_next(g);
+    CHECK(lv_group_get_focused(g) == after);
+    CHECK_FALSE(lv_group_get_editing(g));
+    CHECK_FALSE(lv_obj_has_state(after, LV_STATE_EDITED));
     nav_group_close(g);
 }
 

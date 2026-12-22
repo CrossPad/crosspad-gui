@@ -95,6 +95,14 @@ static void scroll_area_focused(lv_event_t * e)
     if (g && lv_group_get_focused(g) == area) lv_group_set_editing(g, true);
 }
 
+/// However it lost the focus: in one read a quick turn goes over the text, and
+/// left on, the mode would hold the encoder on what comes after it. Not with
+/// lv_group_set_editing(): that would send FOCUSED to the text again.
+static void scroll_area_left(lv_event_t * e)
+{
+    if (lv_group_t * g = lv_obj_get_group(lv_event_get_target_obj(e))) g->editing = 0;
+}
+
 static void scroll_area_key(lv_event_t * e)
 {
     lv_obj_t * area = lv_event_get_target_obj(e);
@@ -107,14 +115,15 @@ static void scroll_area_key(lv_event_t * e)
     lv_group_t * g = lv_obj_get_group(area);
     if (on) lv_group_focus_next(g);
     else    lv_group_focus_prev(g);
-    if (lv_group_get_focused(g) != area) lv_group_set_editing(g, false);
 }
 
 void nav_add_scroll_area(lv_group_t * group, lv_obj_t * area)
 {
     lv_obj_remove_event_cb(area, scroll_area_focused);   // put in again by a refill: once
+    lv_obj_remove_event_cb(area, scroll_area_left);
     lv_obj_remove_event_cb(area, scroll_area_key);
     lv_obj_add_event_cb(area, scroll_area_focused, LV_EVENT_FOCUSED, nullptr);
+    lv_obj_add_event_cb(area, scroll_area_left, LV_EVENT_DEFOCUSED, nullptr);
     lv_obj_add_event_cb(area, scroll_area_key, static_cast<lv_event_code_t>(LV_EVENT_KEY | LV_EVENT_PREPROCESS),
                         nullptr);
     nav_focus_ring(area);
