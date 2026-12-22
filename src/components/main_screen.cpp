@@ -55,7 +55,7 @@ MainScreenResult build_main_screen(
     lv_obj_add_style(app_c, &styleAppContainer, 0);
     lv_obj_set_flex_grow(app_c, 1);
     lv_obj_update_layout(parent);
-    lv_obj_set_width(app_c, CP_S(cp_unscale(lv_obj_get_content_width(parent))));
+    lv_obj_set_width(app_c, lv_obj_get_content_width(parent));
     lv_obj_set_style_bg_color(app_c, config.bg_color, 0);
     lv_obj_set_style_bg_opa(app_c, LV_OPA_COVER, 0);
     lv_obj_remove_flag(app_c, LV_OBJ_FLAG_SCROLLABLE);
