@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/fw/fw_kit_card.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include <cstdio>
 #include <cstring>
@@ -73,7 +74,6 @@ struct Card {
     lv_obj_t * olderBtn;
     lv_obj_t * olderBox;
     lv_group_t * group;
-    lv_group_t * prevGroup;
     uint32_t backToken;
     uint32_t iconTicket;
     const lv_image_dsc_t * icon;
@@ -534,9 +534,7 @@ static void open_async(void *) {
     s.tab = s_openingTab;
     if (s.target.pkg[0]) crosspad_gui::fw_text::copy(s.pkg, s.target.pkg, sizeof s.pkg);
     else if (s.target.kit[0]) crosspad::fwPackageName(s.target.kit, s.target.version, s.pkg, sizeof s.pkg);
-    lv_indev_t * nav = crosspad_gui::getGuiPlatform().getNavigationEncoder();
-    s.prevGroup = nav ? lv_indev_get_group(nav) : nullptr;
-    s.group = lv_group_create();
+    s.group = crosspad_gui::nav_group_open();
     build();
     char name[kNameMax];
     if (s.target.kit[0]) crosspad_gui::fw_text::copy(name, s.target.kit, sizeof name);
@@ -545,7 +543,6 @@ static void open_async(void *) {
     fw_letter_of(name, letter, sizeof letter);
     lv_label_set_text(s.letter, letter);
     lv_label_set_text(s.name, name);
-    if (nav) lv_indev_set_group(nav, s.group);
     s.backToken = crosspad_gui::ui_back_push(card_back_cb, nullptr);
     fwViewService().loadDetail(s.target.kit, s.target.version, s.pkg);
     s.detailGen = fwViewService().detailGen();
@@ -586,8 +583,7 @@ void fw_kit_card_close(void) {
         lv_image_cache_drop(s.chipSrc[i]);
     }
     crosspad_gui::ui_back_remove(s.backToken);
-    lv_indev_restore_group(crosspad_gui::getGuiPlatform().getNavigationEncoder(), s.prevGroup);
-    lv_group_delete_deferred(s.group);   // closed from its own Back button: the encoder read may still hold it
+    crosspad_gui::nav_group_close(s.group);
     lv_obj_add_flag(s.overlay, LV_OBJ_FLAG_HIDDEN);
     lv_obj_delete_async(s.overlay);
     s = Card{};

@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/mode_overlay.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/mode_more.h"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/power_gesture.h"
@@ -83,7 +84,6 @@ struct State {
     lv_obj_t* overlay = nullptr;
     std::array<lv_obj_t*, kPads> overlayCells{};
     lv_group_t* group = nullptr;
-    lv_group_t* priorGroup = nullptr;
     uint32_t backToken = 0;
 
     /// "More" over whichever map it was opened from, with an encoder group
@@ -91,7 +91,6 @@ struct State {
     /// transport keys, and is not the list's to empty.
     lv_obj_t* more = nullptr;
     lv_group_t* moreGroup = nullptr;
-    lv_group_t* morePriorGroup = nullptr;
     uint32_t moreBackToken = 0;
 
     /// The map's pad logic is on PadManager's stack.
@@ -354,8 +353,7 @@ lv_obj_t* build_cell(lv_obj_t* parent, const ModeEntry& e, int32_t x, int32_t y,
     lv_obj_set_style_outline_color(c, lv_color_white(), 0);
     lv_obj_set_style_outline_width(c, 0, 0);
     lv_obj_set_style_outline_pad(c, 0, 0);
-    lv_obj_set_style_border_color(c, kText, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_border_width(c, CP_S(2), LV_STATE_FOCUS_KEY);
+    nav_focus_ring(c, kText);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     lv_obj_add_event_cb(c, on_cell_clicked, LV_EVENT_CLICKED,
@@ -494,13 +492,8 @@ void open_over_app()
 
     /* The encoder walks the cells in pad order and a click chooses; the app
      * under the map must not be driven blind. */
-    if (lv_indev_t* enc = getGuiPlatform().getNavigationEncoder()) {
-        s.group = lv_group_create();
-        lv_group_set_wrap(s.group, true);
-        join_cells(s.group, s.overlayCells);
-        s.priorGroup = lv_indev_get_group(enc);
-        lv_indev_set_group(enc, s.group);
-    }
+    s.group = nav_group_open();
+    join_cells(s.group, s.overlayCells);
     s.backToken = ui_back_push(on_back, nullptr);
     update_open();
     transportbar_refresh();
@@ -546,12 +539,7 @@ void open_more(lv_obj_t* over)
     const bool firmware = hasFwViewService();
     fw_page_head(s.more, "More", firmware ? "hold a kit: details" : nullptr);
 
-    if (lv_indev_t* enc = getGuiPlatform().getNavigationEncoder()) {
-        s.moreGroup = lv_group_create();
-        lv_group_set_wrap(s.moreGroup, true);
-        s.morePriorGroup = lv_indev_get_group(enc);
-        lv_indev_set_group(enc, s.moreGroup);
-    }
+    s.moreGroup = nav_group_open();
     mode_more_build(s.more, names, pick_more, s.moreGroup);
     if (firmware) fw_sd_kits_build(s.more, s.moreGroup);
     else if (names.empty()) label(s.more, &lv_font_montserrat_10, kDim, "No other apps");
@@ -565,13 +553,7 @@ void close_more()
     fw_sd_kits_close();   // first: a kit card or a question from its rows gives the encoder back to More's group
     ui_back_remove(s.moreBackToken);
     s.moreBackToken = 0;
-    if (s.moreGroup) {
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        if (enc && lv_indev_get_group(enc) == s.moreGroup) lv_indev_restore_group(enc, s.morePriorGroup);
-        lv_group_delete_deferred(s.moreGroup);
-        s.moreGroup = nullptr;
-        s.morePriorGroup = nullptr;
-    }
+    nav_group_close(s.moreGroup);
     if (s.more) {
         /* Closed from a row's CLICKED: hidden now, gone after. */
         lv_obj_add_flag(s.more, LV_OBJ_FLAG_HIDDEN);
@@ -648,17 +630,9 @@ void mode_overlay_close()
     close_more();
     ui_back_remove(s.backToken);
     s.backToken = 0;
-    if (s.group) {
-        lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-        if (enc && lv_indev_get_group(enc) == s.group) lv_indev_restore_group(enc, s.priorGroup);
-        /* Closed from a cell's CLICKED, the encoder's input read is still
-         * using this group; it goes once that read is over. */
-        lv_group_delete_deferred(s.group);
-        s.group = nullptr;
-        s.priorGroup = nullptr;
-    }
+    nav_group_close(s.group);
     if (s.overlay) {
-        /* Same reason, for the cell being clicked: hidden now, gone after. */
+        /* Closed from a cell's CLICKED: hidden now, gone after. */
         lv_obj_add_flag(s.overlay, LV_OBJ_FLAG_HIDDEN);
         lv_obj_delete_async(s.overlay);
         s.overlay = nullptr;

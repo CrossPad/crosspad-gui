@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/metronome_popup.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/ui_modal.h"
@@ -38,7 +39,6 @@ struct {
     lv_obj_t *   division[kOptions] = {};
     lv_obj_t *   count_in[kOptions] = {};
     lv_group_t * group = nullptr;
-    lv_group_t * prev_group = nullptr;
     uint32_t     back_token = 0;
 } P;
 
@@ -61,9 +61,7 @@ void paint()
 void teardown()
 {
     ui_back_remove(P.back_token);
-    lv_indev_t * nav = getGuiPlatform().getNavigationEncoder();
-    if (nav && P.prev_group) lv_indev_restore_group(nav, P.prev_group);
-    if (P.group) lv_group_delete_deferred(P.group);
+    nav_group_close(P.group);
     P = {};
 }
 
@@ -169,9 +167,7 @@ void metronome_popup_open()
     lv_obj_add_event_cb(P.overlay, overlay_delete_cb, LV_EVENT_DELETE, nullptr);
     lv_obj_add_event_cb(P.overlay, overlay_click_cb, LV_EVENT_CLICKED, nullptr);
 
-    lv_indev_t * nav = getGuiPlatform().getNavigationEncoder();
-    P.prev_group = nav ? lv_indev_get_group(nav) : nullptr;
-    P.group = lv_group_create();
+    P.group = nav_group_open();
     P.back_token = ui_back_push(back_cb, nullptr);
 
     /* Volume: a slider the encoder edits (click in, turn, click out), and
@@ -204,7 +200,6 @@ void metronome_popup_open()
     lv_obj_add_event_cb(done, done_cb, LV_EVENT_CLICKED, nullptr);
     lv_group_add_obj(P.group, done);
 
-    if (nav) lv_indev_set_group(nav, P.group);
     lv_group_focus_obj(s);
     paint();
 }

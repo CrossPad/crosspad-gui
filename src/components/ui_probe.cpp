@@ -1,6 +1,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/ui_probe.h"
+#include "crosspad-gui/components/nav_group.h"
 
 #include "crosspad-gui/platform/IGuiPlatform.h"
 
@@ -13,8 +14,6 @@ namespace crosspad_gui {
 
 namespace {
 
-constexpr int32_t kLcdW = 320;
-constexpr int32_t kLcdH = 240;
 constexpr int kTextDepth = 3;
 
 /// "lv_button" -> "button": the prefix is the library's, not the widget's.
@@ -30,7 +29,32 @@ bool is_visible(lv_obj_t* o)
     if (lv_obj_get_style_opa_recursive(o, LV_PART_MAIN) == 0) return false;
     lv_area_t a;
     lv_obj_get_coords(o, &a);
-    return a.x2 >= 0 && a.y2 >= 0 && a.x1 < kLcdW && a.y1 < kLcdH;
+    return a.x2 >= 0 && a.y2 >= 0 && a.x1 < lv_display_get_horizontal_resolution(nullptr) &&
+           a.y1 < lv_display_get_vertical_resolution(nullptr);
+}
+
+/// Whether a press on the middle of @p o lands on it or on something in it.
+bool reached(lv_obj_t* o, const lv_area_t& a)
+{
+    lv_point_t p = {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
+    lv_obj_t* on = lv_indev_search_obj(lv_layer_top(), &p);
+    if (!on) on = lv_indev_search_obj(lv_screen_active(), &p);
+    const auto holds = [](lv_obj_t* box, lv_obj_t* in) {
+        while (in && in != box) in = lv_obj_get_parent(in);
+        return in != nullptr;
+    };
+    /* A slider takes a press on its knob only: when what is under its middle
+     * is the box it is in, nothing covers it. */
+    return on && (holds(o, on) || (lv_obj_has_flag(o, LV_OBJ_FLAG_ADV_HITTEST) && holds(on, o)));
+}
+
+int16_t place_in(lv_group_t* g, const lv_obj_t* o)
+{
+    const uint32_t n = lv_group_get_obj_count(g);
+    for (uint32_t i = 0; i < n; ++i) {
+        if (lv_group_get_obj_by_index(g, i) == o) return static_cast<int16_t>(i);
+    }
+    return -1;
 }
 
 const char* label_text(lv_obj_t* o, int depth)
@@ -74,6 +98,9 @@ void add(Walk& w, lv_obj_t* o, int16_t parent)
     nd.checked = lv_obj_has_state(o, LV_STATE_CHECKED);
     nd.disabled = lv_obj_has_state(o, LV_STATE_DISABLED);
     nd.focused = lv_obj_has_state(o, LV_STATE_FOCUSED);
+    nd.acts = nav_acts(o);
+    nd.hit = nd.interactive && reached(o, a);
+    nd.nav = w.nav && g == w.nav ? place_in(g, o) : -1;
 
     const int16_t self = static_cast<int16_t>(w.n++);
     const uint32_t kids = lv_obj_get_child_count(o);
@@ -111,8 +138,7 @@ void put_bool(std::string& out, const char* key, bool v)
 uint16_t ui_tree_probe(UiNode* out, uint16_t max)
 {
     if (!out || max == 0) return 0;
-    lv_indev_t* enc = getGuiPlatform().getNavigationEncoder();
-    Walk w{out, max, 0, enc ? lv_indev_get_group(enc) : nullptr};
+    Walk w{out, max, 0, nav_group()};
     add(w, lv_screen_active(), -1);
     add(w, lv_layer_top(), -1);
     return w.n;
@@ -122,7 +148,12 @@ void ui_tree_json(const UiNode* n, uint16_t count, const char* running, std::str
 {
     out += "{\"running\":";
     put_string(out, running ? running : "");
-    out += ",\"lcd\":{\"w\":" + std::to_string(kLcdW) + ",\"h\":" + std::to_string(kLcdH) + "},\"nodes\":[";
+    lv_display_t* disp = lv_display_get_default();
+    out += ",\"lcd\":{\"w\":" + std::to_string(disp ? lv_display_get_horizontal_resolution(disp) : 320) +
+           ",\"h\":" + std::to_string(disp ? lv_display_get_vertical_resolution(disp) : 240) + "}";
+    lv_group_t* nav = nav_group();
+    put_bool(out, "editing", nav && lv_group_get_editing(nav));
+    out += ",\"nodes\":[";
     for (uint16_t i = 0; i < count; ++i) {
         const UiNode& nd = n[i];
         char num[96];
@@ -139,6 +170,9 @@ void ui_tree_json(const UiNode* n, uint16_t count, const char* running, std::str
         put_bool(out, "checked", nd.checked);
         put_bool(out, "disabled", nd.disabled);
         put_bool(out, "focused", nd.focused);
+        put_bool(out, "acts", nd.acts);
+        put_bool(out, "hit", nd.hit);
+        out += ",\"nav\":" + std::to_string(nd.nav);
         out += '}';
     }
     out += "]}";

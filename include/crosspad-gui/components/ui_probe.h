@@ -25,13 +25,16 @@ struct UiNode {
     const char* text;     ///< own label text, else the first descendant label within 3 levels; nullptr if none
     bool interactive;     ///< LV_OBJ_FLAG_CLICKABLE, or in the navigation encoder's group
     bool checked, disabled, focused;
+    bool acts;            ///< a finger can do something with it: a handler for a press or a value, not just the flag
+    bool hit;             ///< interactive, and a press on its middle reaches it, not something drawn over it
+    int16_t nav;          ///< place in the navigation encoder's group, -1 when the encoder does not reach it
 };
 
 /// Pre-order walk of lv_screen_active() then lv_layer_top(), visible objects
 /// only (not hidden, not transparent, on the LCD). Returns the count written.
 uint16_t ui_tree_probe(UiNode* out, uint16_t max);
 
-/// `{"running":..,"lcd":{"w":320,"h":240},"nodes":[..]}`, appended to @p out.
+/// `{"running":..,"lcd":{"w":320,"h":240},"editing":..,"nodes":[..]}`, appended to @p out.
 /// @p running may be nullptr (written as "").
 void ui_tree_json(const UiNode* n, uint16_t count, const char* running, std::string& out);
 
