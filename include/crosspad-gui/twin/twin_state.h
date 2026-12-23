@@ -12,10 +12,11 @@
  * status bar is reduced to its hidden flag for the same reason: its icons
  * show radios and power the twin does not have.
  *
- *   hash=<8 hex> geo=<8 hex> ovl=<8 hex> focus=<path>[e] scroll=<path>:<x>:<y>,...
+ *   hash=<8 hex> geo=<8 hex> ovl=<8 hex> focus=<path>[e] ring=<0|1> scroll=<path>:<x>:<y>,...
  *
  * A path is r (the LCD root) or o (the overlay parent) followed by child
- * indices: r1.0.3. "-" when there is none. "e" marks a group in edit mode.
+ * indices: r1.0.3. "-" when there is none. "e" marks a group in edit mode;
+ * ring says whether the focus shows (an encoder put it there, not a finger).
  * geo hashes the objects' coordinates relative to the root: it tells a layout
  * or scroll difference apart from a structural one, but it also moves with
  * every running animation, so it is only ever compared on a still screen.
@@ -132,7 +133,7 @@ inline void walk(Walk &w, lv_obj_t *obj, char tag, lv_obj_t *base, bool deep)
 inline size_t describe(char *out, size_t cap, lv_obj_t *app_c, lv_obj_t *overlay, lv_group_t *group)
 {
     lv_obj_t *root = app_c ? lv_obj_get_parent(app_c) : nullptr;
-    if (!root || cap < 64) return (size_t)snprintf(out, cap, "hash=0 geo=0 ovl=0 focus=- scroll=-");
+    if (!root || cap < 64) return (size_t)snprintf(out, cap, "hash=0 geo=0 ovl=0 focus=- ring=0 scroll=-");
     static char scroll[200];
     scroll[0] = 0;
     lv_area_t ra;
@@ -158,8 +159,9 @@ inline size_t describe(char *out, size_t cap, lv_obj_t *app_c, lv_obj_t *overlay
         strcpy(focus, "?");
     if (f && group && lv_group_get_editing(group)) strcat(focus, "e");
 
-    return (size_t)snprintf(out, cap, "hash=%08lx geo=%08lx ovl=%08lx focus=%s scroll=%s",
+    return (size_t)snprintf(out, cap, "hash=%08lx geo=%08lx ovl=%08lx focus=%s ring=%d scroll=%s",
                             (unsigned long)hash, (unsigned long)geo, (unsigned long)ovl, focus,
+                            f && lv_obj_has_state(f, LV_STATE_FOCUS_KEY) ? 1 : 0,
                             scroll[0] ? scroll : "-");
 }
 
