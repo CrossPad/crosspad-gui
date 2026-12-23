@@ -408,6 +408,7 @@ bool send(const char *app, const void *data, size_t len)
 bool hostPresent() { return s_hostUp.load(std::memory_order_relaxed); }
 void showOnComputer() { s_askView.store(true); }
 
+#ifndef ESP_PLATFORM
 static bool s_following = false;
 static Receiver s_receiver = nullptr;
 void setFollowing(bool on) { s_following = on; }
@@ -419,5 +420,6 @@ bool deliver(const uint8_t *data, size_t len, uint32_t tick)
     s_receiver(data, len, tick);
     return true;
 }
+#endif
 
 } // namespace crosspad_gui::app_feed
