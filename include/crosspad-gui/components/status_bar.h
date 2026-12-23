@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "crosspad-gui/platform/IGuiPlatform.h"
 #include "lvgl.h"
 #include <cstdint>
 
@@ -104,6 +105,8 @@ void statusbar_hide_title();
 #define PERF_FLAG_CPU  (1 << 1)
 #define PERF_FLAG_MEM  (1 << 2)
 void statusbar_set_perf_level(uint8_t flags);
+// The numbers in those columns, as painted last; all 0 while they are off.
+const crosspad_gui::PerfStats & statusbar_perf_shown();
 
 // ── Arrow handler ────────────────────────────────────────────────────────────
 

@@ -6,6 +6,13 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.26.0 — 2026-12-23
+
+- `twin/state_feed.h`: what the screens show that no input decides goes to the computer that follows this
+  CrossPad (crosspad-core 2.65, `crosspad/live/`). A platform starts it with `state_feed::start()` and answers
+  `caps=state` to `TWIN_HELLO`; without that nothing changes. Its 2 kB are there only while a computer follows.
+- `vu_levels()`, `transportbar_load()` and `statusbar_perf_shown()`: what those components show, read back.
+
 ## 2.25.0 — 2026-12-22
 
 - **UI scale** (`design/cp_scale.h`): `cp_set_ui_scale()` / `cp_ui_scale()`, `CP_S()` for a length passed to

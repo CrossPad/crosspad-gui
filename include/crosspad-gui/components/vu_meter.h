@@ -13,6 +13,7 @@ void vu_set_levels(int16_t left, int16_t right);
 
 // The loudest levels given to vu_set_levels() since the last call, and start
 // again from zero (LVGL thread). One reader: two would split the peaks.
+void vu_levels(int16_t& left, int16_t& right);   // given last; takes nothing away
 void vu_take_peaks(int16_t& left, int16_t& right);
 
 } // namespace crosspad_gui

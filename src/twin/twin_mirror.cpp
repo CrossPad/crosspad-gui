@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "crosspad-gui/twin/twin_mirror.h"
 #include "crosspad-gui/twin/app_feed.h"
+#include "crosspad-gui/twin/state_feed.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -365,6 +366,7 @@ void twin_mirror_pump(void (*send)(const uint8_t *frame, size_t len))
             send(f, 10);
             s_clockAt = now;
         }
+        crosspad_gui::state_feed::pump(send);
         return;
     }
 }

@@ -1161,6 +1161,12 @@ int32_t transportbar_row_scroll()
 
 bool transportbar_reached() { return T.btn[B_MODE] && nav_reached(T.btn[B_MODE]); }
 
+void transportbar_load(uint8_t& pct, uint32_t& overruns)
+{
+    pct = (uint8_t)(s_cpu_pct > 255 ? 255 : s_cpu_pct);
+    overruns = s_cpu_overruns == UINT32_MAX ? 0 : s_cpu_overruns;
+}
+
 bool transportbar_owns(const lv_obj_t * obj)
 {
     return obj && (is_ours(obj) || obj == statusbar_get_arrow());

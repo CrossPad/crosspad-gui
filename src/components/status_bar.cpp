@@ -416,12 +416,19 @@ static const char * perf_kb(char * buf, size_t n, uint32_t kb) {
     return buf;
 }
 
+static crosspad_gui::PerfStats s_perf_shown = {};
+
+const crosspad_gui::PerfStats & crosspad_gui::statusbar_perf_shown() {
+    static const crosspad_gui::PerfStats off = {};
+    return s_perf_flags ? s_perf_shown : off;
+}
+
 static void perf_stats_timer_cb(lv_timer_t * timer) {
     (void)timer;
     /* Hidden behind the transport bar most of the time: nothing to paint. */
     if (!status_c || lv_obj_has_flag(status_c, LV_OBJ_FLAG_HIDDEN)) return;
 
-    const crosspad_gui::PerfStats ps = crosspad_gui::getGuiPlatform().getPerfStats();
+    const crosspad_gui::PerfStats ps = s_perf_shown = crosspad_gui::getGuiPlatform().getPerfStats();
     char a[12], b[12];
 
     if (s_perf_fps_col && (s_perf_flags & PERF_FLAG_FPS)) {
