@@ -462,6 +462,9 @@ void settings_detail::cat_build_usb(lv_obj_t * parent, lv_group_t * group) {
     // A host asks for the serial profile over SysEx; with this on, the device
     // confirms first (the platform raises the prompt). The row helper persists.
     settings_row_switch(parent, group, "Ask before USB serial", &s->usbSerialGuard, nullptr);
+    // The desktop program that shows this device may play and operate it
+    // (twin/remote_input.h); off, it only shows.
+    settings_row_switch(parent, group, "Control from computer", &s->computerControl, nullptr);
 
     if (getGuiPlatform().usbTransferSupported()) {
         settings_row_action(parent, group, "SD card as USB drive", "Start",

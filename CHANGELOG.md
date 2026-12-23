@@ -12,6 +12,11 @@ are described in their commits.
   CrossPad (crosspad-core 2.65, `crosspad/live/`). A platform starts it with `state_feed::start()` and answers
   `caps=state` to `TWIN_HELLO`; without that nothing changes. Its 2 kB are there only while a computer follows.
   `state_feed::draft()` writes the open kit's edits where that computer finds them.
+- `twin/remote_input.h`: that computer operates this CrossPad: its pointer, encoder, power button and pads arrive as
+  the hand's do, in one order with them, and the mirror sends them back. A platform calls `attach()` before the
+  mirror's, `start()`, `receive()` and `pump()`, and answers `caps=...,input`. Nothing is taken while a question for
+  a hand alone or a text field is up (`onDeviceOnly`), or with Settings -> *Control from computer* off; what is held
+  is let go of 0.5 s after the computer was last heard, without a click; a finger on the panel wins.
 - `vu_levels()`, `transportbar_load()` and `statusbar_perf_shown()`: what those components show, read back.
 
 ## 2.25.0 — 2026-12-22
