@@ -92,6 +92,25 @@ void Place::text(std::string& v, size_t max)
 #endif
 }
 
+void Place::path(std::string& v, size_t max)
+{
+#ifndef ESP_PLATFORM
+    if (in_) {
+        std::string t = live::clipped(v, max);
+        const std::string own = t;
+        text(t, max);
+        if (!ok_ || t == own) return;
+        if (!t.empty() && (t[0] != '/' || t.find_first_of("\\:") != std::string::npos || (t + "/").find("/../") != std::string::npos)) {
+            ok_ = false;
+            return;
+        }
+        v = t;
+        return;
+    }
+#endif
+    text(v, max);
+}
+
 void Place::set(Fn fn) { s_fn = fn; }
 void Place::clear(Fn fn) { if (s_fn == fn) s_fn = nullptr; }
 void Place::setOpener(const char* screen, Opener open, const char* (*under)())

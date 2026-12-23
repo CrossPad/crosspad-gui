@@ -987,7 +987,7 @@ FileExplorerPlace::FileExplorerPlace(Place& p)
     pane_ = s_activePane == 1;
     if (open_) { folder_ = currentFolder.path; looked_ = subFolderPath; }
     p.flag(open_); p.flag(pane_);
-    p.text(folder_, 70); p.text(looked_, 70);
+    p.path(folder_); p.path(looked_);
 }
 
 void FileExplorerPlace::show(Place& p, void (*open)()) const

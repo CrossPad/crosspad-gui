@@ -48,8 +48,11 @@ public:
     /// A whole number in @p min .. @p max.
     template <class T> void num(T& v, int32_t min, int32_t max) { v = (T)number((int32_t)v, min, max); }
     void flag(bool& v) { v = number(v ? 1 : 0, 0, 1) != 0; }
-    /// A name or a path; what is longer than @p max bytes (at most 127) is cut.
+    /// A name; what is longer than @p max bytes (at most 127) is cut.
     void text(std::string& v, size_t max = 60);
+    /// The same for a file or a folder of the card ("/crosspad/..."; "" none). What came from the port is
+    /// another program's: a path that leads out of the card is not taken.
+    void path(std::string& v, size_t max = 70);
 
     /// The computer's side, with everything read: go there.
 #ifdef ESP_PLATFORM
