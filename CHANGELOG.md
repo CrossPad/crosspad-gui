@@ -17,6 +17,13 @@ are described in their commits.
   mirror's, `start()`, `receive()` and `pump()`, and answers `caps=...,input`. Nothing is taken while a question for
   a hand alone or a text field is up (`onDeviceOnly`), or with Settings -> *Control from computer* off; what is held
   is let go of 0.5 s after the computer was last heard, without a click; a finger on the panel wins.
+- `twin/place.h`: an app says where in it the CrossPad is, with one function for both directions, and a computer that
+  comes late goes there. The kit selector, the file explorer, Settings and the top bar say theirs.
+- `twin/app_feed.h`: `following()` is a constant on a CrossPad, so what only a computer's view does is not built for it.
+- `OrchestratorConfig::in_launcher`: which registered apps the home screens and the MODE map offer, asked at every build.
+- `TWIN_STATE` ends in `ring=`: whether the focused object shows its ring.
+- `ui_toast_quiet()`: no toast and no kit loader bar for a while: a view that opens an app late has only old news.
+- `mode_overlay_more_is_open()`; in a view the More page leaves the firmware kits to the CrossPad.
 - `vu_levels()`, `transportbar_load()` and `statusbar_perf_shown()`: what those components show, read back.
 
 ## 2.25.0 — 2026-12-22
