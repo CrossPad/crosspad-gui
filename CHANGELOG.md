@@ -11,6 +11,7 @@ are described in their commits.
 - `twin/state_feed.h`: what the screens show that no input decides goes to the computer that follows this
   CrossPad (crosspad-core 2.65, `crosspad/live/`). A platform starts it with `state_feed::start()` and answers
   `caps=state` to `TWIN_HELLO`; without that nothing changes. Its 2 kB are there only while a computer follows.
+  `state_feed::draft()` writes the open kit's edits where that computer finds them.
 - `vu_levels()`, `transportbar_load()` and `statusbar_perf_shown()`: what those components show, read back.
 
 ## 2.25.0 — 2026-12-22
