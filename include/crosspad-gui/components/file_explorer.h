@@ -28,6 +28,7 @@ public:
 private:
     bool open_ = false, pane_ = false;
     std::string folder_, looked_;
+    int count_ = 0;             // entries in the folder
 };
 
 } // namespace crosspad_gui

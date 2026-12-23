@@ -51,6 +51,9 @@ struct OrchestratorConfig {
     PreLaunchHook  pre_launch    = nullptr;  ///< Optional pre-launch hook
     IconResolverFn icon_resolver = nullptr;  ///< Optional icon path transformer
     AppFactoryFn   app_factory   = nullptr;  ///< Required: creates platform App
+    /// Optional: false for an app the home screens leave out, though it is
+    /// there to be started by its name.
+    bool         (*in_launcher)(const char* name) = nullptr;
 };
 
 // ── AppOrchestrator ──────────────────────────────────────────────────────────
@@ -130,6 +133,9 @@ public:
     const std::vector<std::shared_ptr<ILvglApp>>& getApps() const { return apps_; }
     const std::vector<LauncherAppInfo>& getAppInfos() const { return infos_; }
 
+    /// Whether the home screens offer the app of this name (OrchestratorConfig::in_launcher).
+    bool inLauncher(const char* name) const { return !config_.in_launcher || config_.in_launcher(name); }
+
 private:
     AppOrchestrator() = default;
 
@@ -143,6 +149,7 @@ private:
     std::vector<ILvglApp*> started_;               ///< Start order, newest last
     std::vector<std::shared_ptr<ILvglApp>> apps_;   ///< Owned App objects
     std::vector<LauncherAppInfo>           infos_;  ///< Parallel launcher descriptors
+    std::vector<LauncherAppInfo>           shown_;  ///< Those of them the launcher offers
 };
 
 } // namespace crosspad_gui

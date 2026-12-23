@@ -186,7 +186,11 @@ MainScreenResult AppOrchestrator::loadMainScreen(
         runningApp_ = nullptr;
     }
 
-    return build_main_screen(parent, infos_.data(), infos_.size(), config);
+    if (!config_.in_launcher) return build_main_screen(parent, infos_.data(), infos_.size(), config);
+    // Asked at every build: which ones are left out may change meanwhile.
+    shown_.clear();
+    for (const auto& info : infos_) if (inLauncher(info.name)) shown_.push_back(info);
+    return build_main_screen(parent, shown_.data(), shown_.size(), config);
 }
 
 } // namespace crosspad_gui

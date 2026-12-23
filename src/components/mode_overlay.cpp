@@ -519,7 +519,7 @@ void open_more(lv_obj_t* over)
     if (!over || s.more) return;
     std::vector<const char*> registered;
     for (const auto& app : AppOrchestrator::getInstance().getApps()) {
-        if (app) registered.push_back(app->getName());
+        if (app && AppOrchestrator::getInstance().inLauncher(app->getName())) registered.push_back(app->getName());
     }
     std::vector<ModeEntry> map;
     for (const ModeEntry& e : s.map) if (e.label) map.push_back(e);

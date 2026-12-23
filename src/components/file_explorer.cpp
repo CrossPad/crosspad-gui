@@ -985,9 +985,10 @@ FileExplorerPlace::FileExplorerPlace(Place& p)
 {
     open_ = alreadyOpened;
     pane_ = s_activePane == 1;
-    if (open_) { folder_ = currentFolder.path; looked_ = subFolderPath; }
+    if (open_) { folder_ = currentFolder.path; looked_ = subFolderPath; count_ = (int)entries.size(); }
     p.flag(open_); p.flag(pane_);
     p.path(folder_); p.path(looked_);
+    p.num(count_, 0, UINT16_MAX);
 }
 
 void FileExplorerPlace::show(Place& p, void (*open)()) const
@@ -996,11 +997,13 @@ void FileExplorerPlace::show(Place& p, void (*open)()) const
     if (!open_) { if (alreadyOpened) CloseExplorer(); return; }
     if (!alreadyOpened) open();
     if (!alreadyOpened) return p.later();
-    if (currentFolder.path != folder_ || subFolderPath != looked_) {
+    // The same folder with less in it: the rest was still on its way when this side listed it.
+    if (currentFolder.path != folder_ || subFolderPath != looked_ || (int)entries.size() != count_) {
         if (!IndexDirectory(folder_)) { IndexDirectory(currentFolder.path); return p.later(); }
         currentFolder = {folder_, "", true};
         SetFolderTitle(folder_);
         UpdateEntriesList(looked_);
+        if ((int)entries.size() != count_) p.later();
     }
     if (pane_ != (s_activePane == 1)) FocusPane(pane_ ? 1 : 0);
 #else

@@ -9,8 +9,10 @@
 #include "crosspad/app/AppRegistry.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 using namespace crosspad_gui;
 
@@ -210,4 +212,52 @@ TEST_CASE("app history: an app picked on the home map starts it afresh", "[histo
     CHECK(o.historyBack(apps.get(kB)) == nullptr);
 
     lv_obj_clean(container);
+}
+
+TEST_CASE("An app the platform keeps out of the launcher still starts by its name", "[history][launcher]")
+{
+    guitest::GuiFixture f;
+    // The status bar it builds is never torn down: on a screen that stays, its
+    // timers paused at the end (as in test_drawer_outputs.cpp).
+    static lv_obj_t* screen = lv_obj_create(nullptr);
+    std::vector<lv_timer_t*> before;
+    for (lv_timer_t* t = lv_timer_get_next(nullptr); t; t = lv_timer_get_next(t)) before.push_back(t);
+    lv_obj_t* container = lv_obj_create(screen);
+    Apps apps(container);
+    auto& o = AppOrchestrator::getInstance();
+    static bool hide = true;
+    OrchestratorConfig cfg;
+    cfg.app_factory = make_app;
+    cfg.in_launcher = [](const char* name) { return !hide || std::strcmp(name, kB) != 0; };
+    o.init(cfg);
+
+    const auto tiles = [&] {
+        const char* const wanted[] = {kA, kB, kC};
+        int found = 0;
+        lv_obj_clean(container);
+        MainScreenConfig home;
+        home.show_names = true;
+        home.style = crosspad::LauncherStyle::Grid;
+        o.loadMainScreen(container, home);
+        struct Walk {
+            static void labels(lv_obj_t* obj, const char* text, bool& seen)
+            {
+                if (lv_obj_check_type(obj, &lv_label_class) && std::strcmp(lv_label_get_text(obj), text) == 0) seen = true;
+                for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i) labels(lv_obj_get_child(obj, (int32_t)i), text, seen);
+            }
+        };
+        for (int i = 0; i < 3; ++i) {
+            bool seen = false;
+            Walk::labels(container, wanted[i], seen);
+            if (seen) found |= 1 << i;
+        }
+        return found;
+    };
+    hide = true;
+    CHECK(tiles() == 0b101);
+    CHECK(apps.get(kB) != nullptr);
+    hide = false;                       // asked again at every build
+    CHECK(tiles() == 0b111);
+    for (lv_timer_t* t = lv_timer_get_next(nullptr); t; t = lv_timer_get_next(t))
+        if (std::find(before.begin(), before.end(), t) == before.end()) lv_timer_pause(t);
 }
