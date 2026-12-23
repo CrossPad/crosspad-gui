@@ -236,6 +236,20 @@ TEST_CASE("a question for a hand is not answered from the computer", "[remote]")
     CHECK(s_clicks == 1);
 }
 
+TEST_CASE("the computer hears that a hand is waited for, asked or not", "[remote]")
+{
+    Rig r;
+    remote_input::pump(tell);
+    CHECK(s_told.empty());
+    s_guarded = true;
+    for (int i = 0; i < 25; ++i) { r.run(100); remote_input::pump(tell); }
+    CHECK(s_told.size() == 3);
+    s_guarded = false;
+    s_told.clear();
+    for (int i = 0; i < 25; ++i) { r.run(100); remote_input::pump(tell); }
+    CHECK(s_told.empty());
+}
+
 TEST_CASE("what one input opens the next one does not answer", "[remote]")
 {
     Rig r;

@@ -29,6 +29,7 @@ constexpr uint32_t kIdleMs = 200;      // nobody follows: how soon one that come
 constexpr uint32_t kReadMs = 10;       // as often as a touched panel is read
 constexpr uint32_t kActivityMs = 1000; // from one nudge of the screen's idle timer to the next
 constexpr uint32_t kTellMs = 500;      // from one refusal told to the next
+constexpr uint32_t kWaitsMs = 1000;    // ... and unasked, while the CrossPad waits for a hand
 
 /* The port's task writes, the LVGL task reads: pointer, encoder and power, in
  * their order. 64 are more than a hand makes while a slow screen is built;
@@ -205,6 +206,12 @@ void tick(lv_timer_t* timer)
     }
     InputRefusal gate = refusal();
     s_gate.store((uint8_t)gate);
+    static uint32_t waitsAt = 0;
+    if (gate != InputRefusal::OnDevice) waitsAt = 0;
+    else if (following && (!waitsAt || lv_tick_elaps(waitsAt) >= kWaitsMs)) {
+        waitsAt = lv_tick_get() | 1;
+        s_tell.store((uint8_t)gate);     // the computer does not show the question: it says that there is one
+    }
     const bool silent = lv_tick_elaps(s_heardAt.load()) >= live::kInputLapseMs;
     const bool held = s_down || s_pushed || s_pads.load();
     if (!following || gate != InputRefusal::None || (held && silent) || s_lost.exchange(false)) {
