@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "crosspad-gui/components/mode_overlay.h"
+#include "crosspad-gui/twin/app_feed.h"
 #include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/mode_more.h"
 #include "crosspad-gui/components/app_orchestrator.h"
@@ -132,13 +133,16 @@ std::shared_ptr<ILvglApp> find_app(const char* name)
 }
 
 /// The entry on @p pad, or nullptr when the pad is free -- or names an app
-/// this firmware does not have: a cell that opens nothing is a dead pad.
+/// this firmware does not have or offer: a cell that opens nothing is a dead pad.
 const ModeEntry* entry_for_pad(uint8_t pad)
 {
     if (pad < 1 || pad > kPads) return nullptr;
     const ModeEntry& e = s.map[pad - 1];
     if (!e.label) return nullptr;
-    if (e.app && !find_app(e.app)) return nullptr;
+    if (e.app) {
+        const auto app = find_app(e.app);
+        if (!app || !AppOrchestrator::getInstance().inLauncher(app->getName())) return nullptr;
+    }
     return &e;
 }
 
@@ -541,7 +545,14 @@ void open_more(lv_obj_t* over)
 
     s.moreGroup = nav_group_open();
     mode_more_build(s.more, names, pick_more, s.moreGroup);
-    if (firmware) fw_sd_kits_build(s.more, s.moreGroup);
+    if (firmware && app_feed::following()) {
+        // Its firmware is not told to a computer, and that one's own would pass for it.
+        lv_obj_t* note = label(s.more, &lv_font_montserrat_10, kDim,
+                               "The firmware kits of the CrossPad are listed on its own screen: choose one there.");
+        lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(note, LV_PCT(100));
+    }
+    else if (firmware) fw_sd_kits_build(s.more, s.moreGroup);
     else if (names.empty()) label(s.more, &lv_font_montserrat_10, kDim, "No other apps");
     s.moreBackToken = ui_back_push(on_more_back, nullptr);
 }
@@ -651,6 +662,8 @@ void mode_overlay_toggle()
     else if (foreground())  open_over_app();
     /* At home the map is the screen already. */
 }
+
+bool mode_overlay_more_is_open() { return s.more != nullptr; }
 
 bool mode_overlay_is_open() { return s_open.load(); }
 

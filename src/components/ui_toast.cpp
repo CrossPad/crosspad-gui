@@ -18,6 +18,18 @@ static struct {
     uint8_t     severity = UI_TOAST_INFO;
 } s_held;
 
+static uint32_t s_quietFrom = 0, s_quietMs = 0;
+
+void ui_toast_quiet(uint32_t ms) {
+    s_quietFrom = lv_tick_get();
+    s_quietMs = ms;
+}
+
+bool ui_toast_is_quiet(void) {
+    if (s_quietMs && lv_tick_elaps(s_quietFrom) >= s_quietMs) s_quietMs = 0;
+    return s_quietMs != 0;
+}
+
 static void toast_timer_cb(lv_timer_t * timer) {
     ui_toast_dismiss();
 }
@@ -35,6 +47,7 @@ void ui_toast_dismiss(void) {
 }
 
 void ui_toast_show(const char * message, uint32_t duration_ms, uint8_t severity) {
+    if (ui_toast_is_quiet()) return;
     if (boot_splash_covering()) {
         if (!s_held.text.empty() && severity < s_held.severity) return;
         s_held = {message, duration_ms, severity};

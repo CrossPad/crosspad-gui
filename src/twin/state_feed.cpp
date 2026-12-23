@@ -15,6 +15,7 @@
 #include "crosspad/led/ILedStrip.hpp"
 #include "crosspad/live/StateFeed.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
+#include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-gui/components/status_bar.h"
 #include "crosspad-gui/components/transport_bar.h"
 #include "crosspad-gui/components/vu_meter.h"
@@ -127,6 +128,11 @@ void tick(lv_timer_t* timer)
         live::Device d;
         if (s_source.device) s_source.device(d);
         put(d, now);
+        live::Apps apps;
+        auto& home = AppOrchestrator::getInstance();
+        for (const auto& app : home.getApps())
+            if (app && home.inLauncher(app->getName()) && !apps.add(app->getName())) break;
+        put(apps, now);
     }
     ++turn;
 }

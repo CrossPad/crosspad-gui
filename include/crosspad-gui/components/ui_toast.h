@@ -26,4 +26,9 @@ void ui_toast_dismiss(void);
 /// The splash has gone: show the toast which waited for it, if any.
 void ui_toast_show_held(void);
 
+/** For the next @p ms nothing tells its news (toasts, the kit loader's bar): a
+ *  view that came late opens an app the CrossPad has had open for long. */
+void ui_toast_quiet(uint32_t ms);
+bool ui_toast_is_quiet(void);
+
 #endif // USE_LVGL
