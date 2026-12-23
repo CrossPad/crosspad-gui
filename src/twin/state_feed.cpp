@@ -121,6 +121,7 @@ void tick(lv_timer_t* timer)
         put(live::readWork(s_source.cardRoot), now);
         put(readMeters(), now);
         put(Place::here(), now);
+        put(live::readSockets(), now);
     }
     if (turn % kDeviceEvery == 0) {
         live::Device d;
