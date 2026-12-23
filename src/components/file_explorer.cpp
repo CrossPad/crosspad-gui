@@ -20,6 +20,7 @@
 
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/twin/app_feed.h"
 
 static lv_group_t * file_explorer_group = nullptr;
 /* Two panes: the folders of the current directory on the left, and whatever
@@ -664,7 +665,8 @@ static void BuildChunk(int pane) {
     bool starved = false;
     while (s_buildNext[pane] < end && built < kBuildChunk) {
         const crosspad_gui::HeapStats heap = crosspad_gui::getGuiPlatform().getHeapStats();
-        if (heap.psram_total > 0 && heap.psram_free < kBuildPsramFloor) {
+        /* A view of a CrossPad has the CrossPad's numbers here. */
+        if (!crosspad_gui::app_feed::following() && heap.psram_total > 0 && heap.psram_free < kBuildPsramFloor) {
             char msg[64];
             snprintf(msg, sizeof(msg), "Not enough memory: %u of %u shown",
                      (unsigned)(s_buildNext[pane] - PageBegin(pane)), (unsigned)(end - PageBegin(pane)));
@@ -974,5 +976,38 @@ static void ItemSelected_cb(lv_event_t * e) {
         break;
     }
 }
+
+// ── Where it is, for a computer that shows it ───────────────────────────────
+
+namespace crosspad_gui {
+
+FileExplorerPlace::FileExplorerPlace(Place& p)
+{
+    open_ = alreadyOpened;
+    pane_ = s_activePane == 1;
+    if (open_) { folder_ = currentFolder.path; looked_ = subFolderPath; }
+    p.flag(open_); p.flag(pane_);
+    p.text(folder_, 70); p.text(looked_, 70);
+}
+
+void FileExplorerPlace::show(Place& p, void (*open)()) const
+{
+#ifndef ESP_PLATFORM
+    if (!open_) { if (alreadyOpened) CloseExplorer(); return; }
+    if (!alreadyOpened) open();
+    if (!alreadyOpened) return p.later();
+    if (currentFolder.path != folder_ || subFolderPath != looked_) {
+        if (!IndexDirectory(folder_)) { IndexDirectory(currentFolder.path); return p.later(); }
+        currentFolder = {folder_, "", true};
+        SetFolderTitle(folder_);
+        UpdateEntriesList(looked_);
+    }
+    if (pane_ != (s_activePane == 1)) FocusPane(pane_ ? 1 : 0);
+#else
+    (void)p; (void)open;
+#endif
+}
+
+} // namespace crosspad_gui
 
 #endif // USE_LVGL

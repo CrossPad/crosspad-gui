@@ -20,6 +20,7 @@
 #include "crosspad-gui/components/vu_meter.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/twin/app_feed.h"
+#include "crosspad-gui/twin/place.h"
 
 namespace live = crosspad::live;
 
@@ -119,6 +120,7 @@ void tick(lv_timer_t* timer)
         put(live::readKit(loading, percent), now);
         put(live::readWork(s_source.cardRoot), now);
         put(readMeters(), now);
+        put(Place::here(), now);
     }
     if (turn % kDeviceEvery == 0) {
         live::Device d;
