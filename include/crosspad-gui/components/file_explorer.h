@@ -23,6 +23,8 @@ public:
     explicit FileExplorerPlace(Place& p);
     /// @p open is what the owner opens it with. Its Close is what closes it.
     void show(Place& p, void (*open)()) const;
+    /// It covers its owner: what is under it need not be said, and there may be no room to.
+    bool isOpen() const { return open_; }
 private:
     bool open_ = false, pane_ = false;
     std::string folder_, looked_;
