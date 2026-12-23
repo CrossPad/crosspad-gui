@@ -33,6 +33,10 @@ void start(const Source& source);
 /// The computer missed a frame: everything again. Any task.
 void again();
 
+/// The computer has not got the edits of the current kit: they are written for it (live::writeDraft()).
+/// Any task.
+void draft();
+
 /// The task that owns the port: sends the next frame that is due.
 void pump(void (*send)(const uint8_t* frame, size_t len));
 

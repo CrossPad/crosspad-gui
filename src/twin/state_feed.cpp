@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "crosspad-gui/twin/state_feed.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <mutex>
 #include <new>
@@ -31,6 +32,7 @@ constexpr uint32_t kSlowEvery = 3;     // turns: the rest
 constexpr uint32_t kDeviceEvery = 30;
 
 Source s_source;
+std::atomic<bool> s_draft{false};      // asked for
 /* Held by the reader while it encodes and by the pump while it copies a frame
  * out, never while one is sent. */
 std::mutex s_mutex;
@@ -105,6 +107,7 @@ void tick(lv_timer_t* timer)
         told = app_feed::session();
         again();
     }
+    if (s_draft.exchange(false)) live::writeDraft();
     const uint32_t now = lv_tick_get();
     put(live::readTransport(), now);
     put(readLeds(), now);
@@ -139,6 +142,8 @@ void again()
     std::lock_guard<std::mutex> l(s_mutex);
     if (s_feed) s_feed->again();
 }
+
+void draft() { s_draft.store(true); }
 
 void pump(void (*send)(const uint8_t* frame, size_t len))
 {
