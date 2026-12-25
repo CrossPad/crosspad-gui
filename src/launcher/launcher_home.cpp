@@ -65,6 +65,9 @@ struct Home {
     bool clickOk = false;
     bool held = false;                          // this press was a long press already
     bool rebuildAsked = false;
+    bool rebuildDue = false;                    // once the press that is on ends
+    bool touched = false;
+    char pressed[crosspad::kFwKitMax] = {};     // the firmware under it when it began, "": none
     bool settled = false;
     uint32_t leds[kLauncherPads];
 };
@@ -186,6 +189,7 @@ void view_build() {
     s->built = s->rules.view();
     s->shown = shown_hash();
     s->down = false;
+    s->rebuildDue = false;
     const int32_t w = cp_unscale(lv_obj_get_content_width(s->root)), h = cp_unscale(lv_obj_get_content_height(s->root));
     if (s->built == LauncherView::Shelf) shelf_build(s->root, w, same);
     else pads_build(s->root, w, h, focused);
@@ -213,13 +217,17 @@ void on_root_event(lv_event_t* e) {
     const lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_FOCUSED) {
         if (!turned()) return;
+        s->touched = true;
         s->rules.otherInput();
     } else {
         const LauncherInput in = input_of(lv_event_get_indev(e));
         if (code == LV_EVENT_PRESSED) {
             cover_changed();
-            s->down = true;
+            s->down = s->touched = true;
             s->held = false;
+            lv_obj_t* o = lv_event_get_target_obj(e);
+            const int fw = s->built == LauncherView::Shelf ? shelf_fw_at(o) : pads_fw_at(o);
+            fw_text::copy(s->pressed, fw >= 0 ? s->model.fw[fw].id : "", sizeof s->pressed);
             s->rules.press(in);
         } else {   // released, or lost: the click, when there is one, comes after this
             s->clickOk = code == LV_EVENT_RELEASED && s->down && !s->held && s->rules.clickCounts(in);
@@ -243,6 +251,7 @@ void tick_cb(lv_timer_t*) {
     const uint32_t now = lv_tick_get();
     cover_changed();
     settle_inputs(now);
+    if (s->rebuildDue && !s->down) view_build();
     act(s->rules.tick(now));
     if (!s) return;   // the launcher closed the home from its hook
     leds_refresh();
@@ -292,11 +301,16 @@ bool hold_ok(lv_event_t* e) {
     lv_indev_t* in = lv_event_get_indev(e);
     if (!s->rules.holdCounts(input_of(in))) return false;
     s->held = true;
+    s->down = false;   // no RELEASED comes after this
     s->rules.release(input_of(in));
     if (in) lv_indev_wait_release(in);
     lv_obj_remove_state(lv_event_get_current_target_obj(e), LV_STATE_PRESSED);
     return true;
 }
+
+bool was_pressed(int fw) { return strcmp(s->pressed, fw >= 0 ? s->model.fw[fw].id : "") == 0; }
+
+bool touched() { return s->touched; }
 
 bool turned() {
     lv_indev_t* in = lv_indev_active();
@@ -577,9 +591,16 @@ void launcher_home_update(const LauncherModel& m) {
     if (!s) return;
     s->model = m;
     s->rules.setModel(m, lv_tick_get());
-    // Built again at once, not later: what is on the screen points into the old model.
-    if (shown_hash() != s->shown) view_build();
-    else refresh_view();
+    // Neither view takes a press away that is on: the shelf's objects stay, the map waits for its end.
+    const uint32_t hash = shown_hash();
+    if (hash == s->shown) return refresh_view();
+    if (s->built == LauncherView::Shelf) {
+        s->shown = hash;
+        return shelf_update();
+    }
+    if (!s->down) return view_build();
+    s->rebuildDue = true;
+    refresh_view();
 }
 
 void launcher_home_resume() {

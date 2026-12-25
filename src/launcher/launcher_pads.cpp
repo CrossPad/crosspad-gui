@@ -22,7 +22,8 @@ constexpr int32_t kIconSide = 24;
 constexpr int32_t kEdge = 5;          // the icon and the name from the cell's edge
 constexpr int32_t kRing = 1;          // the focus in the gap between the cells: a frame and the pad's number stay seen
 constexpr int32_t kStateX = 31;
-constexpr int32_t kNumberW = 18;
+constexpr int32_t kPlainX = 9;        // the texts beside a coloured edge
+constexpr int32_t kNumberW = 17;
 
 struct Map {
     lv_obj_t* line = nullptr;
@@ -41,13 +42,13 @@ void on_clicked(lv_event_t* e) {
     const auto pad = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
     if (pad >= kPlacePad) act({kPlace[pad - kPlacePad].act});
     else if (rules().isAllPad(pad)) act({LauncherAct::OpenShelf});
-    else if (const int fw = rules().fwOnPad(pad); fw >= 0) act({LauncherAct::Start, static_cast<int16_t>(fw)});
+    else if (const int fw = rules().fwOnPad(pad); fw >= 0 && was_pressed(fw)) act({LauncherAct::Start, static_cast<int16_t>(fw)});
 }
 
 void on_held(lv_event_t* e) {
     const auto pad = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
     const int fw = rules().fwOnPad(pad);
-    if (fw >= 0 && hold_ok(e)) act({LauncherAct::Options, static_cast<int16_t>(fw)});
+    if (fw >= 0 && was_pressed(fw) && hold_ok(e)) act({LauncherAct::Options, static_cast<int16_t>(fw)});
 }
 
 lv_obj_t* cell(lv_obj_t* root, uint8_t pad, const PadMapRect& r, lv_color_t color) {
@@ -96,9 +97,9 @@ lv_obj_t* plain_cell(lv_obj_t* root, uint8_t pad, const PadMapRect& r, lv_color_
     lv_obj_t* c = cell(root, pad, r, color);
     lv_obj_t* st = pad_map_stripe(c, r, color);
     if (stripe) *stripe = st;
-    lv_obj_t* n = text_line(c, &lv_font_montserrat_14, kText, 10, 6, r.w - 14, LV_TEXT_ALIGN_LEFT);
+    lv_obj_t* n = text_line(c, &lv_font_montserrat_14, kText, kPlainX, 6, r.w - 13, LV_TEXT_ALIGN_LEFT);
     lv_label_set_text(n, name);
-    lv_obj_t* l = text_line(c, &lv_font_montserrat_10, kSub, 10, r.h - 16, r.w - 10 - kNumberW, LV_TEXT_ALIGN_LEFT);
+    lv_obj_t* l = text_line(c, &lv_font_montserrat_10, kSub, kPlainX, r.h - 16, r.w - kPlainX - kNumberW, LV_TEXT_ALIGN_LEFT);
     lv_label_set_text(l, sub);
     pad_map_number(c, pad + 1);
     return l;
@@ -187,6 +188,11 @@ void pads_refresh() {
         line_text(s->placeSub[i], text);
     }
     s->corner.update();
+}
+
+int pads_fw_at(lv_obj_t* cell) {
+    // The map's own background bubbles here too; it has no pad.
+    return cell == home_root() ? -1 : rules().fwOnPad(static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_obj_get_user_data(cell))));
 }
 
 int pads_focused() {

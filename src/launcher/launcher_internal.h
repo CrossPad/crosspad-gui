@@ -87,6 +87,11 @@ bool click_ok();
 /// In a LONG_PRESSED handler: false likewise; true ends the press here, so
 /// that letting go clicks nothing on the page the long press opened.
 bool hold_ok(lv_event_t* e);
+/// The firmware @p fw (an index, -1: none) is what was under the press when it
+/// began. New data may have put another one there meanwhile: that one was not chosen.
+bool was_pressed(int fw);
+/// A person has turned or pressed something here.
+bool touched();
 /// In a FOCUSED handler: the focus came by a turn, not by our own calls or a finger.
 bool turned();
 /// Our own focus calls: FOCUSED is not a turn while one lives.
@@ -104,12 +109,15 @@ void leave_shelf_once();
 /// @p focusPad: the pad (0-15) the encoder goes to; < 0: the last used firmware's.
 void pads_build(lv_obj_t* root, int32_t w, int32_t h, int focusPad);
 int pads_focused();         ///< -1: none
+int pads_fw_at(lv_obj_t* cell);   ///< the firmware of a cell, -1: none
 void pads_refresh();        ///< texts of the moment; cheap when nothing changed
 void pads_destroy();        ///< icons let go; the objects are the root's to delete
 bool pads_icons_retry();    ///< true: one is still to come
 const Icon* pads_icon(uint8_t padIdx);
 
 void shelf_build(lv_obj_t* root, int32_t w, bool keepPlace);
+void shelf_update();        ///< the list changed: the same objects show it, a press on them goes on
+int shelf_fw_at(lv_obj_t* tile);
 void shelf_refresh();
 void shelf_destroy();
 bool shelf_icons_retry();

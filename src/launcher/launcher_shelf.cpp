@@ -62,6 +62,7 @@ struct Shelf {
 Shelf* s;
 size_t s_place;                                 // 0-based; the firmwares, then Store, Updates, Wi-Fi, Setup
 char s_placeId[crosspad::kFwKitMax];            // its firmware, "" for one of the launcher's own
+uint8_t s_ownPlace;                             // and which of those
 
 size_t places() { return rules().count() + kPlaces; }
 
@@ -111,14 +112,20 @@ void name_font(const char* text) {
                                                  &lv_font_montserrat_18, &lv_font_montserrat_14), 0);
 }
 
+void remember_place() {
+    const int fw = middle_fw();
+    fw_text::copy(s_placeId, fw >= 0 ? model().fw[fw].id : "", sizeof s_placeId);
+    s_ownPlace = fw >= 0 ? 0 : static_cast<uint8_t>(s_place - rules().count());
+}
+
 void show_place() {
     s->moved = false;
     const auto i = static_cast<int32_t>(s_place);
     tile_show(s->middle, i);
     tile_show(s->left, i - 1);
     tile_show(s->right, i + 1);
+    remember_place();
     const int fw = middle_fw();
-    fw_text::copy(s_placeId, fw >= 0 ? model().fw[fw].id : "", sizeof s_placeId);
     const char* name = fw >= 0 ? model().fw[fw].name : kPlace[s_place - rules().count()].name;
     name_font(name);
     line_text(s->name, name);
@@ -126,6 +133,20 @@ void show_place() {
     lv_obj_set_hidden(s->badge, !badge[0]);
     cp_label_text(s->badge, badge);
     shelf_refresh();
+}
+
+/// Where the shelf stands in a new list: where it stood, by name and not by
+/// number. Until a person has moved it, at the first: the countdown's.
+void find_place() {
+    if (!touched() || rules().counting()) {
+        s_place = 0;
+    } else if (!s_placeId[0]) {
+        s_place = rules().count() + s_ownPlace;
+    } else {
+        for (size_t i = 0; i < rules().count(); ++i)
+            if (strcmp(model().fw[rules().fwOnShelf(i)].id, s_placeId) == 0) s_place = i;
+        s_place = LV_MIN(s_place, places() - 1);   // it is gone
+    }
 }
 
 void show_moved(void*) {
@@ -136,6 +157,7 @@ void move(int32_t by) {
     const int32_t to = static_cast<int32_t>(s_place) + by;
     if (to < 0 || to >= static_cast<int32_t>(places())) return;
     s_place = static_cast<size_t>(to);
+    remember_place();
     if (s->moved) return;
     s->moved = true;
     lv_async_call(show_moved, nullptr);   // a quick turn is many steps of one read: only where it ends is drawn
@@ -162,18 +184,25 @@ void on_focused(lv_event_t* e) {
     lv_group_focus_obj(s->middle.box);
 }
 
+/// This press is a finger's that went along the shelf.
+bool swipe(lv_event_t* e) {
+    lv_indev_t* in = lv_event_get_indev(e);
+    return s->swiped && in && lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER;
+}
+
 void on_clicked(lv_event_t* e) {
-    if (!click_ok() || s->swiped) return;
+    if (!click_ok() || swipe(e)) return;
     lv_obj_t* o = lv_event_get_current_target_obj(e);
     if (o == s->left.box) move(-1);
     else if (o == s->right.box) move(1);
+    else if (!was_pressed(middle_fw())) return;
     else if (const int fw = middle_fw(); fw >= 0) act({LauncherAct::Start, static_cast<int16_t>(fw)});
     else act({kPlace[s_place - rules().count()].act});
 }
 
 void on_held(lv_event_t* e) {
     const int fw = middle_fw();
-    if (fw >= 0 && !s->swiped && hold_ok(e)) act({LauncherAct::Options, static_cast<int16_t>(fw)});
+    if (fw >= 0 && was_pressed(fw) && !swipe(e) && hold_ok(e)) act({LauncherAct::Options, static_cast<int16_t>(fw)});
 }
 
 void on_back_clicked(lv_event_t*) {
@@ -211,10 +240,8 @@ lv_obj_t* strip(lv_obj_t* root, int32_t x, lv_color_t color) {
 } // namespace
 
 void shelf_build(lv_obj_t* root, int32_t w, bool keepPlace) {
-    if (!keepPlace) s_place = 0;
-    for (size_t i = 0; keepPlace && s_placeId[0] && i < rules().count(); ++i)
-        if (strcmp(model().fw[rules().fwOnShelf(i)].id, s_placeId) == 0) s_place = i;   // others came or went
-    if (s_place >= places()) s_place = places() - 1;
+    if (keepPlace) find_place();
+    else s_place = 0;
 
     s = new Shelf{};
     s->root = root;
@@ -285,6 +312,14 @@ void shelf_build(lv_obj_t* root, int32_t w, bool keepPlace) {
     lv_group_focus_obj(s->middle.box);
     show_place();
 }
+
+void shelf_update() {
+    if (!s) return;
+    find_place();
+    show_place();
+}
+
+int shelf_fw_at(lv_obj_t* tile) { return s && tile == s->middle.box ? middle_fw() : -1; }
 
 void shelf_refresh() {
     if (!s) return;

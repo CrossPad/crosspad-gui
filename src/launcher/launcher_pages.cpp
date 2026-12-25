@@ -270,7 +270,7 @@ void launcher_setup_open(const LauncherRow* rows, size_t count) {
 void launcher_options_open(const LauncherFw& fw, const LauncherRow* rows, size_t count) {
     if (!launcher_home_is_open()) return;
     open_page();
-    page_title(launcherShortName(fw.name));
+    page_title(fw.name);
     const int32_t w = width();
     p->icon.create(p->root, 14, 38, 48, &lv_font_montserrat_24);
     p->icon.show(fw);

@@ -777,3 +777,111 @@ TEST_CASE("launcher home: what the screens weigh", "[launcher_home]")
                static_cast<unsigned>(n), objects, bytes, r.svc.iconsHeld);
     CHECK(objects <= (view == kPads ? 110u : 30u));
 }
+
+TEST_CASE("launcher home: a swipe ends the countdown and leaves the encoder its press", "[launcher_home]")
+{
+    Rig r(3, kShelf);
+    r.run(500);
+    r.swipe(200, 100);
+    r.run(20000);
+    CHECK(r.did.empty());
+    SECTION("a press") {
+        r.press();
+        CHECK(r.did == "start:fw1 ");
+    }
+    SECTION("a hold") {
+        r.press(900);
+        CHECK(r.did == "options:fw1 ");
+    }
+}
+
+TEST_CASE("launcher home: new data leaves Store, Updates, Wi-Fi and Setup under the encoder", "[launcher_home]")
+{
+    const int place = GENERATE(0, 1, 2, 3);
+    static const char* const kNames[] = {"Store", "Updates", "Wi-Fi", "Setup"};
+    Rig r(3, kShelf);
+    launcher_home_input();
+    for (int i = 0; i < 3 + place; ++i) r.turn(1);
+    REQUIRE(shows(r.screen, kNames[place]));
+    r.list = firmwares(GENERATE(8u, 1u));
+    r.use();
+    launcher_home_update(r.model);
+    r.run(60);
+    CHECK(shows(r.screen, kNames[place]));
+}
+
+TEST_CASE("launcher home: a press goes on over new data", "[launcher_home]")
+{
+    const LauncherView view = GENERATE(kShelf, kPads);
+    const bool byFinger = GENERATE(true, false);
+    Rig r(3, view, opened(LauncherOpened::FromFirmware));
+    r.run(400);
+    const auto down = [&](bool on) {
+        s_at = view == kPads ? lv_point_t{40, 200} : lv_point_t{160, 90};
+        (byFinger ? s_finger : s_knob) = on;
+        r.run(60);
+    };
+    down(true);
+    SECTION("the firmware got a new version") {
+        snprintf(r.list[0].newVersion, sizeof r.list[0].newVersion, "9.0.0");
+        launcher_home_update(r.model);
+        down(false);
+        CHECK(r.did == "start:fw0 ");
+        r.run(100);
+        CHECK(shows(r.screen, "9.0.0"));
+    }
+    SECTION("more came, and it is still held: options") {
+        r.list = firmwares(20);
+        r.use();
+        launcher_home_update(r.model);
+        r.run(600);
+        down(false);
+        CHECK(r.did == "options:fw0 ");
+    }
+    SECTION("another is in its place: neither starts") {
+        r.list.erase(r.list.begin());
+        r.list[0].lastUsed = true;
+        for (LauncherFw& f : r.list) f.pad = 0;
+        launcherAssignPads(r.list.data(), r.list.size());
+        r.use();
+        launcher_home_update(r.model);
+        down(false);
+        CHECK(r.did.empty());
+        r.run(100);
+        CHECK(shows(r.screen, "DOOM"));
+        r.press();                                 // the next one is the new one's
+        CHECK(r.did == "start:fw1 ");
+    }
+}
+
+TEST_CASE("launcher home: the shelf shows the firmware its countdown is for", "[launcher_home]")
+{
+    Rig r(3, kShelf);
+    launcher_home_close();
+    r.list[0].lastUsed = false;
+    const size_t first = GENERATE(0u, 3u);         // nothing known yet, or not which ran last
+    r.model.count = first;
+    launcher_home_open(r.screen, r.hooks, {}, r.model);
+    r.run(500);
+    r.list[1].lastUsed = true;
+    r.use();
+    launcher_home_update(r.model);
+    r.run(100);
+    CHECK(shows(r.screen, "DOOM"));
+    CHECK(shows(r.screen, "Starts in 10 s"));
+    r.run(10000);
+    CHECK(r.did == "auto:fw1 ");
+}
+
+TEST_CASE("launcher home: the map's short words on updates are not cut", "[launcher_home]")
+{
+    Rig r(3, kPads, opened(LauncherOpened::FromFirmware));
+    const auto [updates, text] = GENERATE(table<LauncherUpdates, const char*>({{LauncherUpdates::Checking, "checking"},
+                                                                               {LauncherUpdates::Done, "none"},
+                                                                               {LauncherUpdates::NoWifi, "no Wi-Fi"}}));
+    r.model.updates = updates;
+    launcher_home_update(r.model);
+    r.run(100);
+    CHECK(shows(r.screen, text));
+    check_layout(r.screen);
+}
