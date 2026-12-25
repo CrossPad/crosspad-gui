@@ -169,12 +169,24 @@ crosspad_gui::setFwViewService(&myService);          // once, after bootstrap()
 lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(parent, a, kHooks); }
 ```
 
+### The launcher firmware's home
+
+`launcher_home_open()` (`launcher/launcher_home.h`): a shelf of firmwares or a
+map of the pads, the person's choice, with a countdown to the firmware that ran
+last. The launcher fills a `LauncherModel`, answers `LauncherHooks` (start,
+options, store, updates, Wi-Fi, setup, the stored view) and calls
+`launcher_home_update()` when something changed. The icons come from the
+`IFwViewService` of the Firmware app. The rules both views follow are
+`LauncherRules`, without LVGL (`tests/test_launcher_home_rules.cpp`).
+`bin/CrossPad --launcher-home` of a crosspad-pc development build shows it.
+
 ### Other Components
 
 | Component | Purpose |
 |-----------|---------|
 | **transport_bar** | The top transport row (MODE, REC, play/stop, BPM, position, voices, battery) |
 | **boot_splash** | The cold-boot animation: pads light up, logo rises in, backlight and pad LEDs fade along; objects and a compiled-in 6 kB alpha logo, no decoded picture |
+| **pad_map** | The cells of a screen that is a picture of the 16 pads (mode_overlay, the launcher's map) |
 | **mode_overlay** | MODE + pad: a 4x4 map of apps and switches, also the home screen |
 | **ui_modal** | Confirm, choice and selection dialogs, closed by the power button's back |
 | **ui_toast** | Temporary info/success/warning/error messages |
