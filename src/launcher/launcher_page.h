@@ -11,19 +11,23 @@ namespace crosspad_gui::launcher {
 
 /// A page that is a list.
 struct ListPage : ListSource {
-    enum class Kind : uint8_t { Other, Rows, Wifi, Net, Keys, Updates };
+    enum class Kind : uint8_t { Other, Rows, Wifi, Net, Keys, Updates, Download };
 
     int wasOn = 0;                  ///< the row to come back to
 
     virtual Kind kind() const { return Kind::Other; }
+    /// false: it is no list; what it shows it makes in opened() and takes away in closing().
+    virtual bool has_rows() const { return true; }
 
     virtual const char* title() const = 0;
     /// Nothing calls into the page after this: its own rows may do it.
     void corner() override;
     bool click_counts() override;
     void chose() override;          ///< the footer, from hint()
-    /// On the screen for the first time / before it is deleted. A page of
-    /// Kind::Keys has no rows: what it shows it makes and takes away here.
+    /// The power button.
+    virtual void go_back() { corner(); }
+    virtual bool icons_retry() { return false; }   ///< true: one is still to come
+    /// On the screen for the first time / before it is deleted.
     virtual void opened(lv_obj_t* /*root*/, lv_group_t* /*group*/, Frame&) {}
     virtual void closing(bool /*rootGoes*/) {}
     virtual const char* hint(int row) const { return row < 0 ? "Press: back" : "Press: choose"; }

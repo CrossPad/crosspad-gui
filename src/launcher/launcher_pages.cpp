@@ -44,7 +44,7 @@ struct Page {
     bool down = false;             ///< the last press began here, and since power-up
 
     ListPage* top() const { return depth ? stack[depth - 1].get() : nullptr; }
-    bool rows() const { return depth && top()->kind() != ListPage::Kind::Keys; }
+    bool rows() const { return depth && top()->has_rows(); }
 };
 Page* p;
 
@@ -52,7 +52,8 @@ void close_page(bool rootGoes);
 
 bool on_back(void*) {
     if (!p) return false;
-    launcher_page_close();
+    if (ListPage* top = p->top()) top->go_back();
+    else launcher_page_close();
     return true;
 }
 
@@ -297,6 +298,7 @@ void pages_refresh() {
 
 bool pages_icons_retry() {
     if (!p) return false;
+    if (ListPage* top = p->top()) return top->icons_retry();
     p->icon.retry();
     return p->icon.waiting();
 }

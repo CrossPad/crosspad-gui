@@ -179,6 +179,8 @@ options, store, updates, Wi-Fi, setup, the stored view) and calls
 `IFwViewService` of the Firmware app. The rules the views follow are
 `LauncherRules` and `LauncherList`, without LVGL
 (`tests/test_launcher_home_rules.cpp`, `tests/test_launcher_list_rules.cpp`).
+Its Wi-Fi and Updates pages (`launcher/launcher_net.h`) and the page of a
+running download (`launcher/launcher_download.h`) work the same way.
 `bin/CrossPad --launcher-home` of a crosspad-pc development build shows it.
 
 ### Other Components
