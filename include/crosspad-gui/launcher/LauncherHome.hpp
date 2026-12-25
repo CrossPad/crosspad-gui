@@ -4,19 +4,20 @@
 /**
  * @file LauncherHome.hpp
  * @brief The launcher's home screen without LVGL: the firmwares it offers, and
- *        the rules both of its views (shelf, pad map) follow.
+ *        the rules its three views (list, shelf, pad map) follow.
  *
  * - 10 s after a power-up the firmware that ran last starts by itself.
  * - A hit on a firmware's pad, or a tap on its tile, starts it at once; the
  *   pad held for 0.5 s opens its options instead, so the hit counts when the
  *   pad is let go.
  * - Every other touch, pad, turn or press stops the countdown for good.
- * - The encoder's press starts the firmware shown on the shelf, countdown or
- *   not. On the map the press that stopped the countdown does nothing else.
+ * - The encoder's press starts the firmware shown on the shelf, or the list's
+ *   chosen one, countdown or not. On the map the press that stopped the countdown does nothing else.
  * - What has been held since power-up is ignored until it is let go.
  * - No countdown after "did not start", nor when a firmware opened the launcher.
+ * - In the list no pad does anything but stop the countdown.
  * - More than 12 firmwares: pad 12 of the map is "All (n)", which opens the
- *   shelf once, without changing the setting.
+ *   list once, without changing the setting.
  *
  * No clock, no flash, no network in here: the caller says what time it is.
  */
@@ -37,10 +38,12 @@ constexpr uint32_t kLauncherCountdownMs = 10000;
 constexpr uint32_t kLauncherHoldMs = 500;         ///< a pad held this long opens options
 
 /// The home screen, as stored: NVS namespace "launcher", key "view" (u8).
-enum class LauncherView : uint8_t { Pads = 0, Shelf = 1 };
+enum class LauncherView : uint8_t { Pads = 0, Shelf = 1, List = 2 };
 /// Nothing stored, or anything not known.
-constexpr LauncherView kLauncherViewDefault = LauncherView::Shelf;
-constexpr LauncherView launcherViewFromStored(uint8_t v) { return v == 0 ? LauncherView::Pads : kLauncherViewDefault; }
+constexpr LauncherView kLauncherViewDefault = LauncherView::List;
+constexpr LauncherView launcherViewFromStored(uint8_t v) {
+    return v <= static_cast<uint8_t>(LauncherView::List) ? static_cast<LauncherView>(v) : kLauncherViewDefault;
+}
 
 struct LauncherFw {
     char id[crosspad::kFwKitMax];                  ///< the kit
@@ -52,6 +55,7 @@ struct LauncherFw {
     uint8_t pad;                                   ///< 1-12, 0: none (launcherAssignPads())
     bool ready;                                    ///< in a slot; else on the card, copied before it starts
     bool lastUsed;                                 ///< the countdown's
+    uint8_t recent;                                ///< 1-3: how lately it was used, 1 the last (NVS "recent"); 0: not among them
 };
 
 enum class LauncherUpdates : uint8_t { Off, Checking, Done, NoWifi };
@@ -63,6 +67,7 @@ struct LauncherModel {
     size_t count = 0;
     LauncherUpdates updates = LauncherUpdates::Off;   ///< Done: newVersion says what was found
     const char* launcherNewVersion = nullptr;         ///< of the launcher itself; nullptr or "": none
+    const char* network = nullptr;                    ///< the Wi-Fi it is connected to; nullptr or "": none
 };
 
 enum class LauncherOpened : uint8_t {
@@ -101,7 +106,7 @@ void launcherUpdatesText(const LauncherModel& m, char* out, size_t n);
 /// The same for a tile of the map: "1 new", "checking", "no Wi-Fi", "none" or "".
 void launcherUpdatesShort(const LauncherModel& m, char* out, size_t n);
 
-enum class LauncherAct : uint8_t { None, Start, Options, OpenShelf, Store, Updates, Wifi, Setup };
+enum class LauncherAct : uint8_t { None, Start, Options, OpenList, Store, Updates, Wifi, Setup };
 
 struct LauncherAction {
     LauncherAct act = LauncherAct::None;
@@ -128,6 +133,8 @@ public:
     /// The same for a long press; one that stopped the countdown opens options.
     bool holdCounts(LauncherInput input) const;
     void release(LauncherInput input);
+    /// Held since power-up: until it is let go it says nothing, on a page neither.
+    bool ignored(LauncherInput input) const { return press_[static_cast<size_t>(input)].ignored; }
     /// The encoder turned, the power button, anything else a person does.
     void otherInput() { counting_ = armed_ = false; }
 
@@ -138,12 +145,12 @@ public:
     uint32_t secondsLeft(uint32_t nowMs) const;               ///< 10..1 while counting, else 0
     int countdownFw() const { return counting_ ? last_ : -1; }
 
-    LauncherView view() const { return once_ ? LauncherView::Shelf : view_; }
+    LauncherView view() const { return once_ ? LauncherView::List : view_; }
     LauncherView chosenView() const { return view_; }         ///< the setting
-    bool shelfOnce() const { return once_; }
+    bool listOnce() const { return once_; }
     void setView(LauncherView v) { view_ = v; once_ = false; pending_ = kNone; }
-    void openShelfOnce() { once_ = view_ == LauncherView::Pads; pending_ = kNone; }
-    bool closeShelfOnce() { const bool was = once_; once_ = false; return was; }
+    void openListOnce() { once_ = view_ == LauncherView::Pads; pending_ = kNone; }
+    bool closeListOnce() { const bool was = once_; once_ = false; return was; }
 
     /// A page is over the home, or a firmware is starting: no input is the
     /// home's, and a countdown does not go on behind it.

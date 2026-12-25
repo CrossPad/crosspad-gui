@@ -41,7 +41,7 @@ void on_clicked(lv_event_t* e) {
     if (!click_ok()) return;
     const auto pad = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
     if (pad >= kPlacePad) act({kPlace[pad - kPlacePad].act});
-    else if (rules().isAllPad(pad)) act({LauncherAct::OpenShelf});
+    else if (rules().isAllPad(pad)) act({LauncherAct::OpenList});
     else if (const int fw = rules().fwOnPad(pad); fw >= 0 && was_pressed(fw)) act({LauncherAct::Start, static_cast<int16_t>(fw)});
 }
 
@@ -150,7 +150,7 @@ void pads_build(lv_obj_t* root, int32_t w, int32_t h, int focusPad) {
             s->placeSub[i] = plain_cell(root, pad, r, color, kPlace[i].name, "", i == 1 ? &s->updatesStripe : nullptr);
         } else if (rules().isAllPad(pad)) {
             snprintf(text, sizeof text, "All (%u)", static_cast<unsigned>(rules().count()));
-            plain_cell(root, pad, r, CROSSPAD_THEME_PRIMARY, text, "shelf", nullptr);
+            plain_cell(root, pad, r, CROSSPAD_THEME_PRIMARY, text, "list", nullptr);
         } else if (const int fw = rules().fwOnPad(pad); fw >= 0) {
             firmware_cell(root, pad, r, fw);
         } else {

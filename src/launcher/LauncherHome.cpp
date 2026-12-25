@@ -169,7 +169,7 @@ LauncherAction LauncherRules::padDown(uint8_t padIdx, uint32_t nowMs) {
     down_ |= bit;
     otherInput();
     pending_ = kNone;
-    if (!idle()) return {};
+    if (!idle() || view() == LauncherView::List) return {};
     switch (padIdx) {
         case 12: return {LauncherAct::Store};
         case 13: return {LauncherAct::Updates};
@@ -178,7 +178,7 @@ LauncherAction LauncherRules::padDown(uint8_t padIdx, uint32_t nowMs) {
         default: break;
     }
     if (view() != LauncherView::Pads) return {};   // nothing starts that is not on the screen
-    if (isAllPad(padIdx)) return {LauncherAct::OpenShelf};
+    if (isAllPad(padIdx)) return {LauncherAct::OpenList};
     if (padFw_[padIdx] >= 0) {
         pending_ = padIdx;
         pendingSince_ = nowMs;

@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #ifdef USE_LVGL
 
-#include "launcher_internal.h"
+#include "launcher_page.h"
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <memory>
+#include <vector>
 
 #include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/pad_map.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/design/cp_scale.h"
-#include "crosspad-gui/design/cp_style.h"
 #include "crosspad-gui/fw/fw_views_common.h"
+#include "crosspad-gui/widgets/gui_helpers.h"
 #include "../fw/fw_text.h"
 
-/* Full-screen pages over the home: "did not start", Setup, a firmware's
- * options. One at a time, each with an encoder group of its own; the power
- * click closes it. */
+/* Full-screen pages over the home: "did not start", the menu, the settings, a
+ * firmware's options. All but the first are lists on one screen; one opened
+ * from another leads back to it. The encoder has a group of its own there. */
 
 namespace crosspad_gui {
 
@@ -24,27 +27,26 @@ namespace launcher {
 
 namespace {
 
-constexpr int32_t kRowH = 37, kRowGap = 4;
-constexpr int32_t kTitleH = 27;
+constexpr size_t kDepth = 5;
 
 struct Page {
     lv_obj_t* root = nullptr;
     lv_group_t* group = nullptr;
     uint32_t backToken = 0;
-    bool corner = false;
-    Corner status;
+    // A list:
+    Frame frame;
+    RowList list;
+    std::unique_ptr<ListPage> stack[kDepth];
+    size_t depth = 0;
+    // "Did not start":
     Icon icon;
-    lv_obj_t* list = nullptr;
-    int32_t rowW = 0;
-    uint32_t ownRows = 0;          // before the launcher's: "Home screen"
     char id[crosspad::kFwKitMax] = {};
+    bool down = false;             ///< the last press began here, and since power-up
+
+    ListPage* top() const { return depth ? stack[depth - 1].get() : nullptr; }
+    bool rows() const { return depth && top()->kind() != ListPage::Kind::Keys; }
 };
 Page* p;
-
-struct Pressed {
-    void (*fn)(void*);
-    void* user;
-};
 
 void close_page(bool rootGoes);
 
@@ -55,14 +57,14 @@ bool on_back(void*) {
 }
 
 void open_page() {
-    launcher_page_close();
+    if (p) close_page(false);
     p = new Page{};
     /* Beside the home, not in it: a view built again leaves the page alone. */
     p->root = lv_obj_create(lv_obj_get_parent(home_root()));
     lv_obj_remove_style_all(p->root);
     lv_obj_set_size(p->root, LV_PCT(100), LV_PCT(100));
     lv_obj_add_flag(p->root, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_style_bg_color(p->root, kPadMapBg, 0);
+    lv_obj_set_style_bg_color(p->root, kListBg, 0);
     lv_obj_set_style_bg_opa(p->root, LV_OPA_COVER, 0);
     lv_obj_remove_flag(p->root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(p->root, LV_OBJ_FLAG_CLICKABLE);
@@ -70,6 +72,13 @@ void open_page() {
     lv_obj_add_event_cb(p->root, [](lv_event_t* e) {   // the screen under it was cleared
         if (p && lv_event_get_target_obj(e) == p->root) close_page(true);
     }, LV_EVENT_DELETE, nullptr);
+    lv_obj_add_event_cb(p->root, [](lv_event_t* e) {
+        if (p) p->down = !rules().ignored(input_of(lv_event_get_indev(e)));
+    }, LV_EVENT_PRESSED, nullptr);
+    for (lv_event_code_t code : {LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})
+        lv_obj_add_event_cb(p->root, [](lv_event_t* e) {
+            if (p) rules().release(input_of(lv_event_get_indev(e)));
+        }, code, nullptr);
     lv_obj_update_layout(p->root);
     p->group = nav_group_open(home_group());
     p->backToken = ui_back_push(on_back, nullptr);
@@ -81,9 +90,12 @@ void close_page(bool rootGoes) {
     Page* page = p;
     p = nullptr;
     ui_back_remove(page->backToken);
+    for (size_t i = page->depth; i-- > 0;) page->stack[i]->closing(true);
+    page->list.destroy();
     page->icon.clear();
     nav_group_close(page->group);
     if (!rootGoes) {
+        lv_obj_remove_event_cb(page->root, nullptr);
         lv_obj_add_flag(page->root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_delete_async(page->root);   // closed from its own rows
     }
@@ -93,84 +105,11 @@ void close_page(bool rootGoes) {
 
 int32_t width() { return cp_unscale(lv_obj_get_width(p->root)); }
 
-/// The page's name, a way back for a finger, the corner, a line under them.
-void page_title(const char* title) {
-    const int32_t w = width();
-    lv_obj_t* back = lv_button_create(p->root);
-    lv_obj_remove_style_all(back);
-    lv_obj_set_size(back, CP_S(w - 64), CP_S(kTitleH));
-    lv_obj_t* arrow = text_line(back, &lv_font_montserrat_14, kSub, 8, 5, 16, LV_TEXT_ALIGN_LEFT);
-    lv_label_set_text(arrow, LV_SYMBOL_LEFT);
-    lv_obj_t* l = text_line(back, &lv_font_montserrat_14, kText, 26, 5, w - 64 - 30, LV_TEXT_ALIGN_LEFT);
-    lv_label_set_text(l, title);
-    nav_focus_ring(back);
-    lv_obj_add_event_cb(back, [](lv_event_t*) { launcher_page_close(); }, LV_EVENT_CLICKED, nullptr);
-    lv_group_add_obj(p->group, back);
-
-    p->corner = true;
-    p->status.create(p->root, w);
-    lv_obj_t* line = lv_obj_create(p->root);
-    lv_obj_remove_style_all(line);
-    lv_obj_set_pos(line, 0, CP_S(kTitleH));
-    lv_obj_set_size(line, LV_PCT(100), CP_S(1));
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(line, kLine, 0);
-}
-
-void make_list(int32_t y) {
-    p->rowW = width() - 16;
-    p->list = lv_obj_create(p->root);
-    lv_obj_remove_style_all(p->list);
-    lv_obj_set_pos(p->list, CP_S(8), CP_S(y));
-    lv_obj_set_size(p->list, CP_S(p->rowW), CP_S(cp_unscale(lv_obj_get_height(p->root)) - y));
-    lv_obj_set_flex_flow(p->list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(p->list, CP_S(kRowGap), 0);
-    lv_obj_set_style_pad_bottom(p->list, CP_S(kRowGap), 0);
-    lv_obj_set_scroll_dir(p->list, LV_DIR_VER);
-}
-
-/// The value's label of a row, its last child but for the arrow's text in it.
-lv_obj_t* value_of(lv_obj_t* row) { return lv_obj_get_child(row, 1); }
-
-void set_value(lv_obj_t* row, const char* value, bool opens) {
-    char text[64];
-    snprintf(text, sizeof text, "%s%s%s", value, value[0] && opens ? "  " : "", opens ? LV_SYMBOL_RIGHT : "");
-    cp_label_text(value_of(row), text);
-}
-
-lv_obj_t* add_row(const LauncherRow& r) {
-    lv_obj_t* row = fw_button(p->list, r.text, FwButtonKind::Normal, p->group);
-    lv_obj_set_size(row, CP_S(p->rowW), CP_S(kRowH));
-    lv_obj_t* text = lv_obj_get_child(row, 0);
-    const int32_t inner = p->rowW - 20;   // fw_button's padding
-    lv_point_t size;
-    const char* value = r.value ? r.value : "";
-    lv_text_get_size(&size, value, &lv_font_montserrat_14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const int32_t valueW = LV_MIN(cp_unscale(size.x) + 28, inner / 2);
-    lv_label_set_long_mode(text, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(text, CP_S(inner - valueW), lv_font_get_line_height(&lv_font_montserrat_14));
-    lv_obj_align(text, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_t* v = text_line(row, &lv_font_montserrat_14, kSub, 0, 0, inner / 2, LV_TEXT_ALIGN_RIGHT);
-    lv_obj_align(v, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_set_user_data(row, reinterpret_cast<void*>(static_cast<uintptr_t>(r.opens)));
-    set_value(row, value, r.opens);
-
-    auto* pressed = static_cast<Pressed*>(lv_malloc(sizeof(Pressed)));
-    if (!pressed) return row;
-    *pressed = {r.pressed, r.user};
-    lv_obj_add_event_cb(row, [](lv_event_t* e) {
-        const Pressed on = *static_cast<Pressed*>(lv_event_get_user_data(e));   // the page may go with the call
-        if (on.fn) on.fn(on.user);
-    }, LV_EVENT_CLICKED, pressed);
-    lv_obj_add_event_cb(row, [](lv_event_t* e) { lv_free(lv_event_get_user_data(e)); }, LV_EVENT_DELETE, pressed);
-    return row;
-}
-
-const char* view_name() { return rules().chosenView() == LauncherView::Shelf ? "shelf" : "pads"; }
-
-void next_view(void*) {
-    launcher_home_set_view(rules().chosenView() == LauncherView::Shelf ? LauncherView::Pads : LauncherView::Shelf);
-    set_value(lv_obj_get_child(p->list, 0), view_name(), false);
+void show_top() {
+    ListPage* top = p->top();
+    p->frame.set_head(LV_SYMBOL_LEFT, top->title());
+    p->list.set_hidden(!p->rows());
+    p->list.show(*top, top->wasOn);
 }
 
 int index_of(const char* id) {
@@ -178,6 +117,105 @@ int index_of(const char* id) {
         if (strcmp(model().fw[i].id, id) == 0) return static_cast<int>(i);
     return -1;
 }
+
+// ── The menu ────────────────────────────────────────────────────────────────
+
+struct MenuPage final : ListPage {
+    static constexpr struct {
+        const char* text;
+        LauncherAct act;
+    } kRows[] = {{"Get more apps", LauncherAct::Store},
+                 {"Updates", LauncherAct::Updates},
+                 {"Wi-Fi", LauncherAct::Wifi},
+                 {"Settings", LauncherAct::Setup}};
+
+    const char* title() const override { return "Menu"; }
+    size_t rows() const override { return std::size(kRows); }
+    void look(size_t row, RowLook& out) const override {
+        fw_text::copy(out.text, kRows[row].text, sizeof out.text);
+        if (kRows[row].act == LauncherAct::Updates) {
+            launcherUpdatesShort(model(), out.right, sizeof out.right);
+            if (launcherNewCount(model())) out.rightIs = RowLook::Right::Badge;
+        } else if (kRows[row].act == LauncherAct::Wifi) {
+            place_sub(2, out.right, sizeof out.right);
+            const char* net = model().network;
+            if (strcmp(out.right, "on") == 0 && net && net[0]) shown_text(net, out.right, sizeof out.right);
+            else if (!out.right[0]) fw_text::copy(out.right, "not connected", sizeof out.right);
+        }
+        if (out.right[0] && out.rightIs == RowLook::Right::None) out.rightIs = RowLook::Right::Text;
+    }
+    void pressed(size_t row) override { act({kRows[row].act}); }
+    const char* hint(int row) const override { return row < 0 ? "Press: back" : "Press: open"; }
+};
+
+// ── The launcher's own rows: settings, a firmware's options ─────────────────
+
+struct RowsPage final : ListPage {
+    struct Row {
+        char text[64];
+        char sub[64];
+        char value[40];
+        LauncherSwitch toggle;
+        bool badge;
+        void (*pressed)(void*);
+        void* user;
+    };
+    char name[64] = {};
+    bool settings = false;               ///< "Home screen" is before them
+    std::vector<Row> own;
+
+    void add(const LauncherRow* rows, size_t count) {
+        own.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            Row r{};
+            shown_text(rows[i].text ? rows[i].text : "", r.text, sizeof r.text);
+            shown_text(rows[i].sub ? rows[i].sub : "", r.sub, sizeof r.sub);
+            shown_text(rows[i].value ? rows[i].value : "", r.value, sizeof r.value);
+            r.toggle = rows[i].toggle;
+            r.badge = rows[i].badge;
+            r.pressed = rows[i].pressed;
+            r.user = rows[i].user;
+            own.push_back(r);
+        }
+    }
+    Row* at(size_t index) { return index < own.size() ? &own[index] : nullptr; }
+
+    Kind kind() const override { return Kind::Rows; }
+    const char* title() const override { return name; }
+    size_t rows() const override { return own.size() + (settings ? 1 : 0); }
+    void look(size_t row, RowLook& out) const override {
+        if (settings && row == 0) {
+            const LauncherView v = rules().chosenView();
+            fw_text::copy(out.text, "Home screen", sizeof out.text);
+            fw_text::copy(out.right, v == LauncherView::List ? "list" : v == LauncherView::Shelf ? "shelf" : "pads", sizeof out.right);
+            out.rightIs = RowLook::Right::Text;
+            return;
+        }
+        const Row& r = own[row - (settings ? 1 : 0)];
+        fw_text::copy(out.text, r.text, sizeof out.text);
+        fw_text::copy(out.sub, r.sub, sizeof out.sub);
+        fw_text::copy(out.right, r.value, sizeof out.right);
+        out.rightIs = r.toggle != LauncherSwitch::None ? (r.toggle == LauncherSwitch::On ? RowLook::Right::On : RowLook::Right::Off)
+                    : !r.value[0] ? RowLook::Right::None : r.badge ? RowLook::Right::Badge : RowLook::Right::Text;
+    }
+    void pressed(size_t row) override {
+        if (settings && row == 0) {
+            const LauncherView v = rules().chosenView();
+            launcher_home_set_view(v == LauncherView::List ? LauncherView::Shelf
+                                   : v == LauncherView::Shelf ? LauncherView::Pads : LauncherView::List);
+            return page_refresh();
+        }
+        const Row on = own[row - (settings ? 1 : 0)];   // the page may go with the call
+        if (on.pressed) on.pressed(on.user);
+    }
+};
+
+RowsPage* top_rows() {
+    ListPage* top = p ? p->top() : nullptr;
+    return top && top->kind() == ListPage::Kind::Rows ? static_cast<RowsPage*>(top) : nullptr;
+}
+
+// ── "Did not start" ─────────────────────────────────────────────────────────
 
 /// The firmware to go on with: ready, and not the one that failed.
 int other_ready(int failed) {
@@ -189,7 +227,7 @@ int other_ready(int failed) {
 }
 
 /// A key of "did not start"; what it starts is found when it is pressed.
-void failed_key(int32_t x, int32_t y, int32_t w, const char* text, FwButtonKind kind, lv_event_cb_t cb) {
+void failed_key(int32_t x, int32_t y, int32_t w, const char* text, FwButtonKind kind, void (*pressed)()) {
     lv_obj_t* b = fw_button(p->root, text, kind, p->group);
     lv_obj_set_pos(b, CP_S(x), CP_S(y));
     lv_obj_set_size(b, CP_S(w), CP_S(36));
@@ -197,7 +235,10 @@ void failed_key(int32_t x, int32_t y, int32_t w, const char* text, FwButtonKind 
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_size(l, CP_S(w - 20), lv_font_get_line_height(&lv_font_montserrat_14));
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+    watch_input(b);
+    lv_obj_add_event_cb(b, [](lv_event_t* e) {
+        if (p && p->down) reinterpret_cast<void (*)()>(lv_event_get_user_data(e))();   // else held since before this page
+    }, LV_EVENT_CLICKED, reinterpret_cast<void*>(pressed));
 }
 
 void start_from_page(int fw) {
@@ -207,8 +248,51 @@ void start_from_page(int fw) {
 
 } // namespace
 
+// ── Lists ───────────────────────────────────────────────────────────────────
+
+void ListPage::corner() { launcher_page_close(); }
+
+bool ListPage::click_counts() { return p->down; }
+
+void ListPage::chose() { p->frame.set_foot(hint(p->list.chosen()), kSub, ""); }
+
+ListPage* page_push(ListPage* page) {
+    if (p && p->depth && p->depth < kDepth) {
+        p->top()->wasOn = p->list.chosen();
+    } else {
+        open_page();
+        const int32_t h = cp_unscale(lv_obj_get_height(p->root));
+        p->frame.create(p->root, width(), h);
+        p->list.create(p->root, p->group, p->frame.head, Frame::kTop, width(), p->frame.body());
+    }
+    p->stack[p->depth++].reset(page);
+    show_top();
+    page->opened(p->root, p->group, p->frame);
+    return page;
+}
+
+ListPage* page_top() { return p ? p->top() : nullptr; }
+
+ListPage* page_find(ListPage::Kind kind) {
+    for (size_t i = p ? p->depth : 0; i-- > 0;)
+        if (p->stack[i]->kind() == kind) return p->stack[i].get();
+    return nullptr;
+}
+
+void page_update() {
+    if (p && p->rows()) p->list.update();
+}
+
+void page_refresh() {
+    if (p && p->rows()) p->list.refresh();
+}
+
+Frame& page_frame() { return p->frame; }
+
 void pages_refresh() {
-    if (p && p->corner) p->status.update();
+    if (!page_top()) return;
+    page_refresh();
+    p->frame.corner.update();
 }
 
 bool pages_icons_retry() {
@@ -216,6 +300,8 @@ bool pages_icons_retry() {
     p->icon.retry();
     return p->icon.waiting();
 }
+
+void launcher_menu_open() { page_push(new MenuPage); }
 
 } // namespace launcher
 
@@ -228,6 +314,7 @@ void launcher_failed_open(const char* id, LauncherCause cause) {
     const LauncherFw& f = model().fw[fw];
     set_failed(f);
     open_page();
+    lv_obj_set_style_bg_color(p->root, kPadMapBg, 0);
     fw_text::copy(p->id, f.id, sizeof p->id);
     const int32_t w = width();
     char text[96];
@@ -243,10 +330,10 @@ void launcher_failed_open(const char* id, LauncherCause cause) {
     const int other = other_ready(fw);
     if (other >= 0) snprintf(text, sizeof text, "Start %s", model().fw[other].name);
     else fw_text::copy(text, "Show the home screen", sizeof text);
-    failed_key(8, 146, w - 16, text, FwButtonKind::Primary, [](lv_event_t*) { start_from_page(other_ready(index_of(p->id))); });
+    failed_key(8, 146, w - 16, text, FwButtonKind::Primary, [] { start_from_page(other_ready(index_of(p->id))); });
     const int32_t half = (w - 24) / 2;
-    failed_key(8, 190, half, "Try again", FwButtonKind::Normal, [](lv_event_t*) { start_from_page(index_of(p->id)); });
-    failed_key(16 + half, 190, half, "Reinstall", FwButtonKind::Normal, [](lv_event_t*) {
+    failed_key(8, 190, half, "Try again", FwButtonKind::Normal, [] { start_from_page(index_of(p->id)); });
+    failed_key(16 + half, 190, half, "Reinstall", FwButtonKind::Normal, [] {
         const int i = index_of(p->id);
         const LauncherHooks h = hooks();
         if (i >= 0 && h.reinstall) h.reinstall(model().fw[i], h.user);
@@ -255,49 +342,49 @@ void launcher_failed_open(const char* id, LauncherCause cause) {
 
 void launcher_setup_open(const LauncherRow* rows, size_t count) {
     if (!launcher_home_is_open()) return;
-    open_page();
-    page_title("Setup");
-    make_list(32);
-    LauncherRow view;
-    view.text = "Home screen";
-    view.value = view_name();
-    view.pressed = next_view;
-    lv_group_focus_obj(add_row(view));
-    p->ownRows = 1;
-    for (size_t i = 0; i < count; ++i) add_row(rows[i]);
+    auto* page = new RowsPage;
+    fw_text::copy(page->name, "Settings", sizeof page->name);
+    page->settings = true;
+    page->add(rows, count);
+    page_push(page);
 }
 
 void launcher_options_open(const LauncherFw& fw, const LauncherRow* rows, size_t count) {
     if (!launcher_home_is_open()) return;
-    open_page();
-    page_title(fw.name);
-    const int32_t w = width();
-    p->icon.create(p->root, 14, 38, 48, &lv_font_montserrat_24);
-    p->icon.show(fw);
-    lv_obj_t* name = text_line(p->root, font_for(fw.name, w - 84, &lv_font_montserrat_18, &lv_font_montserrat_14), kText, 74, 40,
-                               w - 84, LV_TEXT_ALIGN_LEFT);
-    lv_label_set_text(name, fw.name);
-    char text[64];
-    snprintf(text, sizeof text, "%s  -  %s", fw.version, fw.ready ? "ready" : "on card");
-    lv_obj_t* ver = text_line(p->root, &lv_font_montserrat_14, kSub, 74, 64, w - 84, LV_TEXT_ALIGN_LEFT);
-    lv_label_set_text(ver, text);
-    make_list(94);
-    for (size_t i = 0; i < count; ++i) {
-        lv_obj_t* row = add_row(rows[i]);
-        if (i == 0) lv_group_focus_obj(row);
-    }
+    auto* page = new RowsPage;
+    shown_name(fw, page->name, sizeof page->name);
+    page->add(rows, count);
+    page_push(page);
 }
 
 void launcher_page_close() {
+    if (!p) return;
+    if (p->depth < 2) return close_page(false);
+    p->top()->closing(false);
+    const std::unique_ptr<ListPage> gone = std::move(p->stack[--p->depth]);   // what it says as it goes finds the page below
+    show_top();
+}
+
+void launcher_pages_close() {
     if (p) close_page(false);
 }
 
 bool launcher_page_is_open() { return p != nullptr; }
 
 void launcher_page_set_value(size_t index, const char* value) {
-    if (!p || !p->list) return;
-    lv_obj_t* row = lv_obj_get_child(p->list, static_cast<int32_t>(index + p->ownRows));
-    if (row) set_value(row, value, lv_obj_get_user_data(row) != nullptr);
+    RowsPage* page = top_rows();
+    RowsPage::Row* row = page ? page->at(index) : nullptr;
+    if (!row) return;
+    shown_text(value ? value : "", row->value, sizeof row->value);
+    page_refresh();
+}
+
+void launcher_page_set_switch(size_t index, bool on) {
+    RowsPage* page = top_rows();
+    RowsPage::Row* row = page ? page->at(index) : nullptr;
+    if (!row) return;
+    row->toggle = on ? LauncherSwitch::On : LauncherSwitch::Off;
+    page_refresh();
 }
 
 } // namespace crosspad_gui

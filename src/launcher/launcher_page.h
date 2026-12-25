@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+/* The page over a home (launcher_pages.cpp): one screen, whose list is that of
+ * whichever page was opened last. The corner and the power click go back. */
+
+#ifdef USE_LVGL
+#include "list_screen.h"
+
+namespace crosspad_gui::launcher {
+
+/// A page that is a list.
+struct ListPage : ListSource {
+    enum class Kind : uint8_t { Other, Rows, Wifi, Net, Keys, Updates };
+
+    int wasOn = 0;                  ///< the row to come back to
+
+    virtual Kind kind() const { return Kind::Other; }
+
+    virtual const char* title() const = 0;
+    /// Nothing calls into the page after this: its own rows may do it.
+    void corner() override;
+    bool click_counts() override;
+    void chose() override;          ///< the footer, from hint()
+    /// On the screen for the first time / before it is deleted. A page of
+    /// Kind::Keys has no rows: what it shows it makes and takes away here.
+    virtual void opened(lv_obj_t* /*root*/, lv_group_t* /*group*/, Frame&) {}
+    virtual void closing(bool /*rootGoes*/) {}
+    virtual const char* hint(int row) const { return row < 0 ? "Press: back" : "Press: choose"; }
+};
+
+/// @p page over the home, or over the page that is open; it is deleted when it
+/// is closed. The pointer it returns is @p page.
+ListPage* page_push(ListPage* page);
+/// The page on top, nullptr when it is none of this list's kind.
+ListPage* page_top();
+/// The topmost of @p kind, nullptr: none is open.
+ListPage* page_find(ListPage::Kind kind);
+/// The top page's rows changed / their looks did.
+void page_update();
+void page_refresh();
+Frame& page_frame();
+
+} // namespace crosspad_gui::launcher
+
+#endif // USE_LVGL

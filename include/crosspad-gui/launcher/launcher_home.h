@@ -3,9 +3,9 @@
 
 /**
  * @file launcher_home.h
- * @brief The launcher firmware's home screen: the shelf or the pad map, "did
- *        not start", and the pages over it that are rows of text (Setup, a
- *        firmware's options).
+ * @brief The launcher firmware's home screen: a list, a shelf or a map of the
+ *        pads; "did not start"; and the pages over it, which are lists too
+ *        (the menu, Settings, a firmware's options).
  *
  * The launcher says what there is (LauncherModel, launcher/LauncherHome.hpp)
  * and gets back what was chosen (LauncherHooks); the rules in between --
@@ -68,26 +68,34 @@ LauncherView launcher_home_view();
 /// is one of the model's; does nothing with another.
 void launcher_failed_open(const char* id, LauncherCause cause);
 
+enum class LauncherSwitch : uint8_t { None, Off, On };
+
 /// A row of a page. Texts are copied.
 struct LauncherRow {
     const char* text = "";
     const char* value = nullptr;      ///< right, dim
-    bool opens = false;               ///< an arrow after it: it leads to another page
     void (*pressed)(void* user) = nullptr;
     void* user = nullptr;
+    const char* sub = nullptr;        ///< under the text, dim
+    LauncherSwitch toggle = LauncherSwitch::None;   ///< a switch at the right, in place of the value
+    bool badge = false;               ///< the value in orange: something new
 };
 
-/// The Setup page: "Home screen" (pads / shelf), then the launcher's own rows.
+/// The Settings page: "Home screen" (list / shelf / pads), then the launcher's own rows.
 void launcher_setup_open(const LauncherRow* rows, size_t count);
 
-/// A firmware's page: icon, name, version, and the launcher's rows, the first focused.
+/// A firmware's page: its name, and the launcher's rows, the first chosen.
 void launcher_options_open(const LauncherFw& fw, const LauncherRow* rows, size_t count);
 
-/// Closes whichever page is open; safe from its own rows.
+/// A page opened while another is open goes over it: the menu's Settings leads
+/// back to the menu. Closes the one on top; safe from its own rows.
 void launcher_page_close();
+/// Closes them all: the home is there again.
+void launcher_pages_close();
 bool launcher_page_is_open();
-/// A value changed: row @p index of the launcher's own.
+/// A value changed: row @p index of the launcher's own, on the page on top.
 void launcher_page_set_value(size_t index, const char* value);
+void launcher_page_set_switch(size_t index, bool on);
 
 } // namespace crosspad_gui
 

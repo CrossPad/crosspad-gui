@@ -90,7 +90,7 @@ struct Rig : guitest::GuiFixture {
         };
         hooks.options = [](const LauncherFw& fw, void* u) {
             static_cast<Rig*>(u)->did += std::string("options:") + fw.id + " ";
-            const LauncherRow rows[] = {{"Start"}, {"Pad", "3", true}, {"Delete from card"}};
+            const LauncherRow rows[] = {{"Start"}, {"Pad", "3"}, {"Delete from card"}};
             launcher_options_open(fw, rows, std::size(rows));
         };
         hooks.reinstall = [](const LauncherFw& fw, void* u) { static_cast<Rig*>(u)->did += std::string("reinstall:") + fw.id + " "; };
@@ -99,7 +99,7 @@ struct Rig : guitest::GuiFixture {
         hooks.wifi = [](void* u) { static_cast<Rig*>(u)->did += "wifi "; };
         hooks.setup = [](void* u) {
             static_cast<Rig*>(u)->did += "setup ";
-            const LauncherRow rows[] = {{"Wi-Fi", "off", true}, {"About", nullptr, true}};
+            const LauncherRow rows[] = {{"Wi-Fi", "off"}, {"About"}};
             launcher_setup_open(rows, std::size(rows));
         };
         hooks.getView = [](void* u) { return static_cast<Rig*>(u)->stored; };
@@ -185,13 +185,22 @@ std::string focused_text(Rig& r) {
     std::string text;
     if (!f) return text;
     for (lv_obj_t* o : all(f))
-        if (lv_obj_check_type(o, &lv_label_class) && visible(o)) text += std::string(lv_label_get_text(o)) + "|";
+        if (lv_obj_check_type(o, &lv_label_class) && visible(o) && lv_label_get_text(o)[0]) text += std::string(lv_label_get_text(o)) + "|";
     return text;
 }
 
 /// Every visible text is within its parent, and none lies on another.
 void check_layout(lv_obj_t* root) {
     lv_obj_update_layout(root);
+    /// What its containers leave of an area; false: nothing.
+    const auto seen = [](lv_obj_t* o, lv_area_t& a) {
+        for (lv_obj_t* c = lv_obj_get_parent(o); c; c = lv_obj_get_parent(c)) {
+            lv_area_t box;
+            lv_obj_get_coords(c, &box);
+            a = {LV_MAX(a.x1, box.x1), LV_MAX(a.y1, box.y1), LV_MIN(a.x2, box.x2), LV_MIN(a.y2, box.y2)};
+        }
+        return a.x1 <= a.x2 && a.y1 <= a.y2;
+    };
     std::vector<lv_obj_t*> labels;
     for (lv_obj_t* o : all(root)) {
         if (!lv_obj_check_type(o, &lv_label_class) || !visible(o) || !lv_label_get_text(o)[0]) continue;
@@ -199,6 +208,7 @@ void check_layout(lv_obj_t* root) {
         lv_area_t a, p;
         lv_obj_get_coords(o, &a);
         lv_obj_get_coords(lv_obj_get_parent(o), &p);
+        if (lv_obj_has_flag(lv_obj_get_parent(o), LV_OBJ_FLAG_SCROLLABLE)) p.y1 = LV_COORD_MIN, p.y2 = LV_COORD_MAX;
         INFO(lv_label_get_text(o));
         CHECK(a.x1 >= p.x1);
         CHECK(a.x2 <= p.x2);
@@ -219,7 +229,8 @@ void check_layout(lv_obj_t* root) {
     };
     for (size_t i = 0; i < labels.size(); ++i)
         for (size_t k = i + 1; k < labels.size(); ++k) {
-            const lv_area_t a = ink(labels[i]), b = ink(labels[k]);
+            lv_area_t a = ink(labels[i]), b = ink(labels[k]);
+            if (!seen(labels[i], a) || !seen(labels[k], b)) continue;
             INFO(lv_label_get_text(labels[i]) << " / " << lv_label_get_text(labels[k]));
             const bool apart = a.x1 > b.x2 || b.x1 > a.x2 || a.y1 > b.y2 || b.y1 > a.y2;
             CHECK(apart);
@@ -238,14 +249,14 @@ LauncherBegin opened(LauncherOpened how) {
     return b;
 }
 
-constexpr LauncherView kPads = LauncherView::Pads, kShelf = LauncherView::Shelf;
+constexpr LauncherView kPads = LauncherView::Pads, kShelf = LauncherView::Shelf, kList = LauncherView::List;
 
 }  // namespace
 
-TEST_CASE("launcher home: both views lay out 0 to 60 firmwares without a text over another", "[launcher_home]")
+TEST_CASE("launcher home: every view lays out 0 to 120 firmwares without a text over another", "[launcher_home]")
 {
-    const size_t n = GENERATE(0u, 1u, 12u, 13u, 60u);
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const size_t n = GENERATE(0u, 1u, 3u, 8u, 9u, 12u, 13u, 23u, 60u, 120u);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     const bool counting = GENERATE(true, false);
     Rig r(n, view);
     if (n > 0) snprintf(r.list[0].newVersion, sizeof r.list[0].newVersion, "10.12.3-rc1");
@@ -255,12 +266,12 @@ TEST_CASE("launcher home: both views lay out 0 to 60 firmwares without a text ov
     r.run(300);
     check_layout(r.screen);
     const size_t stops = lv_group_get_obj_count(knob_group(r));
-    CHECK(stops == (view == kShelf ? 3u : 4u + std::min<size_t>(n, 12)));
+    CHECK(stops == (view == kList ? 7u : view == kShelf ? 3u : 4u + std::min<size_t>(n, 12)));
 }
 
 TEST_CASE("launcher home: the countdown starts the last used firmware, once", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(3, view);
     r.run(9900);
     CHECK(r.did.empty());
@@ -286,11 +297,11 @@ TEST_CASE("launcher home: a start the launcher refuses leaves the home as it was
 
 TEST_CASE("launcher home: the launcher may close the home from its hook", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(3, view);
     r.closeOnStart = true;
     SECTION("the countdown") { r.run(11000); }
-    SECTION("a finger") { view == kPads ? r.tap(40, 200) : r.tap(160, 90); }
+    SECTION("a finger") { r.tap(view == kPads ? 40 : 160, view == kPads ? 200 : view == kShelf ? 90 : 60); }
     SECTION("the encoder") {
         launcher_home_input();
         r.press();
@@ -365,7 +376,7 @@ TEST_CASE("launcher home: the encoder's press during the countdown", "[launcher_
 
 TEST_CASE("launcher home: a turn ends the countdown", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(3, view);
     r.run(500);
     r.turn(1);
@@ -377,7 +388,7 @@ TEST_CASE("launcher home: a turn ends the countdown", "[launcher_home]")
 
 TEST_CASE("launcher home: the power button ends the countdown and closes nothing", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(3, view);
     CHECK(powerBack() == BackResult::Overlay);
     r.run(20000);
@@ -387,11 +398,11 @@ TEST_CASE("launcher home: the power button ends the countdown and closes nothing
 
 TEST_CASE("launcher home: a long press opens options, and letting go presses nothing there", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     const bool byFinger = GENERATE(true, false);
     Rig r(3, view);
     r.run(400);
-    if (byFinger) view == kPads ? r.tap(40, 200, 900) : r.tap(160, 90, 900);
+    if (byFinger) r.tap(view == kPads ? 40 : 160, view == kPads ? 200 : view == kShelf ? 90 : 60, 900);
     else r.press(900);
     CHECK(r.did == "options:fw0 ");
     REQUIRE(launcher_page_is_open());
@@ -430,7 +441,7 @@ TEST_CASE("launcher home: a finger during the countdown", "[launcher_home]")
 
 TEST_CASE("launcher home: held since power-up is ignored until it is let go", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     LauncherBegin b;
     b.padsHeld = 1u << 1;
     b.encoderHeld = true;
@@ -510,12 +521,12 @@ TEST_CASE("launcher home: a finger moves the shelf", "[launcher_home]")
     CHECK(r.did == "start:fw1 ");
 }
 
-TEST_CASE("launcher home: with 13 firmwares pad 12 of the map opens the shelf, once", "[launcher_home]")
+TEST_CASE("launcher home: with 13 firmwares pad 12 of the map opens the list, once", "[launcher_home]")
 {
     Rig r(13, kPads);
     r.hit(11);
     r.run(50);
-    CHECK(launcher_home_view() == kShelf);
+    CHECK(launcher_home_view() == kList);
     CHECK(r.stored == kPads);
     check_layout(r.screen);
     SECTION("the power button goes back") { CHECK(powerBack() == BackResult::Overlay); }
@@ -529,7 +540,7 @@ TEST_CASE("launcher home: with 13 firmwares pad 12 of the map opens the shelf, o
     CHECK(r.did.empty());
 }
 
-TEST_CASE("launcher home: the view is switched in Setup, at once, and is kept", "[launcher_home]")
+TEST_CASE("launcher home: the view is switched in Settings, at once, and is kept", "[launcher_home]")
 {
     Rig r(3, kShelf);
     r.hit(15);
@@ -540,6 +551,7 @@ TEST_CASE("launcher home: the view is switched in Setup, at once, and is kept", 
     r.press();
     CHECK(r.stored == kPads);
     CHECK(launcher_home_view() == kPads);
+    check_layout(lv_obj_get_child(r.screen, -1));
     CHECK(focused_text(r) == "Home screen|pads|");
     CHECK(launcher_page_is_open());
     powerBack();
@@ -578,7 +590,7 @@ TEST_CASE("launcher home: switched during the countdown, the rules go on", "[lau
 
 TEST_CASE("launcher home: at rest nothing is drawn again", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(60, view);
     const size_t which = GENERATE(2u, 6u);         // its pad blinks, its tile does not; the other's line is cut
     snprintf(r.list[which].newVersion, sizeof r.list[which].newVersion, "2.0.0");
@@ -636,7 +648,7 @@ TEST_CASE("launcher home: new data keeps the encoder where it is, and the countd
 
 TEST_CASE("launcher home: did not start", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(3, view, opened(LauncherOpened::DidNotStart));
     r.run(100);
     SECTION("another is ready") {
@@ -668,7 +680,7 @@ TEST_CASE("launcher home: did not start", "[launcher_home]")
             r.run(20000);
             CHECK_FALSE(launcher_page_is_open());
             CHECK(r.did.empty());
-            CHECK(shows(r.screen, view == kShelf ? "1.0.0  -  did not start" : "failed"));
+            CHECK(shows(r.screen, view == kPads ? "failed" : "1.0.0  -  did not start"));
             check_layout(r.screen);
         }
     }
@@ -690,7 +702,7 @@ TEST_CASE("launcher home: did not start", "[launcher_home]")
 
 TEST_CASE("launcher home: opened from a firmware it waits", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(3, view, opened(LauncherOpened::FromFirmware));
     r.run(30000);
     CHECK(r.did.empty());
@@ -729,7 +741,7 @@ TEST_CASE("launcher home: the pads' light", "[launcher_home]")
 
 TEST_CASE("launcher home: the screen under it cleared, it is gone", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     const bool page = GENERATE(true, false);
     Rig r(3, view);
     if (page) r.hit(15);
@@ -750,20 +762,20 @@ TEST_CASE("launcher home: opened and closed again and again, no memory is left",
     for (int i = 0; i < 20; ++i) {
         launcher_home_open(r.screen, r.hooks, {}, r.model);
         r.run(300);
-        launcher_home_set_view(i % 2 ? kPads : kShelf);
+        launcher_home_set_view(i % 3 == 0 ? kPads : i % 3 == 1 ? kShelf : kList);
         r.hit(15);
         r.run(100);
         launcher_home_close();
         r.run(50);
-        if (i == 1) before = used_memory();        // LVGL's own lists have grown by then
+        if (i == 2) before = used_memory();        // LVGL's own lists have grown by then
     }
     CHECK(used_memory() <= before + 256);
 }
 
 TEST_CASE("launcher home: what the screens weigh", "[launcher_home]")
 {
-    const size_t n = GENERATE(0u, 1u, 12u, 13u, 60u);
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const size_t n = GENERATE(0u, 1u, 3u, 12u, 13u, 23u, 60u, 120u);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     Rig r(n, view);
     launcher_home_close();
     r.run(50);
@@ -773,9 +785,9 @@ TEST_CASE("launcher home: what the screens weigh", "[launcher_home]")
     const auto objects = static_cast<uint32_t>(all(r.screen).size() - 1);
     const uint32_t bytes = used_memory() - before;
     if (std::getenv("LAUNCHER_WEIGHT"))
-        printf("WEIGHT %s %2u firmwares: %u objects, %u B of LVGL's heap (64-bit), %d icons\n", view == kPads ? "pads " : "shelf",
+        printf("WEIGHT %s %2u firmwares: %u objects, %u B of LVGL's heap (64-bit), %d icons\n", view == kPads ? "pads " : view == kShelf ? "shelf" : "list ",
                static_cast<unsigned>(n), objects, bytes, r.svc.iconsHeld);
-    CHECK(objects <= (view == kPads ? 110u : 30u));
+    CHECK(objects <= (view == kPads ? 110u : view == kShelf ? 30u : 60u));
 }
 
 TEST_CASE("launcher home: a swipe ends the countdown and leaves the encoder its press", "[launcher_home]")
@@ -812,12 +824,12 @@ TEST_CASE("launcher home: new data leaves Store, Updates, Wi-Fi and Setup under 
 
 TEST_CASE("launcher home: a press goes on over new data", "[launcher_home]")
 {
-    const LauncherView view = GENERATE(kShelf, kPads);
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
     const bool byFinger = GENERATE(true, false);
     Rig r(3, view, opened(LauncherOpened::FromFirmware));
     r.run(400);
     const auto down = [&](bool on) {
-        s_at = view == kPads ? lv_point_t{40, 200} : lv_point_t{160, 90};
+        s_at = view == kPads ? lv_point_t{40, 200} : lv_point_t{160, view == kShelf ? 90 : 60};
         (byFinger ? s_finger : s_knob) = on;
         r.run(60);
     };
@@ -884,4 +896,380 @@ TEST_CASE("launcher home: the map's short words on updates are not cut", "[launc
     r.run(100);
     CHECK(shows(r.screen, text));
     check_layout(r.screen);
+}
+
+// ── The list ────────────────────────────────────────────────────────────────
+
+namespace {
+
+/// The texts of the chosen row, or the corner's.
+std::string chosen(Rig& r) {
+    std::string t = focused_text(r);               // without its icon, or the letter that stands for one
+    if (t.size() > 3 && t[t.size() - 3] == '|') t.resize(t.size() - 2);
+    return t;
+}
+
+/// Names of the kinds there are: with accents, in another script, twice the same, a digit first.
+void use_odd_names(Rig& r) {
+    const char* const names[] = {"CrossPad Studio", "\xC5\x81\xC3\xB3" "d\xC5\xBA", "\xE6\x9D\xB1\xE4\xBA\xAC", "ACID", "acid", "808 Kit",
+                                 "\xC3\x89" "clair", "Zither", "E\xCC\x81" "cho", "Echo"};
+    for (size_t i = 0; i < std::size(names) && i < r.list.size(); ++i) snprintf(r.list[i].name, sizeof r.list[i].name, "%s", names[i]);
+    launcher_home_update(r.model);
+    r.run(60);
+}
+
+int32_t list_scroll(Rig& r) {
+    for (lv_obj_t* o : all(r.screen))
+        if (lv_obj_get_height(o) == 184 && lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE)) return lv_obj_get_scroll_y(o);
+    return -1;
+}
+
+/// The pixels LVGL was told to draw again, each once.
+std::vector<bool> s_drawn(320 * 240);
+void mark_drawn(lv_event_t* e) {
+    const auto* a = static_cast<lv_area_t*>(lv_event_get_param(e));
+    for (int32_t y = LV_MAX(a->y1, 0); y <= LV_MIN(a->y2, 239); ++y)
+        for (int32_t x = LV_MAX(a->x1, 0); x <= LV_MIN(a->x2, 319); ++x) s_drawn[y * 320 + x] = true;
+}
+size_t drawn() { return static_cast<size_t>(std::count(s_drawn.begin(), s_drawn.end(), true)); }
+
+}  // namespace
+
+TEST_CASE("launcher list: up to 8 one list, the last used first; from 9 on two parts", "[launcher_home]")
+{
+    Rig r(GENERATE(8u, 9u), kList, opened(LauncherOpened::FromFirmware));
+    r.list[2].recent = 2;
+    r.list[3].recent = 3;
+    launcher_home_update(r.model);
+    r.run(60);
+    const bool parts = r.list.size() == 9;
+    CHECK(shows(r.screen, "Recent") == parts);
+    CHECK(shows(r.screen, "All A-Z") == parts);
+    CHECK(chosen(r) == "CrossPad Studio|1.0.0|");
+    CHECK(shows(r.screen, parts ? "9 apps" : "1 / 8"));
+    r.turn(1);
+    CHECK(chosen(r) == "REPS|1.2.0  -  on card|");
+    r.turn(1);
+    CHECK(chosen(r) == "Pong|1.3.0  -  on card|");
+    r.run(300);                                    // three so quickly would be a quick turn
+    r.turn(1);
+    CHECK(chosen(r).find("A name that is") == 0);
+    CHECK(shows(r.screen, parts ? "1 / 9" : "4 / 8"));
+    check_layout(r.screen);
+}
+
+TEST_CASE("launcher list: every row by single turns, and the corner before the first", "[launcher_home]")
+{
+    const size_t n = GENERATE(1u, 8u, 23u, 120u);
+    Rig r(n, kList, opened(LauncherOpened::FromFirmware));
+    r.run(100);
+    std::set<std::string> seen;
+    size_t steps = 0;
+    for (;; ++steps) {
+        const std::string now = chosen(r);
+        const int32_t at = list_scroll(r);
+        seen.insert(now);
+        s_turn = 1;
+        r.run(200);
+        if (chosen(r) == now && list_scroll(r) == at) break;
+        REQUIRE(steps < n + 5);
+    }
+    CHECK(steps == (n > 8 ? n : n - 1));           // "Recent" has one here
+    CHECK(seen.size() == n);
+    for (size_t i = 0; i < steps; ++i) {
+        s_turn = -1;
+        r.run(200);
+    }
+    CHECK(chosen(r).find("CrossPad Studio") == 0);
+    CHECK(list_scroll(r) == 0);
+    s_turn = -1;
+    r.run(200);
+    CHECK(chosen(r).find("Menu") != std::string::npos);
+    CHECK(shows(r.screen, "Press: menu"));
+    s_turn = -1;
+    r.run(200);
+    CHECK(chosen(r).find("Menu") != std::string::npos);   // the end is the end
+    r.press();
+    CHECK(shows(r.screen, "Get more apps"));
+    CHECK(r.did.empty());
+}
+
+TEST_CASE("launcher list: a quick turn goes by first letters and says which", "[launcher_home]")
+{
+    Rig r(23, kList, opened(LauncherOpened::FromFirmware));
+    use_odd_names(r);
+    r.turn(3);                                     // one, two, then a letter with each
+    CHECK(chosen(r).find("Community 10") == 0);
+    r.turn(1);
+    CHECK(chosen(r).find("Echo") == 0);
+    r.turn(1);
+    CHECK(chosen(r).find("fw2") == 0);
+    r.turn(-1);
+    CHECK(chosen(r).find("CrossPad Studio") != 0);
+    r.turn(40);
+    CHECK(shows(r.screen, "23 / 23"));
+    CHECK(chosen(r).find("Zither") == 0);
+    r.turn(-40);                                   // stops at the first, not in the corner
+    CHECK(chosen(r).find("CrossPad Studio") == 0);
+    r.run(500);
+    r.turn(-1);
+    CHECK(chosen(r).find("Menu") != std::string::npos);
+}
+
+TEST_CASE("launcher list: names in other letters, and two the same", "[launcher_home]")
+{
+    Rig r(10, kList, opened(LauncherOpened::FromFirmware));
+    use_odd_names(r);
+    std::vector<std::string> names;
+    for (int i = 0; i < 10; ++i) {
+        s_turn = 1;
+        r.run(200);
+        names.push_back(chosen(r));
+    }
+    CHECK(names == std::vector<std::string>{"808 Kit|1.5.0  -  on card|", "ACID|fw3  -  1.3.0  -  on card|", "acid|fw4  -  1.4.0  -  on card|",
+                                            "CrossPad Studio|1.0.0|", "Echo|1.8.0  -  on card|", "Echo|1.9.0  -  on card|",
+                                            "\xC3\x89" "clair|1.6.0  -  on card|", "fw2|1.2.0  -  on card|", "\xC5\x81\xC3\xB3" "d\xC5\xBA|1.1.0|",
+                                            "Zither|1.7.0  -  on card|"});
+    check_layout(r.screen);
+}
+
+TEST_CASE("launcher list: pads start nothing and are dark, a hit ends the countdown", "[launcher_home]")
+{
+    Rig r(3, kList);
+    const uint8_t pad = GENERATE(1, 11, 12, 15);
+    r.run(500);
+    for (uint8_t i = 0; i < 16; ++i) {
+        const auto c = r.padManager.getPadColor(i);
+        CHECK((c.R | c.G | c.B) == 0);
+    }
+    r.hit(pad);
+    r.run(20000);
+    CHECK(r.did.empty());
+}
+
+TEST_CASE("launcher list: the countdown is in the footer", "[launcher_home]")
+{
+    Rig r(23, kList);
+    r.run(2500);
+    CHECK(shows(r.screen, "Studio starts in 8 s"));
+    CHECK(shows(r.screen, "Touch: stop"));
+    check_layout(r.screen);
+    SECTION("a new version beside Menu, as much of it as there is room for") {
+        snprintf(r.list[0].newVersion, sizeof r.list[0].newVersion, "1.3.0");
+        launcher_home_update(r.model);
+        CHECK(shows(r.screen, "Update: Studio 1.3.0"));
+        snprintf(r.list[0].newVersion, sizeof r.list[0].newVersion, "10.13.10-rc1");
+        launcher_home_update(r.model);
+        CHECK(shows(r.screen, "Updates ready: 1"));
+    }
+    SECTION("the encoder's press starts the chosen one at once") {
+        r.press();
+        CHECK(r.did == "start:fw0 ");
+    }
+    SECTION("so does a finger, any one it is on") {
+        r.tap(160, 130);
+        CHECK(r.did.find("start:") == 0);
+    }
+    SECTION("a turn ends it") {
+        r.turn(1);
+        CHECK(shows(r.screen, "Press: start    Hold: options"));
+        r.run(20000);
+        CHECK(r.did.empty());
+    }
+    SECTION("a finger beside the rows ends it") {
+        r.tap(160, 230);
+        r.run(20000);
+        CHECK(r.did.empty());
+    }
+}
+
+TEST_CASE("launcher list: a finger scrolls, and the encoder goes on from there", "[launcher_home]")
+{
+    Rig r(60, kList, opened(LauncherOpened::FromFirmware));
+    r.run(100);
+    const auto drag = [&r](int32_t from, int32_t to, uint32_t ms) {
+        s_at = {160, from};
+        s_finger = true;
+        r.run(40);
+        const int steps = static_cast<int>(ms / 10);
+        for (int i = 1; i <= steps; ++i) {
+            s_at.y = from + (to - from) * i / steps;
+            r.run(10);
+        }
+        s_finger = false;
+        r.run(1500);
+    };
+    SECTION("slowly: just that far, and nothing starts") {
+        drag(200, 60, 900);
+        CHECK(list_scroll(r) > 100);
+        CHECK(list_scroll(r) < 400);
+        CHECK(chosen(r).find("CrossPad Studio") != 0);
+        const std::string at = chosen(r);
+        CHECK_FALSE(at.empty());
+        r.press();
+        CHECK(r.did.find("start:") == 0);
+    }
+    SECTION("quickly: on by letters") {
+        drag(200, 60, 100);
+        CHECK(chosen(r).size() > 0);
+        const int32_t y = list_scroll(r);
+        drag(60, 200, 100);
+        CHECK(list_scroll(r) < y);
+    }
+    CHECK(launcher_home_is_open());
+}
+
+TEST_CASE("launcher list: the same few objects and icons for any number", "[launcher_home]")
+{
+    Rig r(120, kList, opened(LauncherOpened::FromFirmware));
+    r.run(300);
+    const size_t objects = all(r.screen).size();
+    const int first = r.svc.iconsHeld;
+    CHECK(first <= 4);
+    for (int i = 0; i < 40; ++i) {                 // quicker than the list rests
+        s_turn = 1;
+        r.run(30);
+    }
+    CHECK(r.svc.iconsHeld == first);               // none was asked for on the way
+    r.run(400);
+    CHECK(r.svc.iconsHeld <= 13);
+    fw_icons_trim();
+    CHECK(r.svc.iconsHeld <= 5);
+    CHECK(all(r.screen).size() == objects);
+}
+
+TEST_CASE("launcher list: new data keeps the chosen firmware chosen, where it is on the screen", "[launcher_home]")
+{
+    Rig r(20, kList, opened(LauncherOpened::FromFirmware));
+    for (int i = 0; i < 12; ++i) {
+        s_turn = 1;
+        r.run(200);
+    }
+    const std::string was = chosen(r);
+    lv_area_t a, b;
+    lv_obj_get_coords(lv_group_get_focused(knob_group(r)), &a);
+    r.list = firmwares(40);
+    r.use();
+    launcher_home_update(r.model);
+    r.run(60);
+    CHECK(chosen(r) == was);
+    lv_obj_get_coords(lv_group_get_focused(knob_group(r)), &b);
+    CHECK(a.y1 == b.y1);
+    r.list = firmwares(2);                         // it is gone: another has its place
+    r.use();
+    launcher_home_update(r.model);
+    r.run(60);
+    CHECK_FALSE(chosen(r).empty());
+    CHECK(list_scroll(r) == 0);
+    check_layout(r.screen);
+}
+
+TEST_CASE("launcher list: what one step of the encoder draws", "[launcher_home]")
+{
+    Rig r(60, kList, opened(LauncherOpened::FromFirmware));
+    r.run(400);
+    lv_display_add_event_cb(lv_display_get_default(), mark_drawn, LV_EVENT_INVALIDATE_AREA, &r);
+    const auto step = [&r](const char* what, int by) {
+        s_drawn.assign(s_drawn.size(), false);
+        s_turn = by;
+        r.run(60);
+        const size_t px = drawn();
+        s_drawn.assign(s_drawn.size(), false);
+        r.run(400);
+        if (std::getenv("LAUNCHER_WEIGHT"))
+            printf("STEP %s: %u px of 76800, then %u for icons\n", what, static_cast<unsigned>(px), static_cast<unsigned>(drawn()));
+        return px;
+    };
+    constexpr size_t kRow = 304 * 44, kFoot = 108 * 22, kView = 320 * 184;
+    CHECK(step("on the screen", 1) <= 2 * kRow + kFoot + 100);
+    CHECK(step("on the screen", 1) <= 2 * kRow + kFoot + 100);
+    CHECK(step("scrolling", 1) <= kView + kFoot + 100);
+    CHECK(step("scrolling", 1) <= kView + kFoot + 100);
+    CHECK(step("back on the screen", -1) <= 2 * kRow + kFoot + 100);
+    step("a letter on", 5);
+    lv_display_remove_event_cb_with_user_data(lv_display_get_default(), mark_drawn, &r);
+}
+
+TEST_CASE("launcher menu: its rows, and the way back through them", "[launcher_home]")
+{
+    const bool byFinger = GENERATE(true, false);
+    Rig r(3, kList, opened(LauncherOpened::FromFirmware));
+    r.model.network = "Studio-Net";
+    r.model.launcherNewVersion = "1.1.0";
+    launcher_home_update(r.model);
+    const auto corner = [&] {
+        if (byFinger) return r.tap(30, 18);
+        for (int i = 0; i < 5; ++i) {
+            s_turn = -1;
+            r.run(200);
+        }
+        r.press();
+    };
+    corner();
+    REQUIRE(launcher_page_is_open());
+    CHECK(chosen(r) == "Get more apps|");
+    CHECK(shows(r.screen, "1 new"));
+    check_layout(lv_obj_get_child(r.screen, -1));
+    if (byFinger) r.tap(160, 36 + 3 * 46 + 20);
+    else {
+        r.turn(1);
+        r.run(300);
+        r.turn(1);
+        r.run(300);
+        r.turn(1);
+        r.press();
+    }
+    CHECK(r.did == "setup ");
+    CHECK(chosen(r) == "Home screen|list|");
+    check_layout(lv_obj_get_child(r.screen, -1));
+    corner();                                      // back to the menu, on the row it was opened from
+    CHECK(chosen(r).find("Settings") == 0);
+    corner();
+    r.run(50);
+    CHECK_FALSE(launcher_page_is_open());
+    CHECK(chosen(r).find(byFinger ? "CrossPad Studio" : "Menu") != std::string::npos);
+}
+
+TEST_CASE("launcher home: what is held while a page opens clicks nothing on it", "[launcher_home]")
+{
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
+    Rig r(3, view, opened(LauncherOpened::FromFirmware));
+    r.run(100);
+    s_knob = true;
+    r.run(60);
+    if (view == kList) r.hooks.setup(&r);
+    else r.hit(15);
+    r.run(60);
+    s_knob = false;
+    r.run(100);
+    CHECK(r.did == "setup ");
+    CHECK(r.stored == view);
+    powerBack();
+    r.run(50);
+    for (LauncherFw& f : r.list) f.pad = 0;        // and the home follows new data again
+    r.list[0].pad = 2;
+    r.list[1].pad = 1;
+    snprintf(r.list[2].name, sizeof r.list[2].name, "Renamed");
+    launcher_home_update(r.model);
+    r.run(100);
+    if (view != kShelf) CHECK(shows(r.screen, "Renamed"));
+    if (view == kPads) {
+        r.tap(40, 200);
+        CHECK(r.did == "setup start:fw1 ");
+        CHECK(chosen(r).find("DOOM") != std::string::npos);
+    }
+}
+
+TEST_CASE("launcher home: held since power-up, letting go chooses nothing on \"did not start\"", "[launcher_home]")
+{
+    LauncherBegin b = opened(LauncherOpened::DidNotStart);
+    b.encoderHeld = true;
+    Rig r(3, kList, b);
+    launcher_failed_open("fw0", LauncherCause::Crashed);
+    r.run(300);
+    s_knob = false;
+    r.run(100);
+    CHECK(r.did.empty());
+    r.press();
+    CHECK(r.did == "start:fw1 ");
 }

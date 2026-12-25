@@ -243,24 +243,24 @@ TEST_CASE("launcher rules: 12 firmwares have the 12 pads, the 13th makes pad 12 
     CHECK(more.r.isAllPad(11));
     CHECK(more.r.fwOnPad(11) == -1);
     for (uint8_t p = 0; p < 11; ++p) CHECK(more.r.fwOnPad(p) >= 0);
-    CHECK(more.r.padDown(11, more.now).act == LauncherAct::OpenShelf);
+    CHECK(more.r.padDown(11, more.now).act == LauncherAct::OpenList);
     CHECK_FALSE(more.r.counting());
 }
 
-TEST_CASE("launcher rules: the shelf opened once leaves the setting alone", "[launcher_home]")
+TEST_CASE("launcher rules: the list opened once leaves the setting alone", "[launcher_home]")
 {
     Rig g(13);
-    g.r.openShelfOnce();
-    CHECK(g.r.view() == LauncherView::Shelf);
+    g.r.openListOnce();
+    CHECK(g.r.view() == LauncherView::List);
     CHECK(g.r.chosenView() == LauncherView::Pads);
-    CHECK(g.r.shelfOnce());
-    CHECK(g.r.closeShelfOnce());
+    CHECK(g.r.listOnce());
+    CHECK(g.r.closeListOnce());
     CHECK(g.r.view() == LauncherView::Pads);
-    CHECK_FALSE(g.r.closeShelfOnce());
+    CHECK_FALSE(g.r.closeListOnce());
 
     Rig shelf(13, {}, LauncherView::Shelf);
-    shelf.r.openShelfOnce();
-    CHECK_FALSE(shelf.r.shelfOnce());   // it is the setting there
+    shelf.r.openListOnce();
+    CHECK_FALSE(shelf.r.listOnce());   // it is the setting there
 }
 
 TEST_CASE("launcher rules: on the shelf pads 1-12 only end the countdown, 13-16 work", "[launcher_home]")
@@ -453,7 +453,8 @@ TEST_CASE("launcher rules: what is stored as the view", "[launcher_home]")
 {
     CHECK(launcherViewFromStored(0) == LauncherView::Pads);
     CHECK(launcherViewFromStored(1) == LauncherView::Shelf);
-    CHECK(launcherViewFromStored(2) == LauncherView::Shelf);
-    CHECK(launcherViewFromStored(255) == LauncherView::Shelf);
-    CHECK(kLauncherViewDefault == LauncherView::Shelf);   // nothing stored
+    CHECK(launcherViewFromStored(2) == LauncherView::List);
+    CHECK(launcherViewFromStored(3) == LauncherView::List);
+    CHECK(launcherViewFromStored(255) == LauncherView::List);
+    CHECK(kLauncherViewDefault == LauncherView::List);   // nothing stored
 }

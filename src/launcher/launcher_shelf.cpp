@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstring>
 
-#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/touch_gesture.h"
 #include "crosspad-gui/design/cp_scale.h"
 #include "crosspad-gui/design/cp_style.h"
@@ -45,7 +44,6 @@ struct Tile {
 struct Shelf {
     lv_obj_t* root = nullptr;
     lv_obj_t* head = nullptr;
-    lv_obj_t* back = nullptr;      // a shelf opened once: to the map
     Corner corner;
     Tile left, middle, right;
     lv_obj_t* badge = nullptr;
@@ -54,7 +52,6 @@ struct Shelf {
     lv_obj_t* barBack = nullptr;
     lv_obj_t* bar = nullptr;
     lv_obj_t* foot = nullptr;
-    bool onBack = false;           // the focus is on `back`
     bool swiped = false;
     bool moved = false;            // show_place() is due
     lv_point_t from = {};
@@ -166,21 +163,9 @@ void move(int32_t by) {
 void on_focused(lv_event_t* e) {
     if (!turned()) return;
     lv_obj_t* o = lv_event_get_target_obj(e);
-    if (o == s->back) {
-        s->onBack = true;
-        return;
-    }
     if (o == s->middle.box) return;
-    const bool left = o == s->left.box;
-    const bool fromBack = s->onBack;
-    s->onBack = false;
     Quiet quiet;
-    if (left && !fromBack && s_place == 0 && s->back) {   // before the first: the way back to the map
-        s->onBack = true;
-        lv_group_focus_obj(s->back);
-        return;
-    }
-    if (!fromBack) move(left ? -1 : 1);
+    move(o == s->left.box ? -1 : 1);
     lv_group_focus_obj(s->middle.box);
 }
 
@@ -203,10 +188,6 @@ void on_clicked(lv_event_t* e) {
 void on_held(lv_event_t* e) {
     const int fw = middle_fw();
     if (fw >= 0 && was_pressed(fw) && !swipe(e) && hold_ok(e)) act({LauncherAct::Options, static_cast<int16_t>(fw)});
-}
-
-void on_back_clicked(lv_event_t*) {
-    if (click_ok()) leave_shelf_once();
 }
 
 /// A finger along the shelf; what it pressed gets no click for it.
@@ -250,19 +231,7 @@ void shelf_build(lv_obj_t* root, int32_t w, bool keepPlace) {
     s->corner.create(root, w);
 
     Quiet quiet;
-    int32_t headX = 10;
-    if (rules().shelfOnce()) {
-        s->back = lv_button_create(root);
-        lv_obj_remove_style_all(s->back);
-        lv_obj_set_size(s->back, CP_S(28), CP_S(26));
-        lv_obj_set_style_radius(s->back, CP_S(5), 0);
-        lv_obj_t* arrow = text_line(s->back, &lv_font_montserrat_14, CROSSPAD_THEME_PRIMARY, 0, 5, 28, LV_TEXT_ALIGN_CENTER);
-        lv_label_set_text(arrow, LV_SYMBOL_LEFT);
-        nav_focus_ring(s->back);
-        lv_obj_add_event_cb(s->back, on_back_clicked, LV_EVENT_CLICKED, nullptr);
-        headX = 30;
-    }
-    s->head = text_line(root, &lv_font_montserrat_14, kSub, headX, 5, w - 64 - headX, LV_TEXT_ALIGN_LEFT);
+    s->head = text_line(root, &lv_font_montserrat_14, kSub, 10, 5, w - 64 - 10, LV_TEXT_ALIGN_LEFT);
 
     tile_create(s->left, root, kSideX, kSideY, kSmall, kSmall, &lv_font_montserrat_24);
     tile_create(s->middle, root, (w - kFrame) / 2, kFrameY, kBig, kFrame, &lv_font_montserrat_24);
@@ -275,16 +244,15 @@ void shelf_build(lv_obj_t* root, int32_t w, bool keepPlace) {
     }
     lv_obj_t* frame = s->middle.box;
     lv_obj_set_style_radius(frame, CP_S(16), 0);
-    // The frame is there without the focus too (it is on the way back, or a finger was last).
+    // The frame is there without the focus too: a finger was last.
     lv_obj_set_style_outline_width(frame, CP_S(2), 0);
     lv_obj_set_style_outline_pad(frame, CP_S(-2), 0);
     lv_obj_set_style_outline_color(frame, lv_color_hex(0x5C636C), 0);
     lv_obj_set_style_outline_color(frame, lv_color_white(), LV_STATE_FOCUSED);
     lv_obj_add_event_cb(frame, on_held, LV_EVENT_LONG_PRESSED, nullptr);
 
-    for (lv_obj_t* o : {s->back, s->left.box, s->middle.box, s->right.box}) {
-        if (!o) continue;
-        if (o != s->back) lv_obj_add_event_cb(o, on_clicked, LV_EVENT_CLICKED, nullptr);
+    for (lv_obj_t* o : {s->left.box, s->middle.box, s->right.box}) {
+        lv_obj_add_event_cb(o, on_clicked, LV_EVENT_CLICKED, nullptr);
         lv_obj_add_event_cb(o, on_focused, LV_EVENT_FOCUSED, nullptr);
         watch_input(o);
         lv_group_add_obj(home_group(), o);
@@ -327,7 +295,7 @@ void shelf_refresh() {
     char text[96];
     launcherUpdatesText(model(), text, sizeof text);
     const bool isNew = launcherNewCount(model()) > 0;
-    if (!text[0]) fw_text::copy(text, rules().shelfOnce() ? "All firmware" : "Launcher", sizeof text);
+    if (!text[0]) fw_text::copy(text, "Launcher", sizeof text);
     line_text(s->head, text);
     cp_style_color(s->head, LV_STYLE_TEXT_COLOR, isNew ? kNew : kSub);
 

@@ -171,13 +171,14 @@ lv_obj_t* create(lv_obj_t* parent, App* a) { return crosspad_gui::fw_app_create(
 
 ### The launcher firmware's home
 
-`launcher_home_open()` (`launcher/launcher_home.h`): a shelf of firmwares or a
-map of the pads, the person's choice, with a countdown to the firmware that ran
+`launcher_home_open()` (`launcher/launcher_home.h`): a list of the firmwares, a
+shelf or a map of the pads, the person's choice, with a countdown to the firmware that ran
 last. The launcher fills a `LauncherModel`, answers `LauncherHooks` (start,
 options, store, updates, Wi-Fi, setup, the stored view) and calls
 `launcher_home_update()` when something changed. The icons come from the
-`IFwViewService` of the Firmware app. The rules both views follow are
-`LauncherRules`, without LVGL (`tests/test_launcher_home_rules.cpp`).
+`IFwViewService` of the Firmware app. The rules the views follow are
+`LauncherRules` and `LauncherList`, without LVGL
+(`tests/test_launcher_home_rules.cpp`, `tests/test_launcher_list_rules.cpp`).
 `bin/CrossPad --launcher-home` of a crosspad-pc development build shows it.
 
 ### Other Components

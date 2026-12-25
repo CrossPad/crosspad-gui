@@ -2,6 +2,7 @@
 #ifdef USE_LVGL
 
 #include "launcher_internal.h"
+#include "crosspad-gui/launcher/LauncherList.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -113,7 +114,7 @@ uint32_t dimmed(uint32_t c, uint32_t percent) {
 uint32_t rgb(lv_color_t c) { return lv_color_to_u32(c) & 0xFFFFFF; }
 
 uint32_t led_of(uint8_t pad) {
-    if (!s->rules.idle()) return 0;
+    if (!s->rules.idle() || s->rules.view() == LauncherView::List) return 0;
     if (pad >= kPlacePad) {
         if (pad == kPlacePad + 3) return 0x8F98A3;
         return pad == kPlacePad + 1 && launcherNewCount(s->model) ? rgb(kNew) : kPlaceColor;
@@ -163,7 +164,7 @@ uint32_t shown_hash() {
         text(f.version);
         text(f.pkg);
         text(f.newVersion);
-        const uint8_t rest[] = {f.pad, f.ready, f.lastUsed};
+        const uint8_t rest[] = {f.pad, f.ready, f.lastUsed, f.recent};
         add(rest, sizeof rest);
     }
     text(s->failed);
@@ -172,13 +173,15 @@ uint32_t shown_hash() {
 
 void refresh_view() {
     if (s->built == LauncherView::Pads) pads_refresh();
-    else shelf_refresh();
+    else if (s->built == LauncherView::Shelf) shelf_refresh();
+    else list_refresh();
 }
 
 void view_destroy() {
     Quiet quiet;
     pads_destroy();
     shelf_destroy();
+    list_destroy();
     lv_obj_clean(s->root);
 }
 
@@ -191,7 +194,8 @@ void view_build() {
     s->down = false;
     s->rebuildDue = false;
     const int32_t w = cp_unscale(lv_obj_get_content_width(s->root)), h = cp_unscale(lv_obj_get_content_height(s->root));
-    if (s->built == LauncherView::Shelf) shelf_build(s->root, w, same);
+    if (s->built == LauncherView::List) list_build(s->root, w, h);
+    else if (s->built == LauncherView::Shelf) shelf_build(s->root, w, same);
     else pads_build(s->root, w, h, focused);
     leds_refresh();
 }
@@ -209,10 +213,6 @@ void rebuild() {
     lv_async_call(rebuild_cb, nullptr);
 }
 
-LauncherInput input_of(lv_indev_t* in) {
-    return in && lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER ? LauncherInput::Touch : LauncherInput::Encoder;
-}
-
 void on_root_event(lv_event_t* e) {
     const lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_FOCUSED) {
@@ -226,7 +226,7 @@ void on_root_event(lv_event_t* e) {
             s->down = s->touched = true;
             s->held = false;
             lv_obj_t* o = lv_event_get_target_obj(e);
-            const int fw = s->built == LauncherView::Shelf ? shelf_fw_at(o) : pads_fw_at(o);
+            const int fw = s->built == LauncherView::Shelf ? shelf_fw_at(o) : pads_fw_at(o);   // the list looks itself
             fw_text::copy(s->pressed, fw >= 0 ? s->model.fw[fw].id : "", sizeof s->pressed);
             s->rules.press(in);
         } else {   // released, or lost: the click, when there is one, comes after this
@@ -255,11 +255,12 @@ void tick_cb(lv_timer_t*) {
     act(s->rules.tick(now));
     if (!s) return;   // the launcher closed the home from its hook
     leds_refresh();
+    list_tick();
     const bool due = now - s->refreshedAt >= kRefreshMs;
     if (due || s->iconsWaiting) {   // an icon is shown as soon as the card has given it
         fw_views_poll();
-        const bool pads = pads_icons_retry(), shelf = shelf_icons_retry(), page = pages_icons_retry();
-        s->iconsWaiting = pads || shelf || page;
+        const bool pads = pads_icons_retry(), shelf = shelf_icons_retry(), list = list_icons_retry(), page = pages_icons_retry();
+        s->iconsWaiting = pads || shelf || list || page;
     }
     if (!due) return;
     s->refreshedAt = now;
@@ -270,7 +271,7 @@ void tick_cb(lv_timer_t*) {
 bool on_back(void*) {
     if (!s) return false;
     s->rules.otherInput();
-    if (s->rules.shelfOnce()) leave_shelf_once();
+    if (s->rules.listOnce()) leave_list_once();
     refresh_view();
     return true;   // there is nothing behind the launcher
 }
@@ -295,7 +296,11 @@ Quiet::~Quiet() { --s->quiet; }
 
 void watch_input(lv_obj_t* obj) { lv_obj_add_flag(obj, LV_OBJ_FLAG_EVENT_BUBBLE); }
 
-bool click_ok() { return s->clickOk; }
+LauncherInput input_of(lv_indev_t* in) {
+    return in && lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER ? LauncherInput::Touch : LauncherInput::Encoder;
+}
+
+bool click_ok() { return s && s->clickOk; }
 
 bool hold_ok(lv_event_t* e) {
     lv_indev_t* in = lv_event_get_indev(e);
@@ -314,16 +319,18 @@ bool touched() { return s->touched; }
 
 bool turned() {
     lv_indev_t* in = lv_indev_active();
-    return s->quiet == 0 && in && lv_indev_get_type(in) == LV_INDEV_TYPE_ENCODER;
+    return s && s->quiet == 0 && in && lv_indev_get_type(in) == LV_INDEV_TYPE_ENCODER;
 }
 
 void cover_changed() {
     const bool covered = launcher_page_is_open() || (nav_group() && nav_group() != s->group);
-    if (covered != s->rules.covered()) s->rules.setCovered(covered);
+    if (covered == s->rules.covered()) return;
+    s->rules.setCovered(covered);
+    s->down = false;   // the end of a press that is on goes to what is over the home
 }
 
-void leave_shelf_once() {
-    if (s->rules.closeShelfOnce()) rebuild();
+void leave_list_once() {
+    if (s->rules.closeListOnce()) rebuild();
 }
 
 void act(const LauncherAction& a) {
@@ -340,8 +347,8 @@ void act(const LauncherAction& a) {
         case LauncherAct::Options:
             if (fw && h.options) h.options(*fw, h.user);
             break;
-        case LauncherAct::OpenShelf:
-            s->rules.openShelfOnce();
+        case LauncherAct::OpenList:
+            s->rules.openListOnce();
             rebuild();
             break;
         case LauncherAct::Store:   call(h.store); break;
@@ -369,13 +376,13 @@ void place_sub(uint8_t place, char* out, size_t n) {
     fw_text::copy(out, !wifi_allowed() ? "off" : state == crosspad::WifiLinkState::Up ? "on" : "", n);
 }
 
-void Corner::create(lv_obj_t* parent, int32_t w) {
+void Corner::create(lv_obj_t* parent, int32_t w, int32_t down) {
     wifi = ui_wifi_bars_create(parent);
-    lv_obj_set_pos(wifi, CP_S(w - 54), CP_S(6));
+    lv_obj_set_pos(wifi, CP_S(w - 54), CP_S(6 + down));
     battery = lv_label_create(parent);
     lv_obj_set_style_text_font(battery, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(battery, kText, 0);
-    lv_obj_set_pos(battery, CP_S(w - 30), CP_S(4));
+    lv_obj_set_pos(battery, CP_S(w - 30), CP_S(4 + down));
     lv_label_set_text(battery, "");
     update();
 }
@@ -410,6 +417,15 @@ void line_text(lv_obj_t* line, const char* text) {
     lv_obj_set_user_data(line, reinterpret_cast<void*>(h));
     lv_label_set_text(line, text);
 }
+
+/// Every size of ours has the same letters.
+static bool has_letter(uint32_t letter) {
+    lv_font_glyph_dsc_t g;
+    return lv_font_get_glyph_dsc(&lv_font_montserrat_14, &g, letter, 0) && !g.is_placeholder;
+}
+
+bool shown_text(const char* text, char* out, size_t n) { return launcherShownText(text, out, n, has_letter); }
+void shown_name(const LauncherFw& fw, char* out, size_t n) { launcherShownName(fw, out, n, has_letter); }
 
 const lv_font_t* font_for(const char* text, int32_t w, const lv_font_t* big, const lv_font_t* small) {
     lv_point_t size;
@@ -475,18 +491,19 @@ static void icon_done(const lv_image_dsc_t* dsc, void* user) {
     lv_obj_add_flag(i->letter, LV_OBJ_FLAG_HIDDEN);
 }
 
-void Icon::show(const LauncherFw& fw) {
+void Icon::show(const LauncherFw& fw, const char* name, bool later) {
     if (strcmp(id, fw.id) == 0 && strcmp(pkg, fw.pkg) == 0 && strcmp(version, fw.version) == 0) return;
     clear();
     fw_text::copy(id, fw.id, sizeof id);
     fw_text::copy(pkg, fw.pkg, sizeof pkg);
     fw_text::copy(version, fw.version, sizeof version);
     char text[8];
-    fw_letter_of(launcherShortName(fw.name), text, sizeof text);
+    fw_letter_of(name ? name : launcherShortName(fw.name), text, sizeof text);
     lv_label_set_text(letter, text);
     lv_obj_remove_flag(letter, LV_OBJ_FLAG_HIDDEN);
     s->iconsWaiting = true;
-    retry();
+    if (!later) return retry();
+    if (const lv_image_dsc_t* there = fw_icons_acquire(pkg, id, version)) icon_done(there, this);
 }
 
 void Icon::retry() {
@@ -563,7 +580,7 @@ void launcher_home_open(lv_obj_t* parent, const LauncherHooks& h, const Launcher
 
 /// @p rootGoes: the root is being deleted, with what is on it.
 static void close_home(bool rootGoes) {
-    launcher_page_close();
+    launcher_pages_close();
     lv_async_call_cancel(rebuild_cb, nullptr);
     lv_timer_delete(s->timer);
     ui_back_remove(s->backToken);
@@ -571,6 +588,7 @@ static void close_home(bool rootGoes) {
     if (pm.getActivePadLogic() == kPadLogicName) pm.popPadLogic();
     pads_destroy();
     shelf_destroy();
+    list_destroy();
     lv_obj_t* root = s->root;
     nav_group_close(s->group);
     delete s;
@@ -591,12 +609,13 @@ void launcher_home_update(const LauncherModel& m) {
     if (!s) return;
     s->model = m;
     s->rules.setModel(m, lv_tick_get());
-    // Neither view takes a press away that is on: the shelf's objects stay, the map waits for its end.
+    page_update();
+    // No view takes a press away that is on: the shelf's and the list's objects stay, the map waits for its end.
     const uint32_t hash = shown_hash();
     if (hash == s->shown) return refresh_view();
-    if (s->built == LauncherView::Shelf) {
+    if (s->built != LauncherView::Pads) {
         s->shown = hash;
-        return shelf_update();
+        return s->built == LauncherView::Shelf ? shelf_update() : list_update();
     }
     if (!s->down) return view_build();
     s->rebuildDue = true;
@@ -619,7 +638,7 @@ void launcher_home_input() {
 void launcher_home_set_view(LauncherView view) {
     if (!s) return;
     if (s->hooks.setView) s->hooks.setView(view, s->hooks.user);
-    const bool same = !s->rules.shelfOnce() && s->rules.view() == view;
+    const bool same = !s->rules.listOnce() && s->rules.view() == view;
     s->rules.setView(view);
     if (!same) rebuild();
 }

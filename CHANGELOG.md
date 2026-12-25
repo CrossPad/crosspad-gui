@@ -8,11 +8,12 @@ are described in their commits.
 
 ## 2.27.0 — 2026-12-25
 
-- `launcher/launcher_home.h`: the home screen of the launcher firmware, as a shelf (what an unset or unknown setting
-  means) or a map of the pads, with "did not start", Setup's "Home screen" row and a firmware's options over it. The
-  launcher gives the list (`LauncherModel`) and answers `LauncherHooks`; nothing in it reads flash, NVS or the network.
-  Its rules (the 10 s countdown and what ends it, hit and hold, which firmware is on which pad) are
-  `launcher/LauncherHome.hpp`, without LVGL.
+- `launcher/launcher_home.h`: the home screen of the launcher firmware, as a list (what an unset or unknown setting
+  means), a shelf or a map of the pads, with "did not start", the menu, Settings' "Home screen" row and a firmware's
+  options over it. The launcher gives the firmwares (`LauncherModel`) and answers `LauncherHooks`; nothing in it reads
+  flash, NVS or the network. Its rules (the 10 s countdown and what ends it, hit and hold, which firmware is on which
+  pad) are `launcher/LauncherHome.hpp`, the list's order, letters and quick turns `launcher/LauncherList.hpp`, both
+  without LVGL. The list has the same five rows of objects for 3 firmwares and for 120.
 - `components/pad_map.h`: the cells of the MODE map, for any screen that is a picture of the pads. The map looks as before.
 - `cp_battery_symbol()`: the status bar's battery glyph for a charge.
 - `fw_icons`: up to 13 icons held at once (8 before).
