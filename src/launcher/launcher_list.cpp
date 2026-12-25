@@ -129,7 +129,7 @@ struct ListHome final : ListSource {
         shown_name(fw, out.text, sizeof out.text);
         const bool bad = failed(fw);
         const char* state = bad ? "did not start" : fw.ready ? "" : "on card";
-        const char* parts[] = {order.sameName(row) ? fw.id : "", fw.version, state};
+        const char* parts[] = {order.sameName(model().fw, row) ? fw.id : "", fw.version, state};
         size_t at = 0;
         for (const char* part : parts) {
             if (!part[0] || at >= sizeof out.sub) continue;
@@ -176,9 +176,9 @@ struct ListHome final : ListSource {
     bool click_counts() override { return click_ok(); }
     void chose() override { list_refresh(); }
     bool letters() const override { return order.parts(); }
-    int jump(int row, int dir) const override { return order.jump(row, dir); }
+    int jump(int row, int dir) const override { return order.jump(model().fw, row, dir); }
     void jumped(size_t row) override {
-        if (const char c = order.letterAt(row)) big.show(c);
+        if (const char c = order.letterAt(model().fw, row)) big.show(c);
     }
 };
 ListHome* s;

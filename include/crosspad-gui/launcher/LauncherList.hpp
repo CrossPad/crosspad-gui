@@ -31,6 +31,8 @@ void launcherShownName(const LauncherFw& fw, char* out, size_t n, bool (*has)(ui
 /// script), which comes first.
 char launcherLetter(const char* name);
 
+/// Only where each firmware is in the list; the firmwares are read from the
+/// model of the moment, as `fw`: set()'s, or an equal copy anywhere else.
 class LauncherList {
 public:
     /// @p lastUsed: LauncherRules::lastUsed(), the first row's.
@@ -43,19 +45,18 @@ public:
     size_t firstByName() const { return recent_; }
     int fwAt(size_t row) const;
     /// That firmware's name is another one's too.
-    bool sameName(size_t row) const;
+    bool sameName(const LauncherFw* fw, size_t row) const;
 
     /// The letter @p row is under, 0 where there are none (Recent, a short list).
-    char letterAt(size_t row) const;
+    char letterAt(const LauncherFw* fw, size_t row) const;
     /// From @p row to the next first letter's first row, or the one before;
     /// -1: there is none that way. @p dir: 1 or -1.
-    int jump(int row, int dir) const;
+    int jump(const LauncherFw* fw, int row, int dir) const;
 
     /// "13 / 23"; "23 apps" in Recent.
     void position(size_t row, char* out, size_t n) const;
 
 private:
-    const LauncherFw* fw_ = nullptr;
     size_t count_ = 0;
     size_t recent_ = 0;
     uint8_t recentFw_[kLauncherRecent] = {};

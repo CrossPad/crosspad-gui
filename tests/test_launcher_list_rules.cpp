@@ -34,6 +34,9 @@ struct Of {
         m.count = fws.size();
         list.set(m, last);
     }
+    bool sameName(size_t row) const { return list.sameName(fws.data(), row); }
+    char letterAt(size_t row) const { return list.letterAt(fws.data(), row); }
+    int jump(int row, int dir) const { return list.jump(fws.data(), row, dir); }
     std::string ids() const {
         std::string all;
         for (size_t i = 0; i < list.rows(); ++i) all += std::string(fws[list.fwAt(i)].id) + " ";
@@ -108,8 +111,8 @@ TEST_CASE("launcher list: two of one name keep their places", "[launcher_home]")
 {
     CHECK(Of({fw("b", "Same"), fw("a", "same"), fw("c", "Other")}).ids() == "c a b ");
     CHECK(Of({fw("a", "same"), fw("c", "Other"), fw("b", "Same")}).ids() == "c a b ");
-    CHECK(Of({fw("a", "same"), fw("c", "Other"), fw("b", "Same")}).list.sameName(1));
-    CHECK_FALSE(Of({fw("a", "same"), fw("c", "Other")}).list.sameName(0));
+    CHECK(Of({fw("a", "same"), fw("c", "Other"), fw("b", "Same")}).sameName(1));
+    CHECK_FALSE(Of({fw("a", "same"), fw("c", "Other")}).sameName(0));
 }
 
 TEST_CASE("launcher list: from first letter to first letter", "[launcher_home]")
@@ -117,16 +120,16 @@ TEST_CASE("launcher list: from first letter to first letter", "[launcher_home]")
     auto v = many(52);                             // two of each
     v[0].recent = 1;
     const Of o(v, 0);
-    CHECK(o.list.letterAt(0) == 0);
-    CHECK(o.list.letterAt(1) == 'A');
-    CHECK(o.list.jump(0, 1) == 1);
-    CHECK(o.list.jump(1, 1) == 3);
-    CHECK(o.list.jump(4, -1) == 3);                // to its own letter's first, then to the one before
-    CHECK(o.list.jump(3, -1) == 1);
-    CHECK(o.list.jump(1, -1) == -1);
-    CHECK(o.list.jump(51, 1) == -1);
-    CHECK(o.list.jump(52, 1) == -1);
-    CHECK(Of(many(8)).list.jump(0, 1) == -1);
+    CHECK(o.letterAt(0) == 0);
+    CHECK(o.letterAt(1) == 'A');
+    CHECK(o.jump(0, 1) == 1);
+    CHECK(o.jump(1, 1) == 3);
+    CHECK(o.jump(4, -1) == 3);                // to its own letter's first, then to the one before
+    CHECK(o.jump(3, -1) == 1);
+    CHECK(o.jump(1, -1) == -1);
+    CHECK(o.jump(51, 1) == -1);
+    CHECK(o.jump(52, 1) == -1);
+    CHECK(Of(many(8)).jump(0, 1) == -1);
 }
 
 TEST_CASE("launcher list: three steps make a quick turn, a pause or a turn back ends it", "[launcher_home]")

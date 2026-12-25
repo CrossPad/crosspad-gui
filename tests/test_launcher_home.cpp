@@ -1273,3 +1273,39 @@ TEST_CASE("launcher home: held since power-up, letting go chooses nothing on \"d
     r.press();
     CHECK(r.did == "start:fw1 ");
 }
+
+TEST_CASE("launcher home: an equal list at another address, and the first one is gone", "[launcher_home]")
+{
+    const LauncherView view = GENERATE(kList, kShelf, kPads);
+    Rig r(12, view, opened(LauncherOpened::FromFirmware));
+    if (view == kList) use_odd_names(r);
+    r.run(300);
+    {
+        std::vector<LauncherFw> old = r.list;
+        old.swap(r.list);                          // r.list: equal, elsewhere
+        r.use();
+        launcher_home_update(r.model);
+        std::fill(old.begin(), old.end(), LauncherFw{});
+    }
+    r.run(1000);
+    if (view == kList) {
+        CHECK(chosen(r) == "CrossPad Studio|1.0.0|");
+        r.turn(3);
+        CHECK(chosen(r).find("Community 10|") == 0);   // 808 Kit, ACID, then by letters: C
+        r.turn(1);
+        CHECK(chosen(r).find("Echo|") == 0);
+        CHECK(shows(r.screen, "7 / 12"));
+        r.turn(-20);
+        r.run(300);
+        r.turn(2);
+        CHECK(chosen(r) == "ACID|fw3  -  1.3.0  -  on card|");   // the id: two are called so
+    } else {
+        r.turn(1);
+        r.turn(1);
+        r.press(700);
+        CHECK(r.did.find("options:") == 0);
+        powerBack();
+        r.run(50);
+    }
+    CHECK(launcher_home_is_open());
+}
