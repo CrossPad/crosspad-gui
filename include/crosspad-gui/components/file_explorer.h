@@ -4,6 +4,7 @@
 #ifdef USE_LVGL
 #include "lvgl.h"
 #include <string>
+#include "crosspad-gui/twin/place.h"
 
 namespace crosspad_gui {
 
@@ -13,6 +14,21 @@ struct FileItem {
     std::string path;
     std::string name;
     bool isFolder;
+};
+
+/// The explorer as a part of its owner's place (twin/place.h): made before the
+/// other values are read, shown once arrived() says so.
+class FileExplorerPlace {
+public:
+    explicit FileExplorerPlace(Place& p);
+    /// @p open is what the owner opens it with. Its Close is what closes it.
+    void show(Place& p, void (*open)()) const;
+    /// It covers its owner: what is under it need not be said, and there may be no room to.
+    bool isOpen() const { return open_; }
+private:
+    bool open_ = false, pane_ = false;
+    std::string folder_, looked_;
+    int count_ = 0;             // entries in the folder
 };
 
 } // namespace crosspad_gui

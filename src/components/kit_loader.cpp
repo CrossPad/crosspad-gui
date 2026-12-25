@@ -3,6 +3,7 @@
 
 #include "crosspad-gui/components/kit_loader.h"
 #include "crosspad-gui/components/boot_splash.h"
+#include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 
 #include <cstdio>
@@ -180,7 +181,7 @@ bool ensure()
 void show()
 {
     cancel_timer();
-    if (boot_splash_covering()) return;
+    if (boot_splash_covering() || ui_toast_is_quiet()) return;
     lv_anim_delete(s_root, opa_cb);
     lv_obj_set_style_opa(s_root, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);

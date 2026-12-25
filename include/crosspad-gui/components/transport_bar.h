@@ -137,6 +137,10 @@ bool transportbar_reached();
 /// the transport's keys, the battery, the status bar's arrow.
 bool transportbar_owns(const lv_obj_t * obj);
 
+/// The render's load as the bar shows it (percent), and the passes that ran
+/// over. Reading takes nothing from the bar, as getDspLoad() would.
+void transportbar_load(uint8_t& pct, uint32_t& overruns);
+
 } // namespace crosspad_gui
 
 #endif // USE_LVGL

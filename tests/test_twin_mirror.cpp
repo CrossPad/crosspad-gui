@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "crosspad-gui/twin/app_feed.h"
+#include "crosspad-gui/twin/state_feed.h"
+#include "crosspad/live/BoardModel.hpp"
 #include "crosspad-gui/twin/twin_mirror.h"
 #include "gui_test_platform.h"
 
@@ -122,4 +124,44 @@ TEST_CASE("asking the computer to show this CrossPad goes out once", "[twin]")
     twin_mirror_pump(take);
     twin_mirror_pump(take);
     REQUIRE(s_sent == std::vector<Frame>{{0xF0, 0x7D, 0x1F, 0x0B, 0x01, 0xF7}});
+}
+
+TEST_CASE("what no input decides reaches the computer, and again when it asks", "[twin]")
+{
+    guitest::GuiFixture f;
+    twin_mirror_enable(false);
+    twin_mirror_pump(take);
+    state_feed::Source source;
+    source.kitLoad = [](bool& loading, int& percent) { loading = true; percent = 40; };
+    source.device = [](crosspad::live::Device& d) { d.kit = "full"; d.version = "1.3.0"; };
+    state_feed::start(source);
+
+    const auto turn = [] {               // LVGL's timer, then the port's task
+        lv_tick_inc(250);
+        lv_timer_handler();
+        s_sent.clear();
+        for (int i = 0; i < 100; ++i) twin_mirror_pump(take);
+        std::vector<Frame> of;
+        for (const Frame& x : s_sent) if (x[3] == crosspad::live::kStateSub) of.push_back(x);
+        return of;
+    };
+    CHECK(turn().empty());               // nobody follows
+
+    twin_mirror_enable(true);
+    twin_mirror_pump(take);
+    turn();
+    crosspad::live::BoardModel m;
+    state_feed::again();
+    for (const Frame& x : turn()) CHECK(m.apply(x.data(), x.size()));
+    CHECK(m.live());
+    CHECK(m.device().version == "1.3.0");
+    CHECK(m.kit().loading);
+    CHECK(m.kit().progress == 40);
+    CHECK(m.stats().gaps == 0);
+    CHECK(turn().empty());               // at rest: nothing
+
+    twin_mirror_enable(false);
+    turn();
+    state_feed::again();
+    CHECK(turn().empty());
 }

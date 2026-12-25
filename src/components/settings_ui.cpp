@@ -7,6 +7,7 @@
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
+#include "crosspad-gui/twin/place.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/settings/ISettingsUI.hpp"
 
@@ -310,12 +311,23 @@ CrosspadSettings* settings_detail::get_settings() {
 // Public API
 // ===================================================================
 
+/// The page open, for a computer that shows this screen (twin/place.h).
+static void place(Place& p) {
+    int page = s_current_category;
+    p.num(page, -1, s_builtin_count + MAX_EXTRA_CATEGORIES - 1);
+    if (!p.arrived() || page == s_current_category) return;
+    if (page >= total_category_count()) return p.later();
+    if (page < 0) show_categories();
+    else show_detail(page);
+}
+
 void settings_ui_create(lv_obj_t * content_area, lv_group_t * group) {
     s_content = content_area;
     s_group = group;
     s_current_category = -1;
 
     show_categories();
+    Place::set(place);
     if (!s_open_next[0]) return;
     const int total = total_category_count();
     for (int i = 0; i < total; i++) {
@@ -342,6 +354,7 @@ bool settings_ui_back() {
 }
 
 void settings_ui_destroy() {
+    Place::clear(place);
     system_dialogs_dismiss();
     save_settings();
     s_content = nullptr;

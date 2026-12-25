@@ -95,6 +95,9 @@ void mode_overlay_toggle();
 /// any task.
 bool mode_overlay_is_open();
 
+/// ... and in it the page of the other apps and the firmware kits.
+bool mode_overlay_more_is_open();
+
 /// Act on pad @p padIdx (0..15) as if its cell were tapped. Safe from any
 /// task: the work is posted with IGuiPlatform::postToGui().
 void mode_overlay_select_pad(uint8_t padIdx);

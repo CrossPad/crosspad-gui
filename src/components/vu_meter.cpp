@@ -25,6 +25,11 @@ void vu_set_levels(int16_t left, int16_t right) {
         s_audio_peak[1].store(right, std::memory_order_relaxed);
 }
 
+void vu_levels(int16_t& left, int16_t& right) {
+    left = s_audio_max[0];
+    right = s_audio_max[1];
+}
+
 void vu_take_peaks(int16_t& left, int16_t& right) {
     left  = static_cast<int16_t>(s_audio_peak[0].exchange(0, std::memory_order_relaxed));
     right = static_cast<int16_t>(s_audio_peak[1].exchange(0, std::memory_order_relaxed));

@@ -41,16 +41,25 @@ void showOnComputer();
 
 /* ── on the computer ── */
 
-/// This process shows another CrossPad: take no decision, save nothing.
+/// This process shows another CrossPad: take no decision, save nothing. A
+/// CrossPad never does: what an app does only then is not built for it.
+#ifdef ESP_PLATFORM
+constexpr bool following() { return false; }
+#else
 bool following();
+#endif
 /// @p tick is when the state was sent, in this side's lv_tick_get().
 using Receiver = void (*)(const uint8_t* data, size_t len, uint32_t tick);
 /// The app in front, while it is open.
+#ifdef ESP_PLATFORM
+inline void setReceiver(Receiver) {}
+#else
 void setReceiver(Receiver r);
 
 /* the platform's: */
 void setFollowing(bool on);
 /// False when no app has a receiver.
 bool deliver(const uint8_t* data, size_t len, uint32_t tick);
+#endif
 
 } // namespace crosspad_gui::app_feed
