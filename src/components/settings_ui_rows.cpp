@@ -263,6 +263,61 @@ static void dropdown_row_delete_cb(lv_event_t * e) {
     delete (DropdownRowCtx *)lv_event_get_user_data(e);
 }
 
+// Narrowest list button: short lists ("Off", "On") keep one common width, so
+// a page of them still lines up.
+static constexpr int32_t kDropdownMinW = 90;
+// Clear space between the longest option and the arrow.
+static constexpr int32_t kDropdownGap = 6;
+
+// Width a list button needs to show its longest option beside the arrow.
+static int32_t dropdown_fit_width(lv_obj_t * dd) {
+    const lv_font_t * font = lv_obj_get_style_text_font(dd, LV_PART_MAIN);
+    const int32_t letter_space = lv_obj_get_style_text_letter_space(dd, LV_PART_MAIN);
+    const int32_t line_space = lv_obj_get_style_text_line_space(dd, LV_PART_MAIN);
+
+    // Options are one string, a line each: its width is the longest line's.
+    lv_point_t text;
+    lv_text_get_size(&text, lv_dropdown_get_options(dd), font, letter_space, line_space,
+                     LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+
+    lv_point_t arrow = {0, 0};
+    if (const char * symbol = lv_dropdown_get_symbol(dd)) {
+        lv_text_get_size(&arrow, symbol, lv_obj_get_style_text_font(dd, LV_PART_INDICATOR),
+                         0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    }
+
+    const int32_t border = lv_obj_get_style_border_width(dd, LV_PART_MAIN);
+    const int32_t frame = lv_obj_get_style_pad_left(dd, LV_PART_MAIN) +
+                          lv_obj_get_style_pad_right(dd, LV_PART_MAIN) + 2 * border;
+    return LV_MAX(CP_S(kDropdownMinW), text.x + CP_S(kDropdownGap) + arrow.x + frame);
+}
+
+// The button and its open list share one width: LVGL opens the list at the
+// button's left edge and lets it grow to its longest option, which on a
+// narrower button ran past the right edge of the screen.
+static void dropdown_set_width(lv_obj_t * dd, int32_t w) {
+    lv_obj_set_width(dd, w);
+    if (lv_obj_t * list = lv_dropdown_get_list(dd)) lv_obj_set_style_max_width(list, w, 0);
+}
+
+// The row knows its width only once it is laid out: the button then gives way
+// to the row's label, down to the common minimum.
+static void dropdown_row_size_cb(lv_event_t * e) {
+    lv_obj_t * row = (lv_obj_t *)lv_event_get_target(e);
+    lv_obj_t * lbl = lv_obj_get_child(row, 0);
+    lv_obj_t * dd = lv_obj_get_child(row, 1);
+    if (!lbl || !dd) return;
+
+    lv_point_t text;
+    lv_text_get_size(&text, lv_label_get_text(lbl), lv_obj_get_style_text_font(lbl, LV_PART_MAIN),
+                     lv_obj_get_style_text_letter_space(lbl, LV_PART_MAIN), 0,
+                     LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int32_t room = lv_obj_get_content_width(row) - text.x -
+                         lv_obj_get_style_pad_column(row, LV_PART_MAIN);
+    const int32_t w = LV_MAX(CP_S(kDropdownMinW), LV_MIN(dropdown_fit_width(dd), room));
+    if (w != lv_obj_get_width(dd)) dropdown_set_width(dd, w);
+}
+
 lv_obj_t * settings_row_dropdown(lv_obj_t * parent, lv_group_t * group,
                                   const char * label, const char * options,
                                   uint8_t * setting,
@@ -286,10 +341,11 @@ lv_obj_t * settings_row_dropdown(lv_obj_t * parent, lv_group_t * group,
     lv_obj_t * dd = lv_dropdown_create(row);
     lv_dropdown_set_options(dd, options);
     if (setting) lv_dropdown_set_selected(dd, *setting);
-    lv_obj_set_width(dd, CP_S(90));
     lv_obj_set_style_text_font(dd, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_font(dd, &lv_font_montserrat_14, LV_PART_INDICATOR);
     lv_obj_set_style_pad_ver(dd, CP_S(4), 0);
+    dropdown_set_width(dd, dropdown_fit_width(dd));
+    lv_obj_add_event_cb(row, dropdown_row_size_cb, LV_EVENT_SIZE_CHANGED, nullptr);
     lv_obj_set_style_bg_color(dd, lv_color_make(60, 60, 60), 0);
     lv_obj_set_style_text_color(dd, lv_color_white(), 0);
     lv_obj_set_style_border_color(dd, lv_color_make(80, 80, 80), 0);
