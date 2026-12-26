@@ -343,7 +343,7 @@ void shelf_destroy() {
     if (!s) return;
     for (Tile* t : {&s->middle, &s->left, &s->right}) t->icon.clear();
     lv_async_call_cancel(show_moved, nullptr);
-    lv_obj_remove_event_cb(s->root, on_finger);
+    lv_obj_remove_event_cb_with_user_data(s->root, on_finger, nullptr);   // LVGL 9.3's other call leaves one of the three
     lv_obj_remove_flag(s->root, kDragsHorizontal);
     delete s;
     s = nullptr;

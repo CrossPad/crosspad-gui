@@ -105,7 +105,7 @@ std::unique_ptr<Page> take_page(bool rootGoes) {
     page->icon.clear();
     nav_group_close(page->group);
     if (!rootGoes) {
-        lv_obj_remove_event_cb(page->root, nullptr);
+        lv_obj_remove_event_cb_with_user_data(page->root, nullptr, nullptr);   // all of ours
         lv_obj_add_flag(page->root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_delete_async(page->root);   // closed from its own rows
     }

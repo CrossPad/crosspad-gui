@@ -588,6 +588,21 @@ TEST_CASE("launcher home: switched during the countdown, the rules go on", "[lau
     }
 }
 
+TEST_CASE("launcher home: a finger after every change of the view", "[launcher_home]")
+{
+    const LauncherView from = GENERATE(kList, kShelf, kPads), to = GENERATE(kList, kShelf, kPads);
+    Rig r(3, from);
+    r.run(100);
+    launcher_home_set_view(to);
+    r.run(100);
+    r.swipe(260, 60);
+    r.tap(160, 2, 100);
+    launcher_home_set_view(from);
+    r.run(100);
+    r.swipe(60, 260);
+    CHECK(launcher_home_is_open());
+}
+
 TEST_CASE("launcher home: at rest nothing is drawn again", "[launcher_home]")
 {
     const LauncherView view = GENERATE(kList, kShelf, kPads);

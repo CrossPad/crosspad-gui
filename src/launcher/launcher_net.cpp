@@ -427,12 +427,14 @@ void launcher_wifi_open(const LauncherWifiHooks& hooks, const LauncherWifi& wifi
 }
 
 void launcher_wifi_update(const LauncherWifi& wifi) {
-    WifiPage* page = wifi_page();
+    const WifiPage* page = wifi_page();
     if (!page) return;
-    page->set(wifi);
+    ListPage* at;
+    for (size_t i = 0; (at = page_at(i)); ++i)
+        if (at->kind() == ListPage::Kind::Wifi) static_cast<WifiPage*>(at)->set(wifi);
     page_update();
     // What is over it, or under yet another page, and has nothing more to be there for, goes.
-    for (size_t i = 0; ListPage* at = page_at(i);) {
+    for (size_t i = 0; (at = page_at(i));) {
         bool goes = false;
         if (at->kind() == ListPage::Kind::Net) {
             const LauncherNet* n = page->find(static_cast<NetPage*>(at)->ssid);
@@ -457,9 +459,9 @@ void launcher_updates_open(const LauncherUpdatesHooks& hooks, const LauncherUpda
 }
 
 void launcher_updates_update(const LauncherUpdateInfo& info) {
-    auto* page = static_cast<UpdatesPage*>(page_find(ListPage::Kind::Updates));
-    if (!page) return;
-    page->set(info);
+    ListPage* at;
+    for (size_t i = 0; (at = page_at(i)); ++i)
+        if (at->kind() == ListPage::Kind::Updates) static_cast<UpdatesPage*>(at)->set(info);
     page_update();
 }
 

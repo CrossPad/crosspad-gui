@@ -595,7 +595,7 @@ static void close_home(bool rootGoes) {
     s = nullptr;
     fw_views_release();
     if (rootGoes) return;
-    lv_obj_remove_event_cb(root, nullptr);
+    lv_obj_remove_event_cb_with_user_data(root, nullptr, nullptr);   // all of ours
     lv_obj_delete_async(root);   // a hook may have closed us from an event of the root's
 }
 

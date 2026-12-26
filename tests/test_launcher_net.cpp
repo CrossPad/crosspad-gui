@@ -879,6 +879,30 @@ TEST_CASE("launcher Wi-Fi: a network's page that lost its network under another 
     CHECK(shows("Networks"));
 }
 
+TEST_CASE("launcher pages: the same one twice, both are told", "[launcher_home]")
+{
+    Net n;
+    n.nets[1].state = LauncherNetState::Saved;
+    n.openUpdates();
+    n.openWifi();
+    n.openUpdates();
+    n.openWifi();
+    n.nets[0] = net("Barn", LauncherNetState::New);
+    n.update();
+    n.info.online = true;
+    n.info.note = "no answer from the store";
+    launcher_updates_update(n.info);
+    for (int i = 0; i < 2; ++i) {
+        CHECK(shows("Barn"));
+        powerBack();
+        n.run(60);
+        CHECK(shows("no answer from the store"));
+        CHECK_FALSE(shows("Connect to Wi-Fi"));
+        powerBack();
+        n.run(60);
+    }
+}
+
 TEST_CASE("launcher pages: a page more than there is room for takes the oldest that may go", "[launcher_home]")
 {
     Net n;
