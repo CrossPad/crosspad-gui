@@ -18,6 +18,7 @@
 
 #include <cstring>
 #include <string>
+#include <vector>
 
 using namespace crosspad_gui;
 
@@ -452,4 +453,167 @@ TEST_CASE("Settings: the header button's text keeps its g/y/p tails", "[settings
         lv_obj_delete(content);
     }
     lv_indev_set_group(f.gui.encoder, f.group);
+}
+
+// ---- Lists: every option readable, the open list on the screen ----
+
+namespace {
+
+/// A board that offers every page with lists on it.
+class FullGuiPlatform : public guitest::TestGuiPlatform {
+public:
+    bool hasStmConfigWrite() override { return true; }
+    bool usbAudioSupported() override { return true; }
+    bool audioRouteSupported() override { return true; }
+    bool getAudioRoute(AudioRouteState& out) override { out = {}; return true; }
+};
+
+void collect_dropdowns(lv_obj_t* root, std::vector<lv_obj_t*>& out)
+{
+    if (lv_obj_check_type(root, &lv_dropdown_class)) out.push_back(root);
+    const uint32_t n = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < n; ++i) collect_dropdowns(lv_obj_get_child(root, (int32_t)i), out);
+}
+
+int32_t text_width(const char* text, const lv_font_t* font)
+{
+    lv_point_t size;
+    lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return size.x;
+}
+
+/// Where the arrow starts inside @p dd, as LVGL draws it: right-aligned
+/// inside the padding and the border.
+int32_t arrow_x1(lv_obj_t* dd)
+{
+    const int32_t right = lv_obj_get_style_pad_right(dd, LV_PART_MAIN) +
+                          lv_obj_get_style_border_width(dd, LV_PART_MAIN);
+    lv_area_t a;
+    lv_obj_get_coords(dd, &a);
+    return a.x2 - right - text_width(lv_dropdown_get_symbol(dd),
+                                     lv_obj_get_style_text_font(dd, LV_PART_INDICATOR)) + 1;
+}
+
+/// The widest option of @p dd, in pixels.
+int32_t widest_option(lv_obj_t* dd)
+{
+    return text_width(lv_dropdown_get_options(dd), lv_obj_get_style_text_font(dd, LV_PART_MAIN));
+}
+
+/// A page as wide as the panel, as the app area gives Settings.
+lv_obj_t* open_settings_page(guitest::GuiFixture& f, const char* category)
+{
+    lv_obj_t* content = lv_obj_create(f.screen);
+    lv_obj_remove_style_all(content);
+    lv_obj_set_size(content, 320, 200);
+    settings_ui_open_next(category);
+    settings_ui_create(content, f.group);
+    lv_obj_update_layout(f.screen);
+    return content;
+}
+
+/// Every list under @p content shows its options clear of the arrow, leaves
+/// its row's label whole, and opens inside the screen.
+void check_lists(lv_obj_t* content, size_t at_least)
+{
+    std::vector<lv_obj_t*> lists;
+    collect_dropdowns(content, lists);
+    CHECK(lists.size() >= at_least);
+
+    for (lv_obj_t* dd : lists) {
+        lv_obj_t* label = lv_obj_get_child(lv_obj_get_parent(dd), 0);
+        INFO(lv_label_get_text(label) << ": " << lv_dropdown_get_options(dd));
+        lv_area_t box;
+        lv_obj_get_coords(dd, &box);
+        const int32_t text_x1 = box.x1 + lv_obj_get_style_pad_left(dd, LV_PART_MAIN) +
+                                lv_obj_get_style_border_width(dd, LV_PART_MAIN);
+
+        CHECK(text_x1 + widest_option(dd) <= arrow_x1(dd));
+        CHECK(box.x2 < 320);
+
+        lv_area_t name;
+        lv_obj_get_coords(label, &name);
+        CHECK(name.x2 < box.x1);
+        CHECK(lv_area_get_width(&name) >=
+              text_width(lv_label_get_text(label), lv_obj_get_style_text_font(label, LV_PART_MAIN)));
+
+        lv_obj_scroll_to_view_recursive(dd, LV_ANIM_OFF);
+        lv_dropdown_open(dd);
+        lv_area_t open;
+        lv_obj_get_coords(lv_dropdown_get_list(dd), &open);
+        lv_obj_get_coords(dd, &box);
+        CHECK(open.x1 >= 0);
+        CHECK(open.x2 < 320);
+        CHECK(open.x1 == box.x1);
+        CHECK(open.x2 == box.x2);
+        lv_dropdown_close(dd);
+    }
+}
+
+} // namespace
+
+TEST_CASE("Settings: every list shows its options whole and opens on the screen", "[settings]")
+{
+    // Every list was 90 px: "Mixer ROUTE", "LINE1 (loop)" and "Neon Green" ran
+    // under the arrow, and Recording Source opened 46 px past the glass.
+    guitest::GuiFixture f;
+    FullGuiPlatform full;
+    full.encoder = f.gui.encoder;
+    setGuiPlatform(&full);
+    struct Case { const char* category; size_t lists; };
+    const Case cases[] = {
+        {"Display", 4},
+        {"Audio", 1},
+        {"USB", 7},
+        {"MIDI", 3},
+        {"Analog / Velocity", 2},
+        {"System", 3},
+    };
+    for (const Case& c : cases) {
+        INFO(c.category);
+        lv_obj_t* content = open_settings_page(f, c.category);
+        check_lists(content, c.lists);
+
+        settings_ui_destroy();
+        lv_obj_delete(content);
+    }
+    setGuiPlatform(&f.gui);
+}
+
+TEST_CASE("Settings: a list gives way to a long row label, and its open list stays with it", "[settings]")
+{
+    guitest::GuiFixture f;
+    lv_obj_t* page = lv_obj_create(f.screen);
+    lv_obj_remove_style_all(page);
+    lv_obj_set_size(page, 320, 200);
+    lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
+    static uint8_t value = 0;
+
+    // The lists the board adds outside this library, as the walk read them.
+    settings_row_dropdown(page, f.group, "Role", "Host (connect to)\nServer (advertise)", &value);
+    settings_row_dropdown(page, f.group, "Tilt",
+                          "Off\nControl change\nPitch bend\nTilt front/back", &value);
+    lv_obj_update_layout(f.screen);
+    check_lists(page, 2);
+    lv_obj_clean(page);
+
+    // No room for both: the label stays whole, the list keeps what is left
+    // and opens no wider than its button.
+    lv_obj_t* row = settings_row_dropdown(page, f.group, "A label over half the row",
+                                          "An option far too long to fit beside it\nShort", &value);
+    lv_obj_update_layout(f.screen);
+    lv_obj_t* label = lv_obj_get_child(row, 0);
+    lv_obj_t* dd = lv_obj_get_child(row, 1);
+    lv_area_t name, box, open;
+    lv_obj_get_coords(label, &name);
+    lv_obj_get_coords(dd, &box);
+    CHECK(lv_area_get_width(&name) >=
+          text_width(lv_label_get_text(label), lv_obj_get_style_text_font(label, LV_PART_MAIN)));
+    CHECK(name.x2 < box.x1);
+    CHECK(box.x2 < 320);
+    lv_dropdown_open(dd);
+    lv_obj_get_coords(lv_dropdown_get_list(dd), &open);
+    CHECK(open.x1 == box.x1);
+    CHECK(open.x2 == box.x2);
+    lv_dropdown_close(dd);
 }
