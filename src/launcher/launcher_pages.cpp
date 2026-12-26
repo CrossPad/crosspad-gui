@@ -110,7 +110,14 @@ void show_top() {
     ListPage* top = p->top();
     p->frame.set_head(LV_SYMBOL_LEFT, top->title());
     p->list.set_hidden(!p->rows());
-    p->list.show(*top, top->wasOn);
+    int row = top->wasOn;
+    for (size_t i = 0; row >= 0 && i < top->rows(); ++i)
+        if (top->key(i) == top->wasKey) {
+            row = static_cast<int>(i);
+            break;
+        }
+    p->list.show(*top, row);
+    p->down = false;                   // what is held now began on another page
 }
 
 int index_of(const char* id) {
@@ -257,10 +264,21 @@ bool ListPage::click_counts() { return p->down; }
 
 void ListPage::chose() { p->frame.set_foot(hint(p->list.chosen()), kSub, ""); }
 
+/// The page on top away; what is under it is still to be shown.
+static void drop_top() {
+    p->top()->closing(false);
+    const std::unique_ptr<ListPage> gone = std::move(p->stack[--p->depth]);   // what it says as it goes finds the page below
+}
+
 ListPage* page_push(ListPage* page) {
-    if (p && p->depth && p->depth < kDepth) {
-        p->top()->wasOn = p->list.chosen();
+    if (p && p->rows()) {
+        ListPage* under = p->top();
+        under->wasOn = p->list.chosen();
+        if (under->wasOn >= 0) under->wasKey = under->key(static_cast<size_t>(under->wasOn));
     } else {
+        while (p && p->depth && !p->rows()) drop_top();
+    }
+    if (!p || !p->depth || p->depth == kDepth) {
         open_page();
         const int32_t h = cp_unscale(lv_obj_get_height(p->root));
         p->frame.create(p->root, width(), h);
@@ -362,8 +380,7 @@ void launcher_options_open(const LauncherFw& fw, const LauncherRow* rows, size_t
 void launcher_page_close() {
     if (!p) return;
     if (p->depth < 2) return close_page(false);
-    p->top()->closing(false);
-    const std::unique_ptr<ListPage> gone = std::move(p->stack[--p->depth]);   // what it says as it goes finds the page below
+    drop_top();
     show_top();
 }
 

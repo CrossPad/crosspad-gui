@@ -624,3 +624,143 @@ TEST_CASE("launcher network pages: what each of them weighs", "[launcher_home]")
     launcher_download_open({}, n.list[0], d);
     weigh("a download over it");
 }
+
+namespace {
+/// "Rehearsal room" chosen in the list, its password typed and tried: a finger's work.
+void tryPassword(Net& n) {
+    n.tap(160, 36 + 46 + 18 + 2 * 46 + 20);
+    REQUIRE(shows("Press: type    Hold: delete"));
+    for (int i = 0; i < 8; ++i) n.key(0, i);
+    n.tap(240, 69 + 4 * 30 + 12);
+}
+}  // namespace
+
+TEST_CASE("launcher password: join() may close the page and read on", "[launcher_home]")
+{
+    Net n;
+    n.use();
+    LauncherWifiHooks h = n.hooks();
+    h.join = [](const char* ssid, const char* password, void* u) {
+        launcher_pages_close();
+        static_cast<Net*>(u)->did = std::string(ssid) + ":" + password;
+    };
+    launcher_wifi_open(h, n.wifi);
+    n.run(60);
+    tryPassword(n);
+    CHECK(n.did == "Rehearsal room:12345678");
+}
+
+TEST_CASE("launcher Wi-Fi: back from a page, the network one came from is chosen wherever it is now", "[launcher_home]")
+{
+    Net n;
+    n.openWifi();
+    n.run(60);
+    tryPassword(n);
+    n.nets[1].state = LauncherNetState::Saved;
+    n.nets[2].state = LauncherNetState::Connecting;            // now the first
+    n.update();
+    SECTION("by the power button") { powerBack(); }
+    SECTION("as it is connected") {
+        n.nets[2].state = LauncherNetState::Connected;
+        n.update();
+    }
+    SECTION("as it has gone from the list") {
+        n.nets.erase(n.nets.begin() + 2);
+        n.update();
+        CHECK(shows("Network not found"));
+        powerBack();
+        n.run(60);
+        CHECK(focused(n) == "Cafe|open|");                     // in its place
+        return;
+    }
+    n.run(60);
+    CHECK(focused(n).rfind("Rehearsal room|connect", 0) == 0);
+}
+
+TEST_CASE("launcher Wi-Fi: one that failed asks for its password unless there is one", "[launcher_home]")
+{
+    const bool kept = GENERATE(true, false);
+    Net n;
+    n.nets = {net("Phone hotspot", LauncherNetState::Failed, false, "no answer")};
+    n.nets[0].kept = kept;
+    n.openWifi();
+    n.run(60);
+    n.step(1);
+    n.press();
+    CHECK(shows("Press: type    Hold: delete") == !kept);
+    CHECK(n.did == (kept ? "join:Phone hotspot:- " : ""));
+}
+
+TEST_CASE("launcher password: the encoder stays in the corner", "[launcher_home]")
+{
+    Net n;
+    n.openWifi();
+    n.run(60);
+    n.step(2);
+    n.press();
+    n.step(-1);
+    CHECK(shows("Press: back"));
+    n.step(-3);
+    CHECK(shows("Press: back"));
+    n.step(1);
+    CHECK(shows("Press: type    Hold: delete"));
+}
+
+TEST_CASE("launcher pages: one held through the change of a page clicks nothing", "[launcher_home]")
+{
+    const bool byFinger = GENERATE(true, false);
+    Net n;
+    n.openWifi();
+    n.run(60);
+    tryPassword(n);
+    s_at = {160, 190};
+    (byFinger ? s_finger : s_knob) = true;
+    n.run(60);
+    n.did.clear();
+    n.nets[2].state = LauncherNetState::Connected;             // the password's page goes
+    n.nets[1].state = LauncherNetState::Saved;
+    n.update();
+    (byFinger ? s_finger : s_knob) = false;
+    n.run(60);
+    CHECK(n.did.empty());
+    CHECK(shows("Networks"));
+}
+
+TEST_CASE("launcher pages: what opens over a page that is no list takes its place", "[launcher_home]")
+{
+    Net n;
+    n.info.online = true;
+    n.openUpdates();
+    LauncherDownload d;
+    d.stage = LauncherDownloadStage::Done;
+    launcher_download_open({}, n.list[0], d);
+    launcher_download_open({}, n.list[0], d);
+    n.run(100);
+    n.openWifi();
+    n.run(2500);                                               // Done's time is over
+    CHECK(shows("Networks"));
+    powerBack();
+    n.run(60);
+    CHECK(shows("Check now"));
+    powerBack();
+    n.run(60);
+    CHECK_FALSE(launcher_page_is_open());
+}
+
+TEST_CASE("launcher pages: as many as there is room for, and one more", "[launcher_home]")
+{
+    Net n;
+    for (int i = 0; i < 3; ++i) n.openUpdates();
+    n.openWifi();
+    n.run(60);
+    n.step(1);
+    n.press();
+    CHECK(shows("Disconnect"));
+    n.openUpdates();
+    CHECK(shows("Check now"));
+    n.update();
+    CHECK(n.did == "closed ");
+    powerBack();
+    n.run(60);
+    CHECK_FALSE(launcher_page_is_open());
+}

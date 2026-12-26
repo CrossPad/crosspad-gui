@@ -36,13 +36,14 @@ struct LauncherNet {
     char ssid[kLauncherSsidMax + 1] = {};
     LauncherNetState state = LauncherNetState::New;
     bool open = false;               ///< joined without a password
+    bool kept = false;               ///< its password is, so one that Failed is tried again with it, else asked for
     char why[28] = {};               ///< of Failed: "network not found"
 };
 
 struct LauncherWifi {
     bool on = false;
     bool scanning = false;
-    const LauncherNet* nets = nullptr;   ///< each name once, the strongest first
+    const LauncherNet* nets = nullptr;   ///< each name once, the strongest first; the one being joined among them until its answer
     size_t count = 0;
 };
 
@@ -51,7 +52,7 @@ struct LauncherWifiHooks {
     void (*allow)(bool on, void* user) = nullptr;
     void (*scan)(void* user) = nullptr;
     /// Join it. @p password: as typed, 8 to 63 characters, and only for the
-    /// length of the call; nullptr: the one that is kept, or none is needed.
+    /// length of the call, even when that closes the page; nullptr: the one that is kept, or none is needed.
     /// From this call on the network is Connecting until there is an answer.
     void (*join)(const char* ssid, const char* password, void* user) = nullptr;
     void (*disconnect)(const char* ssid, void* user) = nullptr;   ///< its password is kept

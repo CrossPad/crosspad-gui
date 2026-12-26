@@ -184,7 +184,8 @@ void KeyPad::event_cb(lv_event_t* e) {
     const lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_DRAW_MAIN) return self->draw(e);
     if (code == LV_EVENT_FOCUSED) {
-        if (turned()) self->step(o == self->head_ || (o == self->obj_ && self->sel_ >= 0) ? -1 : 1);
+        // Back from the corner is round the group's end, to the tail.
+        if (turned()) self->step(o == self->head_ || o == (self->sel_ < 0 ? self->tail_ : self->obj_) ? -1 : 1);
         return;
     }
     const int finger = self->finger_on(e);   // -2: the encoder's press

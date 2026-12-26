@@ -368,6 +368,22 @@ TEST_CASE("launcher download: what is held while the page opens cancels nothing;
         n.click(byFinger);
         CHECK(n.did == "cancel ");
     }
+    SECTION("held on the page under it") {
+        LauncherUpdatesHooks h;
+        LauncherUpdateInfo info;
+        info.online = true;
+        launcher_updates_open(h, info);
+        n.run(60);
+        s_at = {160, 60};
+        (byFinger ? s_finger : s_knob) = true;
+        n.run(60);
+        launcher_download_open(n.hooks, n.list[0], at(Stage::Download));
+        n.run(60);
+        (byFinger ? s_finger : s_knob) = false;
+        n.run(60);
+        CHECK(n.did.empty());
+        CHECK(shows("Press or touch: cancel"));
+    }
     SECTION("closed in cancel()") {
         n.closeInHook = true;
         n.open(at(Stage::Download));

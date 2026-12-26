@@ -13,7 +13,8 @@ namespace crosspad_gui::launcher {
 struct ListPage : ListSource {
     enum class Kind : uint8_t { Other, Rows, Wifi, Net, Keys, Updates, Download };
 
-    int wasOn = 0;                  ///< the row to come back to
+    int wasOn = 0;                  ///< the row to come back to, and which item it was: it may be another row by then
+    uint32_t wasKey = 0;
 
     virtual Kind kind() const { return Kind::Other; }
     /// false: it is no list; what it shows it makes in opened() and takes away in closing().
@@ -34,7 +35,8 @@ struct ListPage : ListSource {
 };
 
 /// @p page over the home, or over the page that is open; it is deleted when it
-/// is closed. The pointer it returns is @p page.
+/// is closed. The pointer it returns is @p page. One that is no list is never
+/// under another: it goes.
 ListPage* page_push(ListPage* page);
 /// The page on top, nullptr when it is none of this list's kind.
 ListPage* page_top();

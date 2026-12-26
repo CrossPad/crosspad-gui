@@ -125,6 +125,12 @@ struct NetPage final : ListPage {
 
 // ── A password ──────────────────────────────────────────────────────────────
 
+/// Whatever the compiler thinks of it.
+void wipe(char* text, size_t n) {
+    volatile char* t = text;
+    for (size_t i = 0; i < n; ++i) t[i] = '\0';
+}
+
 struct PassPage final : ListPage, KeyPad::User {
     char ssid[kLauncherSsidMax + 1] = {};
     char name[64] = {};
@@ -171,8 +177,7 @@ struct PassPage final : ListPage, KeyPad::User {
     }
     void closing(bool rootGoes) override {
         lv_label_set_text_static(shown, "");
-        volatile char* t = text;     // wiped whatever the compiler thinks of it
-        for (size_t i = 0; i < sizeof text; ++i) t[i] = '\0';
+        wipe(text, sizeof text);
         length = 0;
         pad.destroy(rootGoes);
         if (!rootGoes) lv_obj_delete(field);
@@ -205,10 +210,12 @@ struct PassPage final : ListPage, KeyPad::User {
     }
 
     /// What the network said to the password that was tried here.
-    void answer(const LauncherNet& n) {
-        if (!waiting || n.state == LauncherNetState::Connecting) return;
+    /// @p n: nullptr, it is not there any more.
+    void answer(const LauncherNet* n) {
+        if (!waiting || (n && n->state == LauncherNetState::Connecting)) return;
         waiting = false;
-        fw_text::copy(error, n.state == LauncherNetState::WrongPassword ? "Wrong password" : n.why[0] ? n.why : "No answer", sizeof error);
+        fw_text::copy(error, !n ? "Network not found" : n->state == LauncherNetState::WrongPassword ? "Wrong password"
+                             : n->why[0] ? n->why : "No answer", sizeof error);
         refresh();
     }
 
@@ -226,7 +233,7 @@ struct PassPage final : ListPage, KeyPad::User {
     }
     void entered() override {
         WifiPage* wifi = wifi_page();
-        if (waiting || !wifi) return;
+        if (waiting || !wifi || !wifi->hooks.join) return;
         if (length < kLauncherPasswordMin) {
             fw_text::copy(error, "8+ characters", sizeof error);   // as before, but now it matters
             return refresh();
@@ -235,7 +242,11 @@ struct PassPage final : ListPage, KeyPad::User {
         error[0] = '\0';
         refresh();
         const LauncherWifiHooks h = wifi->hooks;
-        if (h.join) h.join(ssid, text, h.user);   // it may close this page
+        char net[sizeof ssid], password[sizeof text];   // it may close this page, and read them after that
+        memcpy(net, ssid, sizeof net);
+        memcpy(password, text, sizeof password);
+        h.join(net, password, h.user);
+        wipe(password, sizeof password);
     }
     bool counts() override { return click_counts(); }
     void moved() override { page_frame().set_foot(pad.chosen() < 0 ? "Press: back" : "Press: type    Hold: delete", kSub, ""); }
@@ -255,10 +266,10 @@ void WifiPage::pressed(size_t row) {
     }
     const LauncherNet* at = net_at(row);
     if (!at) {
-        if (scanning) return;
+        if (scanning || !h.scan) return;
         scanning = true;
         page_refresh();
-        if (h.scan) h.scan(h.user);
+        h.scan(h.user);
         return;
     }
     const LauncherNet n = *at;
@@ -274,7 +285,8 @@ void WifiPage::pressed(size_t row) {
         }
         case LauncherNetState::New:
         case LauncherNetState::WrongPassword:
-            if (!n.open) {
+        case LauncherNetState::Failed:
+            if (!n.open && !(n.kept && n.state == LauncherNetState::Failed)) {
                 auto* page = new PassPage;
                 fw_text::copy(page->ssid, n.ssid, sizeof page->ssid);
                 shown_text(n.ssid, page->name, sizeof page->name);
@@ -283,7 +295,6 @@ void WifiPage::pressed(size_t row) {
             }
             [[fallthrough]];
         case LauncherNetState::Saved:
-        case LauncherNetState::Failed:
             if (h.join) h.join(n.ssid, nullptr, h.user);
             return;
     }
@@ -324,7 +335,12 @@ struct UpdatesPage final : ListPage {
 
     Kind kind() const override { return Kind::Updates; }
     const char* title() const override { return "Updates"; }
-    size_t rows() const override { return (online ? 0 : 1) + launcherNewCount(model()) + 3; }
+    size_t rows() const override {
+        size_t n = (online ? 0 : 1) + (own_new() ? 1 : 0) + 3;
+        for (size_t i = 0; i < rules().count(); ++i)
+            if (model().fw[rules().fwOnShelf(i)].newVersion[0]) ++n;
+        return n;
+    }
     uint32_t key(size_t row) const override {
         const Item i = at(row);
         return i.fw >= 0 ? key_of(model().fw[i.fw].id) : static_cast<uint32_t>(i.what);
@@ -418,12 +434,8 @@ void launcher_wifi_update(const LauncherWifi& wifi) {
     } else if (top->kind() == ListPage::Kind::Keys) {
         auto* pass = static_cast<PassPage*>(top);
         const LauncherNet* n = page->find(pass->ssid);
-        if (!page->on || (n && n->state == LauncherNetState::Connected)) {
-            page->wasOn = n && page->on ? static_cast<int>(n - page->nets.data()) + 1 : 0;
-            launcher_page_close();
-        } else if (n) {
-            pass->answer(*n);
-        }
+        if (!page->on || (n && n->state == LauncherNetState::Connected)) launcher_page_close();
+        else if (n || !page->scanning) pass->answer(n);
     } else {
         page_update();
     }
