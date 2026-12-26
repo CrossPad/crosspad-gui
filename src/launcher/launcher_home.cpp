@@ -580,7 +580,7 @@ void launcher_home_open(lv_obj_t* parent, const LauncherHooks& h, const Launcher
 
 /// @p rootGoes: the root is being deleted, with what is on it.
 static void close_home(bool rootGoes) {
-    launcher_pages_close();
+    const std::shared_ptr<void> pages = pages_take();   // to the end: they may tell the launcher that they went
     lv_async_call_cancel(rebuild_cb, nullptr);
     lv_timer_delete(s->timer);
     ui_back_remove(s->backToken);
@@ -638,6 +638,7 @@ void launcher_home_input() {
 void launcher_home_set_view(LauncherView view) {
     if (!s) return;
     if (s->hooks.setView) s->hooks.setView(view, s->hooks.user);
+    if (!s) return;   // the launcher closed the home from its hook
     const bool same = !s->rules.listOnce() && s->rules.view() == view;
     s->rules.setView(view);
     if (!same) rebuild();

@@ -3,6 +3,7 @@
 
 #include "launcher_page.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -19,7 +20,11 @@
 
 /* Full-screen pages over the home: "did not start", the menu, the settings, a
  * firmware's options. All but the first are lists on one screen; one opened
- * from another leads back to it. The encoder has a group of its own there. */
+ * from another leads back to it. The encoder has a group of its own there.
+ *
+ * A page that goes may tell the launcher (its destructor does), and that may
+ * close pages or the home: what is taken out of here is held until all is in
+ * place again, and `p` and the home are not used after that. */
 
 namespace crosspad_gui {
 
@@ -48,6 +53,7 @@ struct Page {
 };
 Page* p;
 
+std::unique_ptr<Page> take_page(bool rootGoes);
 void close_page(bool rootGoes);
 
 bool on_back(void*) {
@@ -57,8 +63,9 @@ bool on_back(void*) {
     return true;
 }
 
-void open_page() {
-    if (p) close_page(false);
+/// Returns what was open, for the caller to hold until it is done.
+[[nodiscard]] std::unique_ptr<Page> open_page() {
+    std::unique_ptr<Page> before = take_page(false);
     p = new Page{};
     /* Beside the home, not in it: a view built again leaves the page alone. */
     p->root = lv_obj_create(lv_obj_get_parent(home_root()));
@@ -84,14 +91,16 @@ void open_page() {
     p->group = nav_group_open(home_group());
     p->backToken = ui_back_push(on_back, nullptr);
     cover_changed();
+    return before;
 }
 
-/// @p rootGoes: the page's root is being deleted already.
-void close_page(bool rootGoes) {
-    Page* page = p;
+/// All of it off the screen. @p rootGoes: the page's root is being deleted already.
+std::unique_ptr<Page> take_page(bool rootGoes) {
+    std::unique_ptr<Page> page(p);
     p = nullptr;
+    if (!page) return page;
     ui_back_remove(page->backToken);
-    for (size_t i = page->depth; i-- > 0;) page->stack[i]->closing(true);
+    if (ListPage* top = page->top()) top->off_screen(true);
     page->list.destroy();
     page->icon.clear();
     nav_group_close(page->group);
@@ -100,8 +109,12 @@ void close_page(bool rootGoes) {
         lv_obj_add_flag(page->root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_delete_async(page->root);   // closed from its own rows
     }
-    delete page;
-    if (launcher_home_is_open()) launcher_home_resume();
+    return page;
+}
+
+void close_page(bool rootGoes) {
+    const std::unique_ptr<Page> gone = take_page(rootGoes);
+    launcher_home_resume();
 }
 
 int32_t width() { return cp_unscale(lv_obj_get_width(p->root)); }
@@ -118,6 +131,35 @@ void show_top() {
         }
     p->list.show(*top, row);
     p->down = false;                   // what is held now began on another page
+    top->on_screen(p->root, p->group, p->frame);
+}
+
+/// The top page off the screen: one comes over it, or it goes.
+void hide_top() {
+    ListPage* top = p->top();
+    if (p->rows()) {
+        top->wasOn = p->list.chosen();
+        if (top->wasOn >= 0) top->wasKey = top->key(static_cast<size_t>(top->wasOn));
+    }
+    top->off_screen(false);
+}
+
+/// Out of the stack, wherever it is.
+std::unique_ptr<ListPage> take(size_t at) {
+    std::unique_ptr<ListPage> page = std::move(p->stack[at]);
+    std::move(p->stack + at + 1, p->stack + p->depth, p->stack + at);
+    --p->depth;
+    return page;
+}
+
+/// The oldest that leads somewhere and nothing more; nullptr: each is waited
+/// for, or a password's page asks through it.
+std::unique_ptr<ListPage> make_room() {
+    for (size_t i = 0; i < p->depth; ++i) {
+        const ListPage::Kind kind = p->stack[i]->kind();
+        if (kind != ListPage::Kind::Wifi && kind != ListPage::Kind::Keys && kind != ListPage::Kind::Download) return take(i);
+    }
+    return nullptr;
 }
 
 int index_of(const char* id) {
@@ -264,33 +306,33 @@ bool ListPage::click_counts() { return p->down; }
 
 void ListPage::chose() { p->frame.set_foot(hint(p->list.chosen()), kSub, ""); }
 
-/// The page on top away; what is under it is still to be shown.
-static void drop_top() {
-    p->top()->closing(false);
-    const std::unique_ptr<ListPage> gone = std::move(p->stack[--p->depth]);   // what it says as it goes finds the page below
-}
-
-ListPage* page_push(ListPage* page) {
-    if (p && p->rows()) {
-        ListPage* under = p->top();
-        under->wasOn = p->list.chosen();
-        if (under->wasOn >= 0) under->wasKey = under->key(static_cast<size_t>(under->wasOn));
-    } else {
-        while (p && p->depth && !p->rows()) drop_top();
-    }
+void page_push(ListPage* page) {
+    std::unique_ptr<Page> before;
+    std::unique_ptr<ListPage> oldest;
+    if (p && p->depth) hide_top();
+    if (p && p->depth == kDepth) oldest = make_room();
     if (!p || !p->depth || p->depth == kDepth) {
-        open_page();
+        before = open_page();
         const int32_t h = cp_unscale(lv_obj_get_height(p->root));
         p->frame.create(p->root, width(), h);
         p->list.create(p->root, p->group, p->frame.head, Frame::kTop, width(), p->frame.body());
     }
     p->stack[p->depth++].reset(page);
     show_top();
-    page->opened(p->root, p->group, p->frame);
-    return page;
 }
 
-ListPage* page_top() { return p ? p->top() : nullptr; }
+void page_drop(ListPage* page) {
+    if (page == page_top()) return launcher_page_close();
+    for (size_t i = 0; p && i < p->depth; ++i)
+        if (p->stack[i].get() == page) {
+            const std::unique_ptr<ListPage> gone = take(i);
+            return;
+        }
+}
+
+ListPage* page_at(size_t i) { return p && i < p->depth ? p->stack[p->depth - 1 - i].get() : nullptr; }
+
+ListPage* page_top() { return page_at(0); }
 
 ListPage* page_find(ListPage::Kind kind) {
     for (size_t i = p ? p->depth : 0; i-- > 0;)
@@ -333,7 +375,7 @@ void launcher_failed_open(const char* id, LauncherCause cause) {
     if (fw < 0) return;
     const LauncherFw& f = model().fw[fw];
     set_failed(f);
-    open_page();
+    const std::unique_ptr<Page> before = open_page();
     lv_obj_set_style_bg_color(p->root, kPadMapBg, 0);
     fw_text::copy(p->id, f.id, sizeof p->id);
     const int32_t w = width();
@@ -380,13 +422,16 @@ void launcher_options_open(const LauncherFw& fw, const LauncherRow* rows, size_t
 void launcher_page_close() {
     if (!p) return;
     if (p->depth < 2) return close_page(false);
-    drop_top();
+    hide_top();
+    const std::unique_ptr<ListPage> gone = take(p->depth - 1);
     show_top();
 }
 
 void launcher_pages_close() {
     if (p) close_page(false);
 }
+
+std::shared_ptr<void> launcher::pages_take() { return take_page(false); }
 
 bool launcher_page_is_open() { return p != nullptr; }
 

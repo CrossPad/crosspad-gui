@@ -9,7 +9,8 @@
  *
  * They know no Wi-Fi and no update code: the launcher says what there is, is
  * told what was chosen, and says again when something changed. LVGL thread
- * only, the hooks' calls too; a hook may close pages.
+ * only, the hooks' calls too; a hook may close pages or the home. Under a page
+ * that opened over them they stay, and are told what is new.
  */
 
 #ifdef USE_LVGL
@@ -57,7 +58,7 @@ struct LauncherWifiHooks {
     void (*join)(const char* ssid, const char* password, void* user) = nullptr;
     void (*disconnect)(const char* ssid, void* user) = nullptr;   ///< its password is kept
     void (*forget)(const char* ssid, void* user) = nullptr;       ///< and leave it
-    void (*closed)(void* user) = nullptr;                         ///< the page has gone; opens nothing
+    void (*closed)(void* user) = nullptr;                         ///< the page has gone; opens nothing, may close others or the home
     void* user = nullptr;
 };
 

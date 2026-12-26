@@ -154,6 +154,14 @@ bool on_updates() {
         if (lv_obj_check_type(o, &lv_label_class) && std::string("Check now") == lv_label_get_text(o)) return true;
     return false;
 }
+bool settings() {
+    std::vector<lv_obj_t*> v;
+    if (!launcher_page_is_open()) return false;
+    walk(lv_obj_get_child(lv_screen_active(), -1), v);
+    for (lv_obj_t* o : v)
+        if (lv_obj_check_type(o, &lv_label_class) && std::string("Home screen") == lv_label_get_text(o)) return true;
+    return false;
+}
 /// No two texts on one another, none past the screen.
 void check_layout() {
     std::vector<lv_area_t> texts;
@@ -395,6 +403,101 @@ TEST_CASE("launcher download: what is held while the page opens cancels nothing;
         n.open(at(Stage::Done));
         launcher_home_close();
         n.run(3000);
+    }
+}
+
+TEST_CASE("launcher download: goes on under a page that opened over it", "[launcher_home]")
+{
+    Load n;
+    n.open(at(Stage::Download, 10));
+    const auto cover = [&n] {
+        launcher_setup_open(nullptr, 0);
+        n.run(60);
+        CHECK(settings());
+    };
+    const auto back = [&n] {
+        powerBack();
+        n.run(60);
+    };
+    SECTION("how far it is") {
+        cover();
+        n.update(at(Stage::Download, 46));
+        CHECK(settings());
+        back();
+        CHECK(shows("46 %"));
+        check_layout();
+        n.click(false);
+        CHECK(n.did == "cancel ");
+        CHECK(shows("Stopping..."));
+    }
+    SECTION("done: said once it is seen") {
+        cover();
+        n.update(at(Stage::Done));
+        n.run(2500);
+        CHECK(settings());
+        back();
+        CHECK(shows("Installed"));
+        n.run(2200);
+        CHECK(on_updates());
+    }
+    SECTION("covered while it says so") {
+        n.update(at(Stage::Done));
+        cover();
+        n.run(2500);
+        CHECK(settings());
+        back();
+        CHECK(shows("Installed"));
+    }
+    SECTION("failed: its keys are back") {
+        const bool before = GENERATE(true, false);
+        if (before) n.update(at(Stage::Failed, 0, "no SD card"));
+        cover();
+        if (!before) n.update(at(Stage::Failed, 0, "no SD card"));
+        back();
+        CHECK(shows("no SD card"));
+        n.click(false);
+        CHECK(n.did == "retry ");
+        CHECK(shows("Connecting..."));
+    }
+    SECTION("stopped, and it has ended: it is not there any more") {
+        n.click(false);
+        cover();
+        n.update(at(Stage::Failed));
+        CHECK(settings());
+        back();
+        CHECK(on_updates());
+    }
+    SECTION("opened again: there is one") {
+        const bool covered = GENERATE(true, false);
+        if (covered) cover();
+        launcher_download_open(n.hooks, n.list[0], at(Stage::Failed));
+        n.run(60);
+        CHECK(shows("Not installed"));
+        back();
+        CHECK((covered ? settings() : on_updates()));
+        if (covered) back();
+        CHECK(on_updates());
+    }
+    SECTION("opened over it by its own hook") {
+        const bool byFinger = GENERATE(true, false);
+        n.hooks.cancel = [](void* u) {
+            static_cast<Load*>(u)->say("cancel");
+            launcher_setup_open(nullptr, 0);
+        };
+        launcher_pages_close();
+        n.open(at(Stage::Download, 10));
+        n.click(byFinger);
+        CHECK(settings());
+        back();
+        CHECK(shows("Stopping..."));
+        CHECK(n.did == "cancel ");
+    }
+    SECTION("all of it goes") {
+        cover();
+        launcher_home_close();
+        n.run(2500);
+        n.update(at(Stage::Done));
+        CHECK_FALSE(launcher_page_is_open());
     }
 }
 

@@ -39,7 +39,7 @@ struct DownloadPage final : ListPage {
     Stage under = Stage::Download;       ///< what the last press began on
     int32_t w = 0;
 
-    lv_obj_t* box = nullptr;             ///< all of the screen, over the frame
+    lv_obj_t* box = nullptr;             ///< all of the screen, over the frame; nullptr: under another page
     lv_obj_t* head = nullptr;            ///< the frame's corner: not here
     lv_group_t* group = nullptr;
     lv_timer_t* leave = nullptr;
@@ -130,7 +130,7 @@ struct DownloadPage final : ListPage {
         return b;
     }
 
-    void opened(lv_obj_t* root, lv_group_t* g, Frame& frame) override {
+    void on_screen(lv_obj_t* root, lv_group_t* g, Frame& frame) override {
         const lv_font_t* const small = &lv_font_montserrat_14;
         w = frame.w;
         group = g;
@@ -202,16 +202,19 @@ struct DownloadPage final : ListPage {
         refresh();
     }
 
-    void closing(bool rootGoes) override {
+    void off_screen(bool rootGoes) override {
+        if (!box) return;
         if (leave) lv_timer_delete(leave);
         leave = nullptr;
         icon.clear();
+        lv_obj_t* const all = box;
+        box = nullptr;
         if (rootGoes) return;
         Quiet quiet;
-        for (lv_obj_t* o : {box, again, back}) lv_group_remove_obj(o);
+        for (lv_obj_t* o : {all, again, back}) lv_group_remove_obj(o);
         lv_obj_remove_flag(head, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_delete_async(box);                                 // closed from one of its keys
+        lv_obj_add_flag(all, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_delete_async(all);                                 // closed from one of its keys
     }
     bool icons_retry() override {
         icon.retry();
@@ -223,6 +226,7 @@ struct DownloadPage final : ListPage {
     }
 
     void refresh() {
+        if (!box) return;                                         // under another page: it says it all when it is back
         const bool failed = now.stage == Stage::Failed, done = now.stage == Stage::Done, loads = now.stage == Stage::Download;
         for (lv_obj_t* o : {barBack, left, right, foot}) show(o, !failed);
         for (auto& s : steps) {
@@ -299,6 +303,7 @@ DownloadPage* download_page() { return static_cast<DownloadPage*>(page_find(List
 
 void launcher_download_open(const LauncherDownloadHooks& hooks, const LauncherFw& fw, const LauncherDownload& now) {
     if (!launcher_home_is_open()) return;
+    if (DownloadPage* before = download_page()) page_drop(before);
     auto* page = new DownloadPage;
     page->hooks = hooks;
     page->fw = fw;
@@ -310,7 +315,7 @@ void launcher_download_update(const LauncherDownload& now) {
     DownloadPage* page = download_page();
     if (!page) return;
     const bool wanted = page->stopping && now.stage == Stage::Failed;
-    if (wanted) return launcher_page_close();
+    if (wanted) return page_drop(page);
     page->take(now);
     page->refresh();
 }

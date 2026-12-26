@@ -17,7 +17,7 @@ struct ListPage : ListSource {
     uint32_t wasKey = 0;
 
     virtual Kind kind() const { return Kind::Other; }
-    /// false: it is no list; what it shows it makes in opened() and takes away in closing().
+    /// false: it is no list; what it shows it makes in on_screen() and takes away in off_screen().
     virtual bool has_rows() const { return true; }
 
     virtual const char* title() const = 0;
@@ -28,16 +28,22 @@ struct ListPage : ListSource {
     /// The power button.
     virtual void go_back() { corner(); }
     virtual bool icons_retry() { return false; }   ///< true: one is still to come
-    /// On the screen for the first time / before it is deleted.
-    virtual void opened(lv_obj_t* /*root*/, lv_group_t* /*group*/, Frame&) {}
-    virtual void closing(bool /*rootGoes*/) {}
+    /// It comes onto the screen, and goes from it: to be deleted, or under
+    /// another one, from which it comes back. What it knows it keeps, and is
+    /// told what is new all the while.
+    virtual void on_screen(lv_obj_t* /*root*/, lv_group_t* /*group*/, Frame&) {}
+    virtual void off_screen(bool /*rootGoes*/) {}
     virtual const char* hint(int row) const { return row < 0 ? "Press: back" : "Press: choose"; }
 };
 
 /// @p page over the home, or over the page that is open; it is deleted when it
-/// is closed. The pointer it returns is @p page. One that is no list is never
-/// under another: it goes.
-ListPage* page_push(ListPage* page);
+/// is closed, which a hook may have done by the time this returns. With no room
+/// left the oldest page goes that nothing waits for; if there is none, all do.
+void page_push(ListPage* page);
+/// It goes, on top or not.
+void page_drop(ListPage* page);
+/// The one @p i under the top, nullptr: there are not that many.
+ListPage* page_at(size_t i);
 /// The page on top, nullptr when it is none of this list's kind.
 ListPage* page_top();
 /// The topmost of @p kind, nullptr: none is open.

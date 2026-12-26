@@ -144,6 +144,8 @@ struct PassPage final : ListPage, KeyPad::User {
     lv_obj_t* hint = nullptr;
     KeyPad pad;
 
+    ~PassPage() override { wipe(text, sizeof text); }
+
     Kind kind() const override { return Kind::Keys; }
     bool has_rows() const override { return false; }
     const char* title() const override { return name; }
@@ -151,7 +153,7 @@ struct PassPage final : ListPage, KeyPad::User {
     void look(size_t, RowLook&) const override {}
     void pressed(size_t) override {}
 
-    void opened(lv_obj_t* root, lv_group_t* group, Frame& frame) override {
+    void on_screen(lv_obj_t* root, lv_group_t* group, Frame& frame) override {
         constexpr int32_t kX = 4, kY = Frame::kTop, kH = 30;
         const int32_t w = frame.w - 2 * kX;
         field = lv_obj_create(root);
@@ -175,16 +177,17 @@ struct PassPage final : ListPage, KeyPad::User {
         refresh();
         moved();
     }
-    void closing(bool rootGoes) override {
+    void off_screen(bool rootGoes) override {
+        if (!field) return;
         lv_label_set_text_static(shown, "");
-        wipe(text, sizeof text);
-        length = 0;
         pad.destroy(rootGoes);
         if (!rootGoes) lv_obj_delete(field);
+        field = nullptr;
     }
 
     /// The field: the end of the text, and at its right what there is to say of it.
     void refresh() {
+        if (!field) return;              // under another page
         const bool few = length < kLauncherPasswordMin;
         const char* say = waiting ? "Connecting..." : error[0] ? error : few ? "8+ characters" : "";
         line_text(hint, say);
@@ -427,17 +430,21 @@ void launcher_wifi_update(const LauncherWifi& wifi) {
     WifiPage* page = wifi_page();
     if (!page) return;
     page->set(wifi);
-    ListPage* top = page_top();
-    if (top->kind() == ListPage::Kind::Net) {
-        const LauncherNet* n = page->find(static_cast<NetPage*>(top)->ssid);
-        if (!n || n->state != LauncherNetState::Connected) launcher_page_close();
-    } else if (top->kind() == ListPage::Kind::Keys) {
-        auto* pass = static_cast<PassPage*>(top);
-        const LauncherNet* n = page->find(pass->ssid);
-        if (!page->on || (n && n->state == LauncherNetState::Connected)) launcher_page_close();
-        else if (n || !page->scanning) pass->answer(n);
-    } else {
-        page_update();
+    page_update();
+    // What is over it, or under yet another page, and has nothing more to be there for, goes.
+    for (size_t i = 0; ListPage* at = page_at(i);) {
+        bool goes = false;
+        if (at->kind() == ListPage::Kind::Net) {
+            const LauncherNet* n = page->find(static_cast<NetPage*>(at)->ssid);
+            goes = !n || n->state != LauncherNetState::Connected;
+        } else if (at->kind() == ListPage::Kind::Keys) {
+            auto* pass = static_cast<PassPage*>(at);
+            const LauncherNet* n = page->find(pass->ssid);
+            goes = !page->on || (n && n->state == LauncherNetState::Connected);
+            if (!goes && (n || !page->scanning)) pass->answer(n);
+        }
+        if (goes) page_drop(at);
+        else ++i;
     }
 }
 

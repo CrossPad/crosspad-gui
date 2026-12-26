@@ -43,10 +43,12 @@ struct LauncherDownloadHooks {
 };
 
 /// @p fw: whose, copied: `version` is the one there is ("": none), `newVersion`
-/// the one that comes. For the launcher itself one made up of its own.
+/// the one that comes. For the launcher itself one made up of its own. There is
+/// one such page: another call is in place of the last.
 void launcher_download_open(const LauncherDownloadHooks& hooks, const LauncherFw& fw, const LauncherDownload& now);
 /// How far it is; the same again draws nothing. Does nothing without the page.
-/// Done closes it after 2 s, back to the page it was opened from.
+/// Done closes it after 2 s, back to the page it was opened from. Under a page
+/// that opened over it it goes on, and says Done once it is seen.
 void launcher_download_update(const LauncherDownload& now);
 
 } // namespace crosspad_gui

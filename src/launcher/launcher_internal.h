@@ -4,6 +4,8 @@
 /* What the launcher's screens share (launcher_home.cpp, _list, _pads, _shelf, _pages). */
 
 #ifdef USE_LVGL
+#include <memory>
+
 #include "lvgl.h"
 #include "crosspad-gui/launcher/launcher_home.h"
 
@@ -143,6 +145,8 @@ void launcher_menu_open();
 void page_update();
 void pages_refresh();
 bool pages_icons_retry();
+/// All of them off the screen; they are deleted, and say so, when what it returns goes.
+std::shared_ptr<void> pages_take();
 
 } // namespace crosspad_gui::launcher
 

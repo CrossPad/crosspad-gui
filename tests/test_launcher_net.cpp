@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -47,7 +48,8 @@ struct Net : guitest::GuiFixture {
     LauncherWifi wifi;
     LauncherUpdateInfo info;
     std::string did;
-    bool closeInHook = false;
+    bool closeInHook = false, pageInHook = false;
+    std::function<void()> onClosed, onView;
 
     Net() {
         s_turn = 0;
@@ -78,6 +80,9 @@ struct Net : guitest::GuiFixture {
         h.user = this;
         h.start = [](const LauncherFw&, bool, void*) { return true; };
         h.wifi = [](void* u) { static_cast<Net*>(u)->openWifi(); };
+        h.setView = [](LauncherView, void* u) {
+            if (auto& then = static_cast<Net*>(u)->onView) then();
+        };
         LauncherBegin b;
         b.how = LauncherOpened::FromFirmware;
         launcher_home_open(screen, h, b, model);
@@ -92,6 +97,7 @@ struct Net : guitest::GuiFixture {
     void say(const std::string& what) {
         did += what + " ";
         if (closeInHook) launcher_pages_close();
+        if (pageInHook) launcher_setup_open(nullptr, 0);
     }
     LauncherWifiHooks hooks() {
         LauncherWifiHooks h;
@@ -103,7 +109,11 @@ struct Net : guitest::GuiFixture {
         };
         h.disconnect = [](const char* ssid, void* u) { static_cast<Net*>(u)->say(std::string("leave:") + ssid); };
         h.forget = [](const char* ssid, void* u) { static_cast<Net*>(u)->say(std::string("forget:") + ssid); };
-        h.closed = [](void* u) { static_cast<Net*>(u)->did += "closed "; };
+        h.closed = [](void* u) {
+            auto* n = static_cast<Net*>(u);
+            n->did += "closed ";
+            if (n->onClosed) n->onClosed();
+        };
         return h;
     }
     void use() {
@@ -726,41 +736,188 @@ TEST_CASE("launcher pages: one held through the change of a page clicks nothing"
     CHECK(shows("Networks"));
 }
 
-TEST_CASE("launcher pages: what opens over a page that is no list takes its place", "[launcher_home]")
+TEST_CASE("launcher Wi-Fi: closed() may close a page, all of them or the home", "[launcher_home]")
 {
+    const int what = GENERATE(0, 1, 2);
+    const int way = GENERATE(0, 1, 2, 3, 4, 5, 6, 7);
+    CAPTURE(what, way);
     Net n;
     n.info.online = true;
+    n.onClosed = [what] { what == 0 ? launcher_page_close() : what == 1 ? launcher_pages_close() : launcher_home_close(); };
+    if (way != 2) launcher_setup_open(nullptr, 0);
     n.openUpdates();
-    LauncherDownload d;
-    d.stage = LauncherDownloadStage::Done;
-    launcher_download_open({}, n.list[0], d);
-    launcher_download_open({}, n.list[0], d);
-    n.run(100);
     n.openWifi();
-    n.run(2500);                                               // Done's time is over
-    CHECK(shows("Networks"));
-    powerBack();
     n.run(60);
-    CHECK(shows("Check now"));
-    powerBack();
+    switch (way) {
+        case 0: powerBack(); break;
+        case 1: n.tap(12, 12); break;                          // the corner
+        case 2: launcher_page_close(); break;
+        case 3: launcher_pages_close(); break;
+        case 4: launcher_home_close(); break;
+        case 5: lv_obj_clean(n.screen); break;
+        case 6: launcher_failed_open("reps", LauncherCause::Hung); break;
+        case 7:                                                // the connected network's page over it
+            n.step(1);
+            n.press();
+            launcher_home_close();
+            break;
+    }
+    n.run(100);
+    CHECK(n.did == "closed ");
+    const bool homeWent = what == 2 || way == 4 || way == 5 || way == 7;
+    CHECK(launcher_home_is_open() == !homeWent);
+    if (homeWent || what == 1 || way == 3) CHECK_FALSE(launcher_page_is_open());
+    if (what == 0 && way < 2) CHECK(shows("Home screen"));
+}
+
+TEST_CASE("launcher home: setView() may close it", "[launcher_home]")
+{
+    const bool byRow = GENERATE(true, false);
+    Net n;
+    n.onView = [] { launcher_home_close(); };
+    if (byRow) {
+        launcher_setup_open(nullptr, 0);
+        n.run(60);
+        n.press();
+    } else {
+        launcher_home_set_view(LauncherView::Pads);
+    }
     n.run(60);
+    CHECK_FALSE(launcher_home_is_open());
     CHECK_FALSE(launcher_page_is_open());
 }
 
-TEST_CASE("launcher pages: as many as there is room for, and one more", "[launcher_home]")
+TEST_CASE("launcher password: one that something opened over is there again, with what was typed", "[launcher_home]")
 {
     Net n;
-    for (int i = 0; i < 3; ++i) n.openUpdates();
+    n.info.online = true;
+    n.nets[1].state = LauncherNetState::Saved;
     n.openWifi();
     n.run(60);
     n.step(1);
     n.press();
-    CHECK(shows("Disconnect"));
+    const int over = GENERATE(0, 1, 2);
+    CAPTURE(over);
+    const auto cover = [&] {
+        if (over == 0) n.openUpdates();
+        else if (over == 1) launcher_setup_open(nullptr, 0);
+        else launcher_download_open({}, n.list[0], {});
+        n.run(60);
+        CHECK_FALSE(shows("Phone hotspot"));
+    };
+    const auto back = [&] {
+        if (over == 2) launcher_page_close();                  // a download without a cancel
+        else powerBack();
+        n.run(60);
+    };
+    SECTION("the text") {
+        for (int i = 0; i < 3; ++i) n.key(0, i);
+        cover();
+        CHECK_FALSE(kept("123"));
+        for (int i = 0; i < 4; ++i) n.step(1);                 // nothing of the keyboard is left to go to
+        back();
+        CHECK(shows("Phone hotspot"));
+        CHECK(shows("123"));
+        for (int i = 3; i < 8; ++i) n.key(0, i);
+        n.tap(240, 69 + 4 * 30 + 12);
+        CHECK(n.did == "join:Phone hotspot:12345678 ");
+    }
+    SECTION("the answer, meanwhile") {
+        for (int i = 0; i < 8; ++i) n.key(0, i);
+        n.tap(240, 69 + 4 * 30 + 12);
+        CHECK(shows("Connecting..."));
+        cover();
+        SECTION("wrong") {
+            n.nets[0].state = LauncherNetState::WrongPassword;
+            n.update();
+            back();
+            CHECK(shows("Wrong password"));
+            CHECK(shows("12345678"));
+        }
+        SECTION("connected: there is nothing left to ask for") {
+            n.nets[0].state = LauncherNetState::Connected;
+            n.update();
+            CHECK_FALSE(shows("Phone hotspot"));               // what is over it stays
+            back();
+            CHECK(shows("Networks"));
+            CHECK_FALSE(shows("12345678"));
+        }
+    }
+    SECTION("opened over it by join()") {
+        n.pageInHook = true;
+        for (int i = 0; i < 8; ++i) n.key(0, i);
+        n.tap(240, 69 + 4 * 30 + 12);
+        CHECK(shows("Home screen"));
+        powerBack();
+        n.run(60);
+        CHECK(shows("Connecting..."));
+        CHECK(n.did == "join:Phone hotspot:12345678 ");
+    }
+    SECTION("all of it goes") {
+        n.key(0, 0);
+        cover();
+        launcher_home_close();
+        n.run(60);
+        CHECK(n.did == "closed ");
+    }
+}
+
+TEST_CASE("launcher Wi-Fi: a network's page that lost its network under another is gone", "[launcher_home]")
+{
+    Net n;
+    n.openWifi();
+    n.run(60);
+    n.step(1);
+    n.press();
+    REQUIRE(shows("Disconnect"));
     n.openUpdates();
-    CHECK(shows("Check now"));
+    n.nets[1].state = LauncherNetState::Saved;
     n.update();
-    CHECK(n.did == "closed ");
+    CHECK(shows("Check now"));
     powerBack();
     n.run(60);
-    CHECK_FALSE(launcher_page_is_open());
+    CHECK(shows("Networks"));
+}
+
+TEST_CASE("launcher pages: a page more than there is room for takes the oldest that may go", "[launcher_home]")
+{
+    Net n;
+    n.nets[1].state = LauncherNetState::Saved;
+    SECTION("a list") {
+        for (int i = 0; i < 3; ++i) n.openUpdates();
+        n.openWifi();
+        n.run(60);
+        n.step(1);
+        n.press();
+        n.key(0, 0);
+        n.openUpdates();                                       // the sixth
+        CHECK(shows("Check now"));
+        CHECK(n.did.empty());
+        powerBack();
+        n.run(60);
+        CHECK(shows("1"));
+        for (int i = 0; i < 4; ++i) {
+            CHECK(launcher_page_is_open());
+            powerBack();
+            n.run(60);
+        }
+        CHECK_FALSE(launcher_page_is_open());
+        CHECK(n.did == "closed ");
+    }
+    SECTION("none may: all go") {
+        for (int i = 0; i < 6; ++i) n.openWifi();
+        n.run(60);
+        CHECK(n.did == "closed closed closed closed closed ");
+        CHECK(shows("Networks"));
+        powerBack();
+        n.run(60);
+        CHECK_FALSE(launcher_page_is_open());
+    }
+    SECTION("none may, and closed() closes what comes") {
+        for (int i = 0; i < 5; ++i) n.openWifi();
+        n.onClosed = [] { launcher_home_close(); };
+        n.openWifi();
+        n.run(60);
+        CHECK_FALSE(launcher_home_is_open());
+    }
 }
