@@ -119,6 +119,7 @@ void leave_list_once();
 void pads_build(lv_obj_t* root, int32_t w, int32_t h, int focusPad);
 int pads_focused();         ///< -1: none
 int pads_fw_at(lv_obj_t* cell);   ///< the firmware of a cell, -1: none
+void pads_choose(int fw);   ///< the encoder goes to it; so in the other two
 void pads_refresh();        ///< texts of the moment; cheap when nothing changed
 void pads_destroy();        ///< icons let go; the objects are the root's to delete
 bool pads_icons_retry();    ///< true: one is still to come
@@ -126,6 +127,7 @@ const Icon* pads_icon(uint8_t padIdx);
 
 void list_build(lv_obj_t* root, int32_t w, int32_t h);
 void list_update();         ///< as shelf_update()
+void list_choose(int fw);
 void list_refresh();
 void list_tick();
 void list_destroy();
@@ -133,6 +135,7 @@ bool list_icons_retry();
 
 void shelf_build(lv_obj_t* root, int32_t w, bool keepPlace);
 void shelf_update();        ///< the list changed: the same objects show it, a press on them goes on
+void shelf_choose(int fw);
 int shelf_fw_at(lv_obj_t* tile);
 void shelf_refresh();
 void shelf_destroy();

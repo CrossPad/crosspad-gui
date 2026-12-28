@@ -52,6 +52,10 @@ bool launcher_home_is_open();
 /// Something of the model changed. A countdown goes on.
 void launcher_home_update(const LauncherModel& m);
 
+/// The encoder goes to this firmware, in any view: what was installed just now,
+/// so that one press starts it. A countdown ends. Not one of the model's: nothing.
+void launcher_home_choose(const char* id);
+
 /// The launcher's own screen over the home has gone, or a start came to nothing.
 void launcher_home_resume();
 

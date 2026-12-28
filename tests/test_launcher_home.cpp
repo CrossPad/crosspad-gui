@@ -661,6 +661,26 @@ TEST_CASE("launcher home: new data keeps the encoder where it is, and the countd
     }
 }
 
+TEST_CASE("launcher home: what was installed is under the encoder, one press from its start", "[launcher_home]") {
+    const LauncherView view = GENERATE(LauncherView::List, LauncherView::Shelf, LauncherView::Pads);
+    const size_t n = GENERATE(5, 11);
+    Rig r(n, view);
+    r.run(100);
+    const LauncherRow row{"Beat Flow"};
+    launcher_options_open(r.list[0], &row, 1);   // the page a download was started from
+    r.run(60);
+    launcher_pages_close();
+    launcher_home_choose("fw3");
+    r.run(60);
+    r.list[2].newVersion[0] = '2';               // it stays there when the list changes
+    r.use();
+    launcher_home_update(r.model);
+    launcher_home_choose("nobody");
+    r.run(11000);                                // and no countdown goes on
+    r.press();
+    CHECK(r.did == "start:fw3 ");
+}
+
 TEST_CASE("launcher home: did not start", "[launcher_home]")
 {
     const LauncherView view = GENERATE(kList, kShelf, kPads);

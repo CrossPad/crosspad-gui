@@ -287,6 +287,13 @@ void shelf_update() {
     show_place();
 }
 
+void shelf_choose(int fw) {
+    if (!s) return;
+    for (size_t i = 0; i < rules().count(); ++i)
+        if (rules().fwOnShelf(i) == fw) s_place = i;
+    show_place();
+}
+
 int shelf_fw_at(lv_obj_t* tile) { return s && tile == s->middle.box ? middle_fw() : -1; }
 
 void shelf_refresh() {

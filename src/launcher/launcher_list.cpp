@@ -213,6 +213,12 @@ void list_update() {
     s->list.update(!touched() || rules().counting());
 }
 
+void list_choose(int fw) {
+    if (!s) return;
+    for (size_t row = 0; row < s->order.rows(); ++row)
+        if (s->order.fwAt(row) == fw) return s->list.choose(static_cast<int>(row));
+}
+
 void list_refresh() {
     if (!s) return;
     const uint32_t left = rules().secondsLeft(lv_tick_get());

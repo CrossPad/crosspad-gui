@@ -622,6 +622,20 @@ void launcher_home_update(const LauncherModel& m) {
     refresh_view();
 }
 
+void launcher_home_choose(const char* id) {
+    if (!s) return;
+    for (size_t i = 0; i < s->rules.count(); ++i) {
+        if (strcmp(s->model.fw[i].id, id) != 0) continue;
+        s->touched = true;   // it stays there when the list changes
+        s->rules.otherInput();
+        const int fw = static_cast<int>(i);
+        if (s->built == LauncherView::List) list_choose(fw);
+        else if (s->built == LauncherView::Shelf) shelf_choose(fw);
+        else pads_choose(fw);
+        return refresh_view();
+    }
+}
+
 void launcher_home_resume() {
     if (!s) return;
     s->rules.setStarting(false);
