@@ -29,6 +29,9 @@ struct LauncherDownload {
     uint8_t percent = 0;           ///< of Download and Save
     uint32_t done = 0, total = 0;  ///< bytes, of Download; total 0: not known yet
     const char* why = nullptr;     ///< of Failed, in words: "the SD card is full". Of Done: in place of "Installed"
+    /// What to know of this firmware before it starts, "To return: hold pad 16
+    /// at power-on": under its name on the way, at the foot once it is done.
+    const char* note = nullptr;
 };
 
 struct LauncherDownloadHooks {

@@ -35,7 +35,9 @@ struct DownloadPage final : ListPage {
     LauncherFw fw;
     LauncherDownload now;
     char why[96] = {};
+    char note[64] = {};
     bool stopping = false;
+    bool turns = false;                  ///< the ring
     Stage under = Stage::Download;       ///< what the last press began on
     int32_t w = 0;
 
@@ -51,6 +53,7 @@ struct DownloadPage final : ListPage {
     lv_obj_t* bar = nullptr;
     lv_obj_t* left = nullptr;
     lv_obj_t* right = nullptr;
+    lv_obj_t* ring = nullptr;            ///< while there is no percent
     struct { lv_obj_t* line; lv_obj_t* text; } steps[std::size(kSteps)] = {};
     lv_obj_t* foot = nullptr;
     lv_obj_t* again = nullptr;
@@ -68,7 +71,8 @@ struct DownloadPage final : ListPage {
         now = d;
         now.percent = std::min<uint8_t>(d.percent, 100);
         shown_text(d.why ? d.why : "", why, sizeof why);
-        now.why = nullptr;
+        shown_text(d.note ? d.note : "", note, sizeof note);
+        now.why = now.note = nullptr;
         if (now.stage != Stage::Download) stopping = false;
     }
 
@@ -171,6 +175,9 @@ struct DownloadPage final : ListPage {
         bar = strip(kX, kBarY, 1, kBarH, CROSSPAD_THEME_PRIMARY);
         left = text_line(box, small, kText, kX, 153, 100, LV_TEXT_ALIGN_LEFT);
         right = text_line(box, small, kSub, w - kX - 160, 153, 160, LV_TEXT_ALIGN_RIGHT);
+        ring = ring_make(box, w - kX - kWaitRing, 153);
+        lv_obj_add_flag(ring, LV_OBJ_FLAG_HIDDEN);
+        turns = false;
         const int32_t stepsX = (w - 3 * kStepW - 2 * kStepGap) / 2;
         for (size_t i = 0; i < std::size(kSteps); ++i) {
             const int32_t x = stepsX + static_cast<int32_t>(i) * (kStepW + kStepGap);
@@ -242,7 +249,7 @@ struct DownloadPage final : ListPage {
             line_text(sub, why[0] ? why : "Installed");
         } else {
             snprintf(text, sizeof text, "You have %s", fw.version);
-            line_text(sub, fw.version[0] ? text : "New on this CrossPad");
+            line_text(sub, note[0] ? note : fw.version[0] ? text : "New on this CrossPad");
         }
         cp_style_color(sub, LV_STYLE_TEXT_COLOR, failed ? kError : done ? CROSSPAD_THEME_PRIMARY : kSub);
 
@@ -261,12 +268,14 @@ struct DownloadPage final : ListPage {
             snprintf(text, sizeof text, "%s of %s", got, of);
         }
         line_text(right, text);
+        const bool waits = (loads && !now.total) || now.stage == Stage::Check;
+        if (waits != turns) ring_turn(ring, turns = waits);
         const size_t at = done ? std::size(kSteps) : static_cast<size_t>(now.stage);
         for (size_t i = 0; i < std::size(kSteps); ++i) {
             cp_style_color(steps[i].line, LV_STYLE_BG_COLOR, i <= at ? lv_color_t(CROSSPAD_THEME_PRIMARY) : kStepLeft);
             cp_style_color(steps[i].text, LV_STYLE_TEXT_COLOR, i == at ? lv_color_t(CROSSPAD_THEME_PRIMARY) : kSub);
         }
-        line_text(foot, done ? "Press or touch: back"
+        line_text(foot, done ? (note[0] ? note : "Press or touch: back")
                         : !loads ? "Do not turn it off"
                         : stopping ? "Stopping..."
                         : hooks.cancel ? "Press or touch: cancel" : "");

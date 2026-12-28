@@ -213,6 +213,53 @@ TEST_CASE("launcher download: from the first byte to the slot", "[launcher_home]
     CHECK(on_updates());
 }
 
+TEST_CASE("launcher download: a ring turns while there is no percent", "[launcher_home]")
+{
+    Load n;
+    const auto ring = [] {
+        std::vector<lv_obj_t*> all;
+        walk(lv_screen_active(), all);
+        for (lv_obj_t* o : all)
+            if (lv_obj_check_type(o, &lv_arc_class) && lv_obj_is_visible(o)) return lv_arc_get_rotation(o);
+        return static_cast<lv_value_precise_t>(-1);
+    };
+    n.open(at(Stage::Download));
+    n.run(100);
+    const auto was = ring();
+    CHECK(was >= 0);
+    n.run(200);
+    CHECK(ring() != was);
+    n.update(at(Stage::Download, 1));
+    CHECK(ring() < 0);
+    n.update(at(Stage::Check));
+    CHECK(ring() >= 0);
+    n.update(at(Stage::Save, 1));
+    CHECK(ring() < 0);
+    n.update(at(Stage::Check));
+    launcher_pages_close();                        // while it turns
+    n.run(60);
+}
+
+TEST_CASE("launcher download: what to know of a firmware is said on the way and at its start", "[launcher_home]")
+{
+    Load n;
+    const auto with = [](LauncherDownload d) {
+        d.note = "To return: hold pad 16 at power-on";
+        return d;
+    };
+    n.open(with(at(Stage::Save, 20)));
+    CHECK(shows("To return: hold pad 16 at power-on"));
+    CHECK(shows("Do not turn it off"));
+    check_layout();
+    n.update(with(at(Stage::Done, 0, "Starting...")));
+    CHECK(shows("Starting..."));
+    CHECK(shows("To return: hold pad 16 at power-on"));
+    CHECK_FALSE(shows("Press or touch: back"));
+    check_layout();
+    n.update(at(Stage::Failed, 0, "the SD card is full"));
+    CHECK_FALSE(shows("To return: hold pad 16 at power-on"));
+}
+
 TEST_CASE("launcher download: a press, a touch and the power button cancel it", "[launcher_home]")
 {
     const int way = GENERATE(0, 1, 2);
