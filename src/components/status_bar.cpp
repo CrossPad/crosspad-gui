@@ -350,11 +350,7 @@ static void PickCorrectBatteryIcon(uint8_t batteryPercent, bool low) {
     } else {
         lv_obj_remove_local_style_prop(status_battery, LV_STYLE_TEXT_COLOR, 0);
     }
-    if (low || batteryPercent < 25) lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_EMPTY);
-    else if (batteryPercent < 40) lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_1);
-    else if (batteryPercent < 55) lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_2);
-    else if (batteryPercent < 70) lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_3);
-    else lv_image_set_src(status_battery, LV_SYMBOL_BATTERY_FULL);
+    lv_image_set_src(status_battery, cp_battery_symbol(batteryPercent, low));
 }
 
 // ── Perf stats ──────────────────────────────────────────────────────────────

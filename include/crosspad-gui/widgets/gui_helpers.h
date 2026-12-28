@@ -7,6 +7,9 @@
 /// Black or white, whichever reads better as text on @p color.
 lv_color_t lv_color_bw_from_color(lv_color_t color);
 
+/** The battery glyph (LV_SYMBOL_BATTERY_*) for a charge of 0-100 %; low: the STM's flag, always empty. */
+const char * cp_battery_symbol(uint8_t percent, bool low);
+
 /// Show or hide @p obj (sets or clears LV_OBJ_FLAG_HIDDEN). Safe with NULL.
 void lv_obj_set_hidden(lv_obj_t * obj, bool hidden);
 

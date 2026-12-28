@@ -6,6 +6,23 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.27.0 — 2026-12-25
+
+- `launcher/launcher_home.h`: the home screen of the launcher firmware, as a list (what an unset or unknown setting
+  means), a shelf or a map of the pads, with "did not start", the menu, Settings' "Home screen" row and a firmware's
+  options over it. The launcher gives the firmwares (`LauncherModel`) and answers `LauncherHooks`; nothing in it reads
+  flash, NVS or the network. Its rules (the 10 s countdown and what ends it, hit and hold, which firmware is on which
+  pad) are `launcher/LauncherHome.hpp`, the list's order, letters and quick turns `launcher/LauncherList.hpp`, both
+  without LVGL. The list has the same five rows of objects for 3 firmwares and for 120.
+- `launcher/launcher_net.h`: the launcher's Wi-Fi page (the switch, the networks, scan again), a password's page with a
+  keyboard for a finger and for the encoder, the connected network's page, and Updates. The launcher says what there is
+  and is told what was chosen; the password is in no copy but its field's, which is wiped when the page closes.
+- `launcher/launcher_download.h`: the page of a running download: how far it is, the check and the slot's writing (which
+  nothing cancels), done, or why not with *Try again*.
+- `components/pad_map.h`: the cells of the MODE map, for any screen that is a picture of the pads. The map looks as before.
+- `cp_battery_symbol()`: the status bar's battery glyph for a charge.
+- `fw_icons`: up to 13 icons held at once (8 before).
+
 ## 2.26.0 — 2026-12-23
 
 - `twin/state_feed.h`: what the screens show that no input decides goes to the computer that follows this

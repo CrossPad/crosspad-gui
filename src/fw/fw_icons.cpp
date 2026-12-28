@@ -10,8 +10,9 @@
 #include "crosspad-gui/platform/psram_placement.h"
 #include "fw_text.h"
 
-/* The budget's bound: 6 tiles in view, a card's header and one slack. */
-static constexpr size_t kIconsMax = 8;
+/* The budget's bound: the launcher's map (12 firmwares) and one slack. The
+ * Firmware views hold 8 at most: 6 tiles in view, a card's header, one slack. */
+static constexpr size_t kIconsMax = 13;
 /* Requests in flight: the built tiles (4 rows of 3) and a card's header, with room to spare. */
 static constexpr size_t kPendingMax = 16;
 static constexpr uint32_t kFnvOffset = 2166136261u;
