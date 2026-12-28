@@ -6,6 +6,11 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.28.0 — 2026-12-28
+
+- `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything
+  the device has saved and restarts it. The question then says what goes. Without them the reset is as before.
+
 ## 2.27.0 — 2026-12-25
 
 - `launcher/launcher_home.h`: the home screen of the launcher firmware, as a list (what an unset or unknown setting
