@@ -125,7 +125,7 @@ struct DownloadPage final : ListPage {
         lv_obj_remove_flag(o, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
         return o;
     }
-    lv_obj_t* key(int32_t x, const char* text, FwButtonKind kind, lv_event_cb_t pressed) {
+    lv_obj_t* addKey(int32_t x, const char* text, FwButtonKind kind, lv_event_cb_t pressed) {
         lv_obj_t* b = fw_button(box, text, kind, nullptr);
         lv_obj_set_pos(b, CP_S(x), CP_S(190));
         lv_obj_set_size(b, CP_S((w - 24) / 2), CP_S(36));
@@ -186,11 +186,11 @@ struct DownloadPage final : ListPage {
             line_text(steps[i].text, kSteps[i]);
         }
         foot = text_line(box, small, kSub, 8, 217, w - 16, LV_TEXT_ALIGN_CENTER);
-        again = key(8, "Try again", FwButtonKind::Primary, [](lv_event_t* e) {
+        again = addKey(8, "Try again", FwButtonKind::Primary, [](lv_event_t* e) {
             DownloadPage* self = of(e);
             if (self && self->counts()) self->try_again();
         });
-        back = key(16 + (w - 24) / 2, "Back", FwButtonKind::Normal, [](lv_event_t* e) {
+        back = addKey(16 + (w - 24) / 2, "Back", FwButtonKind::Normal, [](lv_event_t* e) {
             DownloadPage* self = of(e);
             if (self && self->counts()) self->go_back();
         });

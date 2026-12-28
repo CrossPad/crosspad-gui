@@ -8,6 +8,8 @@ are described in their commits.
 
 ## 2.27.0 — 2026-12-25
 
+- Requires crosspad-core 2.66: the file explorer asks for memory before it lists a folder, where it caught
+  `std::bad_alloc`. Nothing in crosspad-gui catches any more, so a board can be built without C++ exceptions.
 - `launcher/launcher_home.h`: the home screen of the launcher firmware, as a list (what an unset or unknown setting
   means), a shelf or a map of the pads, with "did not start", the menu, Settings' "Home screen" row and a firmware's
   options over it. The launcher gives the firmwares (`LauncherModel`) and answers `LauncherHooks`; nothing in it reads
