@@ -6,6 +6,11 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.28.0 — 2026-12-28
+
+- `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything
+  the device has saved and restarts it. The question then says what goes. Without them the reset is as before.
+
 ## 2.26.0 — 2026-12-23
 
 - `twin/state_feed.h`: what the screens show that no input decides goes to the computer that follows this
