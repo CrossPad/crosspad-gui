@@ -370,10 +370,23 @@ struct UpdatesPage final : ListPage {
                 return update(launcherVersion, model().launcherNewVersion);
             case What::Check:
                 text = "Check now";
-                if (model().updates == LauncherUpdates::Checking) fw_text::copy(out.sub, "checking...", sizeof out.sub);
-                else if (note[0]) shown_text(note, out.sub, sizeof out.sub);
-                else if (!checked[0]) fw_text::copy(out.sub, "not checked yet", sizeof out.sub);
-                else snprintf(out.sub, sizeof out.sub, "%s%s", launcherNewCount(model()) || !online ? "checked " : "all up to date  -  ", checked);
+                if (model().updates == LauncherUpdates::Checking) {
+                    fw_text::copy(out.sub, "checking...", sizeof out.sub);
+                    out.rightIs = RowLook::Right::Busy;
+                } else if (note[0]) {
+                    shown_text(note, out.sub, sizeof out.sub);
+                    out.subColor = kError;
+                } else if (!checked[0]) {
+                    fw_text::copy(out.sub, "not checked yet", sizeof out.sub);
+                } else if (const size_t found = launcherNewCount(model())) {
+                    snprintf(out.sub, sizeof out.sub, "%u new version%s  -  %s", static_cast<unsigned>(found), found == 1 ? "" : "s", checked);
+                    out.subColor = kNew;
+                } else if (!online) {
+                    snprintf(out.sub, sizeof out.sub, "checked %s", checked);
+                } else {
+                    snprintf(out.sub, sizeof out.sub, "all up to date  -  %s", checked);
+                    out.subColor = CROSSPAD_THEME_PRIMARY;
+                }
                 break;
             case What::Automatic:
                 text = "Check automatically";

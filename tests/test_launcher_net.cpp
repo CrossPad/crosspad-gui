@@ -523,7 +523,7 @@ TEST_CASE("launcher updates: new versions first, then the check and its switches
         rows.push_back(focused(n));
     }
     CHECK(rows == std::vector<std::string>{"CrossPad Studio|1.2.2 to 1.3.0|Update|", "Launcher|1.0.0 to 1.1.0|Update|",
-                                           "Check now|checked 2 min ago|", "Check automatically|", "Beta versions|"});
+                                           "Check now|2 new versions  -  2 min ago|", "Check automatically|", "Beta versions|"});
     n.press();
     n.step(-1);
     n.press();
@@ -545,6 +545,52 @@ TEST_CASE("launcher updates: new versions first, then the check and its switches
     launcher_home_update(n.model);
     n.run(60);
     CHECK(shows("checking..."));
+}
+
+TEST_CASE("launcher updates: a check that runs turns a ring, its end is said", "[launcher_home]")
+{
+    Net n;
+    n.info.online = true;
+    n.info.checked = "2 min ago";
+    n.openUpdates();
+    lv_display_add_event_cb(lv_display_get_default(), [](lv_event_t*) { ++s_inv; }, LV_EVENT_INVALIDATE_AREA, &n);
+    const auto drawn = [&n] {                      // in a second, once the page has settled
+        n.run(500);
+        s_inv = 0;
+        n.run(1000);
+        return s_inv;
+    };
+    const auto turns = [] {
+        std::vector<lv_obj_t*> v;
+        walk(lv_screen_active(), v);
+        for (lv_obj_t* o : v)
+            if (lv_obj_check_type(o, &lv_arc_class) && visible(o)) return true;
+        return false;
+    };
+    CHECK_FALSE(turns());
+    CHECK(drawn() == 0);
+    n.model.updates = LauncherUpdates::Checking;
+    launcher_home_update(n.model);
+    n.run(60);
+    CHECK(focused(n) == "Check now|checking...|");
+    CHECK(turns());
+    CHECK(drawn() > 10);
+    n.press();
+    CHECK(n.did.empty());                          // one at a time
+    snprintf(n.list[0].newVersion, sizeof n.list[0].newVersion, "1.3.0");
+    n.model.updates = LauncherUpdates::Done;
+    launcher_home_update(n.model);
+    n.info.checked = "just now";
+    launcher_updates_update(n.info);
+    CHECK(drawn() == 0);
+    CHECK_FALSE(turns());
+    CHECK(shows("1.2.2 to 1.3.0"));
+    CHECK(focused(n) == "Check now|1 new version  -  just now|");
+    n.info.note = "crosspad.app did not answer";
+    launcher_updates_update(n.info);
+    n.run(60);
+    CHECK(focused(n) == "Check now|crosspad.app did not answer|");
+    lv_display_remove_event_cb_with_user_data(lv_display_get_default(), nullptr, &n);
 }
 
 TEST_CASE("launcher updates: without Wi-Fi the first row leads there, and back", "[launcher_home]")

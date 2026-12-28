@@ -23,7 +23,7 @@ inline const lv_color_t kKeyDark  = LV_COLOR_MAKE(0x06, 0x12, 0x0C);   ///< on t
 void chosen_look(lv_obj_t* obj);
 
 struct RowLook {
-    enum class Right : uint8_t { None, Text, Badge, On, Off };
+    enum class Right : uint8_t { None, Text, Badge, On, Off, Busy };   ///< Busy: something runs, a ring turns
     char text[64] = {};
     char sub[72] = {};               ///< "": the text stands in the row's middle
     lv_color_t subColor = kSub;
@@ -113,6 +113,7 @@ private:
         lv_obj_t* right = nullptr;
         lv_obj_t* track = nullptr;   ///< a switch, made when a row has one
         lv_obj_t* knob = nullptr;
+        lv_obj_t* ring = nullptr;    ///< likewise, of Busy
         Icon icon;                   ///< likewise
         int row = -1;                ///< what it shows
         RowLook::Right rightIs = RowLook::Right::None;
@@ -131,6 +132,7 @@ private:
     void make_line(Line& l);
     void fill(Line& l, int row);
     void make_switch(Line& l);
+    void make_ring(Line& l);
     void measure();
     void place(bool all);
     void apply();

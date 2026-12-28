@@ -21,6 +21,8 @@ constexpr int32_t kTextX = 12, kTextIconX = 50;
 constexpr int32_t kRightPad = 8, kBadgePad = 9, kGap = 6;
 constexpr int32_t kRightMax = 150;
 constexpr int32_t kTrackW = 38, kTrackH = 22, kKnob = 16;
+constexpr int32_t kRing = 22, kRingLine = 3;
+constexpr uint32_t kRingTurnMs = 1000;
 constexpr int32_t kCornerW = 58;                  // Wi-Fi and battery
 constexpr int32_t kThumbW = 3;
 const lv_font_t* const kName = &lv_font_montserrat_16;
@@ -180,6 +182,25 @@ void RowList::make_switch(Line& l) {
     lv_obj_set_style_radius(l.knob, CP_S(kKnob / 2), 0);
 }
 
+void RowList::make_ring(Line& l) {
+    l.ring = lv_arc_create(l.box);
+    lv_obj_remove_style_all(l.ring);
+    lv_obj_set_pos(l.ring, CP_S(w_ - kRowX - kRowRight - kRightPad - kRing), CP_S((kBoxH - kRing) / 2));
+    lv_obj_set_size(l.ring, CP_S(kRing), CP_S(kRing));
+    lv_obj_remove_flag(l.ring, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+    lv_arc_set_bg_angles(l.ring, 0, 360);
+    lv_arc_set_angles(l.ring, 0, 90);
+    for (lv_part_t part : {LV_PART_MAIN, LV_PART_INDICATOR}) {
+        lv_obj_set_style_arc_width(l.ring, CP_S(kRingLine), part);
+        lv_obj_set_style_arc_opa(l.ring, LV_OPA_COVER, part);
+        lv_obj_set_style_arc_color(l.ring, part == LV_PART_MAIN ? lv_color_hex(0x4A525C) : CROSSPAD_THEME_PRIMARY, part);
+    }
+}
+
+namespace {
+void turn_ring(void* ring, int32_t deg) { lv_arc_set_rotation(static_cast<lv_obj_t*>(ring), deg); }
+} // namespace
+
 void RowList::fill(Line& l, int row) {
     using Right = RowLook::Right;
     RowLook look;
@@ -210,6 +231,22 @@ void RowList::fill(Line& l, int row) {
         const int32_t h = badge ? 20 : line_height(kSmall);
         lv_obj_set_height(l.right, CP_S(h));
         lv_obj_set_y(l.right, CP_S((kBoxH - h) / 2));
+        const bool busy = look.rightIs == Right::Busy;
+        if (busy && !l.ring) make_ring(l);
+        if (l.ring) {
+            lv_obj_set_hidden(l.ring, !busy);
+            lv_anim_delete(l.ring, turn_ring);
+        }
+        if (busy) {
+            lv_anim_t a;
+            lv_anim_init(&a);
+            lv_anim_set_var(&a, l.ring);
+            lv_anim_set_exec_cb(&a, turn_ring);
+            lv_anim_set_values(&a, 0, 359);
+            lv_anim_set_duration(&a, kRingTurnMs);
+            lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+            lv_anim_start(&a);
+        }
         if (toggle && !l.track) make_switch(l);
         if (l.track) lv_obj_set_hidden(l.track, !toggle);
         if (toggle) {
@@ -226,6 +263,8 @@ void RowList::fill(Line& l, int row) {
         cp_style_num(l.right, LV_STYLE_X, CP_S(w_ - kRowX - kRowRight - kRightPad - rightW));
     } else if (toggle) {
         rightW = kTrackW;
+    } else if (look.rightIs == Right::Busy) {
+        rightW = kRing;
     }
 
     line_text(l.text, look.text);
