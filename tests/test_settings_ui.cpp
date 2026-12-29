@@ -30,6 +30,17 @@ public:
     bool hasStmConfigWrite() override { return true; }
 };
 
+/// A platform whose factory reset erases everything and restarts.
+class ErasingGuiPlatform : public guitest::TestGuiPlatform {
+public:
+    bool factoryResetErasesAll() override { return true; }
+    bool eraseAllAndRestart() override { ++erases; return starts; }
+    void onFactoryReset() override { ++defaults; }
+    int erases = 0;
+    int defaults = 0;
+    bool starts = true;
+};
+
 /// Haptics that came online, as on a board whose driver calibrated.
 class OnlineHaptics : public crosspad::IVibration {
 public:
@@ -165,6 +176,41 @@ TEST_CASE("Settings: Reset on the question resets as before", "[settings]")
 
     settings_ui_destroy();
     ui_toast_dismiss();   // "Settings reset to defaults" and its timer
+}
+
+TEST_CASE("Settings: a platform that erases everything is asked to, once, on Reset", "[settings]")
+{
+    guitest::GuiFixture f;
+    ErasingGuiPlatform plat;
+    plat.encoder = f.gui.encoder;
+    setGuiPlatform(&plat);
+    auto* s = crosspad::CrosspadSettings::getInstance();
+    dirty_settings(s);
+    const char* toast = "Erasing, then restarting...";
+    SECTION("it starts") {}
+    SECTION("it cannot start") {
+        plat.starts = false;
+        toast = "Not reset: low on memory. Restart and try again.";
+    }
+
+    lv_obj_t* content = open_settings(f, "System");
+    press_factory_reset(content);
+    // The question says what goes.
+    CHECK(find_label(lv_layer_top(),
+                     "Erases all settings, saved WiFi networks and the crosspad.app "
+                     "link, then restarts. The SD card is kept.") != nullptr);
+    CHECK(plat.erases == 0);
+    lv_group_focus_next(lv_indev_get_group(f.gui.encoder));
+    click_focused(f.gui.encoder);
+
+    CHECK(plat.erases == 1);
+    // Nothing is saved on the way: the platform erases it all.
+    CHECK(plat.defaults == 0);
+    CHECK(is_dirty(s));
+    CHECK(find_label(lv_layer_top(), toast) != nullptr);
+
+    settings_ui_destroy();
+    ui_toast_dismiss();
 }
 
 TEST_CASE("Settings: leaving Settings with the question open answers Cancel", "[settings]")

@@ -6,13 +6,35 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
-## 2.26.1 — 2026-12-26
+## 2.28.1 — 2026-12-29
 
 - Settings lists: `settings_row_dropdown()` sizes the button to its longest option, never under 90 px, and gives way
   to the row's label when both do not fit. Every list was 90 px wide: an option over about 8 letters ran under the
   arrow (`Mixer ROUTE`, `LINE1 (loop)`, `Neon Green`, `Server (advertise)`), and the open list grew to the right from
   the button's left edge, past the screen (Recording Source: 46 px). The open list is now as wide as its button.
   The widths Buffer and USB Mode set by hand are gone.
+
+## 2.28.0 — 2026-12-28
+
+- `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything
+  the device has saved and restarts it. The question then says what goes. Without them the reset is as before.
+
+## 2.27.0 — 2026-12-25
+
+- `launcher/launcher_home.h`: the home screen of the launcher firmware, as a list (what an unset or unknown setting
+  means), a shelf or a map of the pads, with "did not start", the menu, Settings' "Home screen" row and a firmware's
+  options over it. The launcher gives the firmwares (`LauncherModel`) and answers `LauncherHooks`; nothing in it reads
+  flash, NVS or the network. Its rules (the 10 s countdown and what ends it, hit and hold, which firmware is on which
+  pad) are `launcher/LauncherHome.hpp`, the list's order, letters and quick turns `launcher/LauncherList.hpp`, both
+  without LVGL. The list has the same five rows of objects for 3 firmwares and for 120.
+- `launcher/launcher_net.h`: the launcher's Wi-Fi page (the switch, the networks, scan again), a password's page with a
+  keyboard for a finger and for the encoder, the connected network's page, and Updates. The launcher says what there is
+  and is told what was chosen; the password is in no copy but its field's, which is wiped when the page closes.
+- `launcher/launcher_download.h`: the page of a running download: how far it is, the check and the slot's writing (which
+  nothing cancels), done, or why not with *Try again*.
+- `components/pad_map.h`: the cells of the MODE map, for any screen that is a picture of the pads. The map looks as before.
+- `cp_battery_symbol()`: the status bar's battery glyph for a charge.
+- `fw_icons`: up to 13 icons held at once (8 before).
 
 ## 2.26.0 — 2026-12-23
 

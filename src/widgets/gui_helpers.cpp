@@ -20,6 +20,14 @@ void lv_obj_set_hidden(lv_obj_t * obj, bool hidden) {
     else lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
 }
 
+const char * cp_battery_symbol(uint8_t percent, bool low) {
+    if (low || percent < 25) return LV_SYMBOL_BATTERY_EMPTY;
+    if (percent < 40) return LV_SYMBOL_BATTERY_1;
+    if (percent < 55) return LV_SYMBOL_BATTERY_2;
+    if (percent < 70) return LV_SYMBOL_BATTERY_3;
+    return LV_SYMBOL_BATTERY_FULL;
+}
+
 /// Text up to this length is formatted on the stack; the values a timer
 /// repaints (a meter, a counter, two short lines) are well under it.
 static constexpr size_t kStackTextMax = 64;

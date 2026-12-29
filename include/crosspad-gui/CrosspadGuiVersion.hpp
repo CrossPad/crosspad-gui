@@ -15,7 +15,7 @@
 #include "crosspad/CrosspadCoreVersion.hpp"
 
 #define CROSSPAD_GUI_VERSION_MAJOR 2
-#define CROSSPAD_GUI_VERSION_MINOR 26
+#define CROSSPAD_GUI_VERSION_MINOR 28
 #define CROSSPAD_GUI_VERSION_PATCH 1
 
 /* Built from the triple, never written out: the literal had drifted two bumps
