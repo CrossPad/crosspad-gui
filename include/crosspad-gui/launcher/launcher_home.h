@@ -83,6 +83,9 @@ struct LauncherRow {
     const char* sub = nullptr;        ///< under the text, dim
     LauncherSwitch toggle = LauncherSwitch::None;   ///< a switch at the right, in place of the value
     bool badge = false;               ///< the value in orange: something new
+    const LauncherFw* icon = nullptr; ///< whose icon is before the text (id, pkg, version)
+    const char* heading = nullptr;    ///< over this row: the first of its part
+    const char* hint = nullptr;       ///< what the footer says while it is chosen; nullptr: "Press: choose"
 };
 
 /// The Settings page: "Home screen" (list / shelf / pads), then the launcher's own rows.

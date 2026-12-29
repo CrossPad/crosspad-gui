@@ -21,6 +21,8 @@ are described in their commits.
   and is told what was chosen; the password is in no copy but its field's, which is wiped when the page closes.
 - `launcher/launcher_download.h`: the page of a running download: how far it is, the check and the slot's writing (which
   nothing cancels), done, or why not with *Try again*.
+- A `LauncherRow` may have a firmware's icon, a heading over it and words of its own in the footer, for a list of
+  apps to get.
 - `components/pad_map.h`: the cells of the MODE map, for any screen that is a picture of the pads. The map looks as before.
 - `cp_battery_symbol()`: the status bar's battery glyph for a charge.
 - `fw_icons`: up to 13 icons held at once (8 before).

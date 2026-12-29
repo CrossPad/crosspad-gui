@@ -1265,6 +1265,30 @@ TEST_CASE("launcher menu: its rows, and the way back through them", "[launcher_h
     CHECK(chosen(r).find(byFinger ? "CrossPad Studio" : "Menu") != std::string::npos);
 }
 
+TEST_CASE("launcher pages: rows with a firmware's icon and headings over their parts", "[launcher_home]")
+{
+    Rig r(2, LauncherView::List, {LauncherOpened::FromFirmware});
+    r.run(300);
+    const int before = r.svc.iconsHeld;
+    {
+        std::vector<LauncherFw> store = firmwares(5);   // gone after the call: the page keeps its own
+        const LauncherRow rows[] = {{"Pong", "1.2.3", nullptr, nullptr, "CrossPad  -  2.1 MB", LauncherSwitch::None, false, &store[2], "From CrossPad", "Press: download"},
+                                    {"Drift", "1.0.0", nullptr, nullptr, nullptr, LauncherSwitch::None, false, &store[3]},
+                                    {"Zed", "0.1.0", nullptr, nullptr, nullptr, LauncherSwitch::None, false, &store[4], "From the community"},
+                                    {"No picture"}};
+        launcher_options_open(r.list[0], rows, std::size(rows));
+    }
+    r.run(500);
+    CHECK(shows(r.screen, "From CrossPad"));
+    CHECK(shows(r.screen, "From the community"));
+    CHECK(shows(r.screen, "Press: download"));
+    r.turn(1);
+    CHECK(shows(r.screen, "Press: choose"));
+    CHECK(shows(r.screen, "CrossPad  -  2.1 MB"));
+    CHECK(r.svc.iconsHeld == before + 3);
+    launcher_page_close();   // ~Rig() sees that none is held at the end
+}
+
 TEST_CASE("launcher home: what is held while a page opens clicks nothing on it", "[launcher_home]")
 {
     const LauncherView view = GENERATE(kList, kShelf, kPads);
