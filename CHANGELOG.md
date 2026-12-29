@@ -6,6 +6,11 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.28.1 — 2026-12-29
+
+- `create_segment_meter()` redraws the segments a tick changed as one area. A loud hit after silence changes more of a
+  tall meter's segments than LVGL keeps areas for (`LV_INV_BUF_SIZE`, 32), and LVGL then redrew the whole screen.
+
 ## 2.28.0 — 2026-12-28
 
 - `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything
