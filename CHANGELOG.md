@@ -6,6 +6,12 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.28.2 — 2026-12-30
+
+- The container of an app is solid to LVGL again: it asked for clipped corners without having any, so the home screen
+  was drawn under every area of every app. A picture on the board takes a quarter less time (an app's own drawing: 28 to
+  21 ms, a fuller one 70 to 51 ms).
+
 ## 2.28.0 — 2026-12-28
 
 - `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything
