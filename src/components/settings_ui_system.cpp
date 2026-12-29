@@ -257,6 +257,14 @@ void settings_detail::cat_build_info(lv_obj_t * parent, lv_group_t * group) {
 // ---- System ----
 
 static void factory_reset_apply() {
+    auto& plat = getGuiPlatform();
+    if (plat.factoryResetErasesAll()) {
+        if (plat.eraseAllAndRestart())
+            ui_toast_show("Erasing, then restarting...", 5000, UI_TOAST_WARNING);
+        else
+            ui_toast_show("Not reset: low on memory. Restart and try again.", 4000, UI_TOAST_ERROR);
+        return;
+    }
     auto * s = CrosspadSettings::getInstance();
     if (!s) return;
     // Reset to defaults by constructing fresh sub-structs
@@ -286,7 +294,6 @@ static void factory_reset_apply() {
     // Re-apply everything that lives in hardware — a reset that only rewrites
     // NVS leaves the device running the old brightness / LEDs / haptics until
     // the next reboot.
-    auto& plat = getGuiPlatform();
     plat.setLcdBrightness(s->LCDbrightness);
     plat.setTouchSensitivity(s->touchSensitivity);
     apply_output_volumes(s);
@@ -324,8 +331,11 @@ static void factory_reset_cb(lv_event_t * e) {
     };
     s_reset_dialog = ui_modal_choice(
         "Factory reset?",
-        "Settings go back to their defaults. USB settings, Motion MIDI and "
-        "the SD card are kept.",
+        getGuiPlatform().factoryResetErasesAll()
+            ? "Erases all settings, saved WiFi networks and the crosspad.app "
+              "link, then restarts. The SD card is kept."
+            : "Settings go back to their defaults. USB settings, Motion MIDI and "
+              "the SD card are kept.",
         buttons, 2, kResetCancel, factory_reset_answer_cb, nullptr, s_group);
 }
 

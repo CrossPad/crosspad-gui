@@ -270,6 +270,16 @@ public:
 #else
     virtual PowerSource getPowerSource() { return {}; }
 #endif
+
+    /// Whether a Settings factory reset erases everything this device has
+    /// saved and restarts it. Then the question says so, and the reset calls
+    /// eraseAllAndRestart() alone; otherwise it puts the settings back to
+    /// their defaults and calls onFactoryReset().
+    virtual bool factoryResetErasesAll() { return false; }
+    /// Erase everything saved on the device and restart it. Called on the
+    /// LVGL thread: start the work elsewhere and return, late enough for a
+    /// toast to be drawn. False = it could not start and nothing was erased.
+    virtual bool eraseAllAndRestart() { return false; }
 };
 
 /// Install the platform implementation (call once at start-up).
