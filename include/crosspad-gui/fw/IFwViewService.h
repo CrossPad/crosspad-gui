@@ -95,6 +95,10 @@ public:
     /// false while no card is in the slot: a view says so instead of showing an
     /// empty library. A platform that cannot tell keeps the default.
     virtual bool cardPresent() { return true; }
+    /// true while cardPresent() is false because the card in the slot answers
+    /// but has no filesystem the platform mounts (exFAT, unformatted): the view
+    /// says to format it instead of calling the slot empty.
+    virtual bool cardUnreadable() { return false; }
 
     virtual void loadStore() = 0;
     virtual void dropStore() = 0;                         ///< no view needs the catalog any more

@@ -45,24 +45,38 @@ float threshold(int i, int n)
     return kArrangeDb[k] + (x - static_cast<float>(k)) * (kArrangeDb[k + 1] - kArrangeDb[k]);
 }
 
-/// Only the segments whose state changed are touched.
+/// Only the segments whose state changed are touched, and they are redrawn as
+/// one area: a hit after silence changes more of them than LVGL keeps areas
+/// for in a frame (LV_INV_BUF_SIZE, 32), and past that it redraws the screen.
 void tick_cb(lv_timer_t* t)
 {
     auto* m = static_cast<SegmentMeter*>(lv_timer_get_user_data(t));
     int16_t peak[2];
     crosspad_gui::vu_take_peaks(peak[0], peak[1]);
+    lv_display_t* disp = lv_obj_get_display(m->seg[0][0]);
+    int low = m->count, high = -1;   // the segments that changed, both columns
+    lv_display_enable_invalidation(disp, false);
     for (int c = 0; c < 2; ++c) {
         m->shown[c] = std::max(static_cast<float>(peak[c]) / kFullScale, m->shown[c] * kFall);
         const float db = m->shown[c] > 0.0f ? 20.0f * std::log10(m->shown[c]) : kSilenceDb;
         uint8_t lit = 0;
         while (lit < m->count && db >= m->db[lit]) ++lit;
         if (lit == m->lit[c]) continue;
-        for (int i = 0; i < m->count; ++i) {
-            const bool on = i < lit, was = i < m->lit[c];
-            if (on != was) lv_obj_set_style_bg_opa(m->seg[c][i], on ? LV_OPA_COVER : LV_OPA_20, 0);
+        const int from = std::min(lit, m->lit[c]), to = std::max(lit, m->lit[c]);
+        for (int i = from; i < to; ++i) {
+            lv_obj_set_style_bg_opa(m->seg[c][i], i < lit ? LV_OPA_COVER : LV_OPA_20, 0);
         }
+        low = std::min(low, from);
+        high = std::max(high, to - 1);
         m->lit[c] = lit;
     }
+    lv_display_enable_invalidation(disp, true);
+    if (high < low) return;
+    lv_area_t top, bottom;
+    lv_obj_get_coords(m->seg[0][high], &top);
+    lv_obj_get_coords(m->seg[1][low], &bottom);
+    const lv_area_t changed = {top.x1, top.y1, bottom.x2, bottom.y2};
+    lv_obj_invalidate_area(lv_obj_get_parent(m->seg[0][0]), &changed);
 }
 
 void delete_cb(lv_event_t* e)

@@ -35,6 +35,7 @@ public:
     crosspad::FwSlotInfo slots[2]{};
     bool scanFails = false;      ///< a scan lands nothing (no card)
     bool card = true;            ///< cardPresent()
+    bool unreadable = false;     ///< cardUnreadable()
     bool iconsValid = false;     ///< every icon request answers with a valid icon
 
     crosspad_gui::FwUpdaterState state = crosspad_gui::FwUpdaterState::Idle;
@@ -70,6 +71,7 @@ public:
     crosspad_gui::FwLibrarySnap* library() override { return open_ && libReady_ ? lib.get() : nullptr; }
     uint32_t libraryGen() override { return open_ ? libGen_ : 0; }
     bool cardPresent() override { return card; }
+    bool cardUnreadable() override { return unreadable; }
     void loadStore() override { if (open_) storeWanted_ = true; }
     void dropStore() override { storeLoaded_ = false; ++storeGen_; }
     const crosspad::FwStore* store() override {

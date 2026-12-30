@@ -6,10 +6,59 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.32.0 — 2026-12-30
+
+- A `LauncherRow` may have a firmware's icon, a heading over it and words of its own in the footer, for a list of
+  apps to get.
+- `launcher_home_choose()`: the encoder on a firmware, for the one just installed.
+- `LauncherDownload::note`: what to know of a firmware before it starts, such as how to come back from it. The page
+  turns a ring while there is no percent.
+
+## 2.31.0 — 2026-12-30
+
+- Requires crosspad-core 2.67: the file explorer asks for memory before it lists a folder, where it caught
+  `std::bad_alloc`. Nothing in crosspad-gui catches any more, so a board can be built without C++ exceptions.
+
+## 2.29.0 — 2026-12-30
+
+- `IFwViewService::cardUnreadable()`: a card that is in the slot and answers but has no filesystem the platform mounts
+  (exFAT, as cards over 32 GB are sold). The Firmware app's page then says "Card not readable: format it as FAT32"
+  where it said "No SD card inserted". A platform that cannot tell keeps the default (false).
+
+## 2.28.4 — 2026-12-30
+
+- Firmware app, Updates: *Update all* asks before its install overwrites the other slot's firmware when that
+  firmware is not on the SD card, as a single *Update* does. *Replace* queues every update, *Keep it* downloads the
+  rest without installing, closing the question queues nothing.
+- Closing *Update all*'s community warning (power button back, leaving the app) queues nothing too; only
+  *Skip them* skips the community builds and goes on.
+
+## 2.28.3 — 2026-12-30
+
+- The container of an app is solid to LVGL again: it asked for clipped corners without having any, so the home screen
+  was drawn under every area of every app. A picture on the board takes a quarter less time (an app's own drawing: 28 to
+  21 ms, a fuller one 70 to 51 ms).
+
+## 2.28.2 — 2026-12-29
+
+- `create_segment_meter()` redraws the segments a tick changed as one area. A loud hit after silence changes more of a
+  tall meter's segments than LVGL keeps areas for (`LV_INV_BUF_SIZE`, 32), and LVGL then redrew the whole screen.
+
+## 2.28.1 — 2026-12-29
+
+- Settings lists: `settings_row_dropdown()` sizes the button to its longest option, never under 90 px, and gives way
+  to the row's label when both do not fit. Every list was 90 px wide: an option over about 8 letters ran under the
+  arrow (`Mixer ROUTE`, `LINE1 (loop)`, `Neon Green`, `Server (advertise)`), and the open list grew to the right from
+  the button's left edge, past the screen (Recording Source: 46 px). The open list is now as wide as its button.
+  The widths Buffer and USB Mode set by hand are gone.
+
+## 2.28.0 — 2026-12-28
+
+- `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything
+  the device has saved and restarts it. The question then says what goes. Without them the reset is as before.
+
 ## 2.27.0 — 2026-12-25
 
-- Requires crosspad-core 2.66: the file explorer asks for memory before it lists a folder, where it caught
-  `std::bad_alloc`. Nothing in crosspad-gui catches any more, so a board can be built without C++ exceptions.
 - `launcher/launcher_home.h`: the home screen of the launcher firmware, as a list (what an unset or unknown setting
   means), a shelf or a map of the pads, with "did not start", the menu, Settings' "Home screen" row and a firmware's
   options over it. The launcher gives the firmwares (`LauncherModel`) and answers `LauncherHooks`; nothing in it reads
@@ -21,8 +70,6 @@ are described in their commits.
   and is told what was chosen; the password is in no copy but its field's, which is wiped when the page closes.
 - `launcher/launcher_download.h`: the page of a running download: how far it is, the check and the slot's writing (which
   nothing cancels), done, or why not with *Try again*.
-- A `LauncherRow` may have a firmware's icon, a heading over it and words of its own in the footer, for a list of
-  apps to get.
 - `components/pad_map.h`: the cells of the MODE map, for any screen that is a picture of the pads. The map looks as before.
 - `cp_battery_symbol()`: the status bar's battery glyph for a charge.
 - `fw_icons`: up to 13 icons held at once (8 before).
@@ -159,6 +206,7 @@ Requires crosspad-core 2.59.0 (`MidiClock::Mode`).
   MIDI In switches on the STM's Midi2ESP route, which is now a switch of its
   own under STM32 Routing ("MIDI -> CrossPad"), so it can be seen and turned
   off again.
+
 ## 2.22.0 — 2026-12-20
 
 Requires crosspad-core 2.58.0.
