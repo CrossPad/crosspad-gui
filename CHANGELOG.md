@@ -6,6 +6,12 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.29.0 — 2026-12-30
+
+- `IFwViewService::cardUnreadable()`: a card that is in the slot and answers but has no filesystem the platform mounts
+  (exFAT, as cards over 32 GB are sold). The Firmware app's page then says "Card not readable: format it as FAT32"
+  where it said "No SD card inserted". A platform that cannot tell keeps the default (false).
+
 ## 2.28.0 — 2026-12-28
 
 - `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything

@@ -115,6 +115,36 @@ lv_obj_t* sd_row(lv_obj_t* root, const char* name) {
     return l ? lv_obj_get_parent(l) : nullptr;
 }
 
+TEST_CASE("fw sd kits: a card that cannot be read is told from an empty slot", "[fw_views]") {
+    FwFixture f;
+    f.svc.card = false;
+    f.svc.unreadable = true;
+    f.svc.setSlot(0, FwSlotState::Confirmed, true, "", "sampler", "v1.1.0");
+    lv_obj_t* list = more_list(f.page);
+
+    fw_sd_kits_build(list, f.group);
+    lv_obj_t* line = find_label(list, "Card not readable: format it as FAT32");
+    REQUIRE(line != nullptr);
+    CHECK(find_label(list, "No SD card inserted") == nullptr);
+    lv_obj_update_layout(list);
+    CHECK(lv_obj_get_width(line) <= 300);   // one line of the 320 px screen
+    f.advance(kTickMs);
+    f.advance(kTickMs);
+    CHECK_FALSE(lv_obj_has_flag(line, LV_OBJ_FLAG_HIDDEN));
+
+    f.svc.unreadable = false;   // the card is pulled: the slot is empty
+    f.advance(kTickMs);
+    f.advance(kTickMs);
+    CHECK(find_label(list, "No SD card inserted") == line);
+
+    f.svc.unreadable = true;   // and one that cannot be read goes back in
+    f.advance(kTickMs);
+    f.advance(kTickMs);
+    CHECK(find_label(list, "Card not readable: format it as FAT32") == line);
+
+    fw_sd_kits_close();
+}
+
 TEST_CASE("fw sd kits: without a card the page says so and still lists the slots", "[fw_views]") {
     FwFixture f;
     f.svc.card = false;
