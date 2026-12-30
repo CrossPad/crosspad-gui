@@ -6,10 +6,18 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
-## 2.28.1 — 2026-12-29
+## 2.28.2 — 2026-12-29
 
 - `create_segment_meter()` redraws the segments a tick changed as one area. A loud hit after silence changes more of a
   tall meter's segments than LVGL keeps areas for (`LV_INV_BUF_SIZE`, 32), and LVGL then redrew the whole screen.
+
+## 2.28.1 — 2026-12-29
+
+- Settings lists: `settings_row_dropdown()` sizes the button to its longest option, never under 90 px, and gives way
+  to the row's label when both do not fit. Every list was 90 px wide: an option over about 8 letters ran under the
+  arrow (`Mixer ROUTE`, `LINE1 (loop)`, `Neon Green`, `Server (advertise)`), and the open list grew to the right from
+  the button's left edge, past the screen (Recording Source: 46 px). The open list is now as wide as its button.
+  The widths Buffer and USB Mode set by hand are gone.
 
 ## 2.28.0 — 2026-12-28
 
