@@ -9,6 +9,7 @@
 #include "crosspad-gui/widgets/footer_button.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad/platform/IFileSystem.hpp"
+#include "crosspad/util/HeapRoom.hpp"
 #include "crosspad-gui/components/ui_toast.h"
 
 #include <vector>
@@ -146,25 +147,33 @@ static void FocusPane(int pane);
 
 /* @p path's entries, hidden ones left out, each named by @p path plus its
  * name: the platform's storagePath() is where the listing is read, never what
- * a row says. Out of memory halfway it is an empty listing, so the directory
- * is closed and nothing unwinds into LVGL. False when it cannot be read. */
+ * a row says. Out of memory halfway it is an empty listing. False when it
+ * cannot be read. */
 static bool ListDirectory(const std::string & path, Listing & out) {
     out.clear();
     out.dir = path;
-    try {
-        return crosspad::getFileSystem().forEach(
-            crosspad_gui::getGuiPlatform().storagePath(path), [&](const char * name, bool isDir) {
-                if (name[0] == '.') return;
-                out.offsets.push_back((uint32_t)out.names.size());
-                out.names.append(name);
-                out.names.push_back('\0');
-                out.folder.push_back(isDir);
-            });
-    } catch (const std::bad_alloc &) {
-        out.clear();
-        out.dir = path;
-        return false;
-    }
+    /* Asked every few names, for what that many of the longest add once every
+     * buffer has doubled: a board has no exception to catch (HeapRoom.hpp). */
+    constexpr size_t kStep = 16;
+    constexpr size_t kLongestName = 256;
+    bool room = true;
+    const bool read = crosspad::getFileSystem().forEach(
+        crosspad_gui::getGuiPlatform().storagePath(path), [&](const char * name, bool isDir) {
+            if (!room || name[0] == '.') return;
+            if (out.size() % kStep == 0 &&
+                !crosspad::heapHasRoom(2 * (out.names.size() + sizeof(uint32_t) * out.size() + kStep * kLongestName))) {
+                room = false;
+                return;
+            }
+            out.offsets.push_back((uint32_t)out.names.size());
+            out.names.append(name);
+            out.names.push_back('\0');
+            out.folder.push_back(isDir);
+        });
+    if (room) return read;
+    out.clear();
+    out.dir = path;
+    return false;
 }
 
 /* A row is not cheap -- seven widgets, their styles, an entry in the encoder
