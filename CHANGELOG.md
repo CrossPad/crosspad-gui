@@ -6,6 +6,12 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.28.4 — 2026-12-30
+
+- Firmware app, Updates: *Update all* asks before its install overwrites the other slot's firmware when that
+  firmware is not on the SD card, as a single *Update* does. *Replace* queues every update, *Keep it* downloads the
+  rest without installing, closing the question queues nothing.
+
 ## 2.28.0 — 2026-12-28
 
 - `IGuiPlatform::factoryResetErasesAll()` / `eraseAllAndRestart()`: a platform whose Factory Reset erases everything

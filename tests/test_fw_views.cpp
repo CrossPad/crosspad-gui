@@ -5,8 +5,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "crosspad-gui/app/App.hpp"
+#include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/ui_tile_grid.h"
 #include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/fw/fw_actions.h"
@@ -575,6 +577,128 @@ TEST_CASE("fw updates: Update all downloads every kit, then installs and runs th
     CHECK(f.svc.flows[0] == "switch");
     CHECK_FALSE(fw_actions_update_all_running());
     fw_updates_view_close();
+}
+
+/// Updates with doom, sampler and the running pong to update; slot B holds daw,
+/// which is in no package on the card.
+struct UpdateAllFixture : FwFixture {
+    static constexpr const char* kLost = "Slot B holds daw v0.9.0, which is not on the SD card: it will be gone.";
+
+    explicit UpdateAllFixture(FwTier tier = FwTier::Official) {
+        const char* kits[] = {"sampler", "doom", "pong"};
+        for (const char* id : kits) {
+            const FwTier t = std::strcmp(id, "pong") == 0 ? tier : FwTier::Official;
+            auto& k = svc.addStoreKit(id, id, t);
+            svc.addStoreVersion(k, "1.0.0", FwChannel::Stable, t);
+            svc.addStoreVersion(k, "1.1.0", FwChannel::Stable, t);
+            svc.addPackage(id, "1.0.0", id);
+        }
+        svc.setSlot(0, FwSlotState::Confirmed, true, "pong-1.0.0", "pong", "v1.0.0");
+        svc.setSlot(1, FwSlotState::Confirmed, false, "", "daw", "v0.9.0");
+        fw_updates_view_build(page, group);
+        fw_updates_view_shown();
+        tick(fw_updates_view_refresh);
+        tick(fw_updates_view_refresh);
+    }
+    ~UpdateAllFixture() { fw_updates_view_close(); }
+
+    void updateAll() {
+        lv_obj_t* all = find_label(page, "Update all");
+        REQUIRE(all != nullptr);
+        lv_obj_send_event(lv_obj_get_parent(all), LV_EVENT_CLICKED, nullptr);
+    }
+    /// A dialog's button labelled `text`; the page's own buttons are not on the overlay layer.
+    void press(const char* text) {
+        lv_obj_t* b = card_button(text);
+        REQUIRE(b != nullptr);
+        lv_obj_send_event(b, LV_EVENT_CLICKED, nullptr);
+        advance(1);
+    }
+    bool asked() { return find_label(crosspad_gui::getOverlayParent(), kLost, true) != nullptr; }
+    /// Ends every job the batch starts, one at a time.
+    void runJobs() {
+        for (size_t job = 0; job < svc.downloads.size(); ++job) {
+            const std::string d = svc.downloads[job];
+            svc.busy = true;
+            tick(fw_updates_view_refresh);
+            svc.busy = false;
+            svc.targetKit = d.substr(0, d.find('@'));
+            svc.target = "1.1.0";
+            svc.state = d.find("+install") != std::string::npos ? crosspad_gui::FwUpdaterState::ReadyToRestart
+                                                                : crosspad_gui::FwUpdaterState::Idle;
+            tick(fw_updates_view_refresh);
+        }
+        advance(1);
+    }
+};
+
+TEST_CASE("fw updates: Update all asks before the other slot's only copy is overwritten", "[fw_views]") {
+    UpdateAllFixture f;
+    f.updateAll();
+    REQUIRE(f.asked());
+    f.tick(fw_updates_view_refresh);   // nothing starts behind the question
+    CHECK(f.svc.downloads.empty());
+
+    SECTION("Replace queues every update") {
+        f.press("Replace");
+        f.runJobs();
+        CHECK(f.svc.downloads == std::vector<std::string>{"doom@1.1.0", "sampler@1.1.0", "pong@1.1.0+install"});
+        CHECK(f.svc.flows == std::vector<std::string>{"switch"});
+    }
+    SECTION("Keep it leaves out the install and downloads the rest") {
+        f.press("Keep it");
+        f.runJobs();
+        CHECK(f.svc.downloads == std::vector<std::string>{"doom@1.1.0", "sampler@1.1.0"});
+        CHECK(f.svc.flows.empty());
+    }
+    SECTION("the power button's back queues nothing") {
+        crosspad_gui::powerBack();
+        f.advance(1);
+        f.tick(fw_updates_view_refresh);
+        CHECK_FALSE(f.asked());
+        CHECK(f.svc.downloads.empty());
+        CHECK_FALSE(fw_actions_update_all_running());
+    }
+    SECTION("closing the app queues nothing and leaves no dialog") {
+        fw_actions_forget();
+        f.advance(1);
+        f.tick(fw_updates_view_refresh);
+        CHECK_FALSE(f.asked());
+        CHECK_FALSE(crosspad_gui::ui_back_has_overlay());
+        CHECK(f.svc.downloads.empty());
+        CHECK_FALSE(fw_actions_update_all_running());
+    }
+    SECTION("closing the app after the answer still queues nothing") {
+        lv_obj_send_event(card_button("Replace"), LV_EVENT_CLICKED, nullptr);
+        fw_actions_forget();
+        f.advance(1);
+        f.tick(fw_updates_view_refresh);
+        CHECK(f.svc.downloads.empty());
+        CHECK_FALSE(fw_actions_update_all_running());
+    }
+}
+
+TEST_CASE("fw updates: Update all asks about the slot after the community warning", "[fw_views]") {
+    UpdateAllFixture f(FwTier::Community);   // the running kit's update
+    f.updateAll();
+    CHECK_FALSE(f.asked());
+
+    SECTION("accepted, the slot is asked about next") {
+        lv_obj_t* yes = card_button("Update all");
+        REQUIRE(yes != nullptr);
+        lv_obj_send_event(yes, LV_EVENT_CLICKED, nullptr);
+        fw_updates_view_refresh();   // between the two questions nothing starts
+        CHECK(f.svc.downloads.empty());
+        f.advance(1);
+        REQUIRE(f.asked());
+        f.press("Replace");
+        CHECK(f.svc.downloads == std::vector<std::string>{"doom@1.1.0"});
+    }
+    SECTION("skipped, nothing would be lost and nothing more is asked") {
+        f.press("Skip them");
+        CHECK_FALSE(f.asked());
+        CHECK(f.svc.downloads == std::vector<std::string>{"doom@1.1.0"});
+    }
 }
 
 TEST_CASE("fw updates: up to date, no catalog, and network mode", "[fw_views]") {

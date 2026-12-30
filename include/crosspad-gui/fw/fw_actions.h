@@ -14,7 +14,8 @@
  *        the warnings that exist for one target (an unverifiable image, an
  *        older pad-controller protocol, a bootloader without rollback). An
  *        Install runs the new version as soon as it is in the other slot.
- *        Update all queues every update. LVGL thread only.
+ *        Update all asks the replace question once for the whole batch.
+ *        LVGL thread only.
  */
 
 struct FwTarget {
@@ -40,7 +41,9 @@ struct FwUpdateAllItem {
 
 /** Every update, one after the other: downloads first, the install last (its
  *  restart ends the batch). Community builds not accepted before are asked
- *  about once for the whole batch. Lives while the host does. */
+ *  about once for the whole batch; so is an install that would overwrite a slot
+ *  whose firmware is not on the card (keeping it leaves the install out, closing
+ *  the question drops the batch). Lives while the host does. */
 void fw_actions_update_all(const FwUpdateAllItem *items, size_t n, crosspad_gui::FwNetTab tab, lv_group_t *group);
 
 /** Update all has updates left to start or running. */
