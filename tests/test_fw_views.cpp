@@ -694,6 +694,23 @@ TEST_CASE("fw updates: Update all asks about the slot after the community warnin
         f.press("Replace");
         CHECK(f.svc.downloads == std::vector<std::string>{"doom@1.1.0"});
     }
+    SECTION("the power button's back queues nothing") {
+        crosspad_gui::powerBack();
+        f.advance(1);
+        f.tick(fw_updates_view_refresh);
+        CHECK_FALSE(f.asked());
+        CHECK_FALSE(crosspad_gui::ui_back_has_overlay());
+        CHECK(f.svc.downloads.empty());
+        CHECK_FALSE(fw_actions_update_all_running());
+    }
+    SECTION("closing the app queues nothing and leaves no dialog") {
+        fw_actions_forget();
+        f.advance(1);
+        f.tick(fw_updates_view_refresh);
+        CHECK_FALSE(crosspad_gui::ui_back_has_overlay());
+        CHECK(f.svc.downloads.empty());
+        CHECK_FALSE(fw_actions_update_all_running());
+    }
     SECTION("skipped, nothing would be lost and nothing more is asked") {
         f.press("Skip them");
         CHECK_FALSE(f.asked());

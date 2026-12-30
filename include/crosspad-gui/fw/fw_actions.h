@@ -42,8 +42,8 @@ struct FwUpdateAllItem {
 /** Every update, one after the other: downloads first, the install last (its
  *  restart ends the batch). Community builds not accepted before are asked
  *  about once for the whole batch; so is an install that would overwrite a slot
- *  whose firmware is not on the card (keeping it leaves the install out, closing
- *  the question drops the batch). Lives while the host does. */
+ *  whose firmware is not on the card (keeping it leaves the install out). Closing
+ *  either question drops the batch. Lives while the host does. */
 void fw_actions_update_all(const FwUpdateAllItem *items, size_t n, crosspad_gui::FwNetTab tab, lv_group_t *group);
 
 /** Update all has updates left to start or running. */

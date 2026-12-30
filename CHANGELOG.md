@@ -11,6 +11,8 @@ are described in their commits.
 - Firmware app, Updates: *Update all* asks before its install overwrites the other slot's firmware when that
   firmware is not on the SD card, as a single *Update* does. *Replace* queues every update, *Keep it* downloads the
   rest without installing, closing the question queues nothing.
+- Closing *Update all*'s community warning (power button back, leaving the app) queues nothing too; only
+  *Skip them* skips the community builds and goes on.
 
 ## 2.28.0 — 2026-12-28
 

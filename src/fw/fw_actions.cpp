@@ -468,9 +468,14 @@ static void queue_ask_replace_async(void* user) {
     if (still_asked(user)) queue_ask_replace();
 }
 
-static void queue_community_cb(bool yes, void*) {
+/* Buttons: 0 update all, 1 skip the community ones; -1 as in queue_replace_cb(). */
+static void queue_community_cb(int index, void*) {
     s_dialog = nullptr;
-    if (!yes) drop_community_from_queue();
+    if (index < 0) {
+        s_queue.count = 0;
+        return;
+    }
+    if (index == 1) drop_community_from_queue();
     if (s_queue.count > 0 && queue_loses_other()) lv_async_call(queue_ask_replace_async, queued(0));
     else queue_go();
 }
@@ -503,7 +508,12 @@ void fw_actions_update_all(const FwUpdateAllItem* items, size_t n, FwNetTab tab,
                  "%u of these updates %s community firmware. CrossPad CI built it from community code; the "
                  "CrossPad team has not tested it. Update %s too?",
                  community, community == 1 ? "is" : "are", community == 1 ? "it" : "them");
-        ask("Community firmware", s_message, "Update all", "Skip them", queue_community_cb, nullptr, live(group));
+        static const ui_modal_button_t buttons[] = {
+            {"Update all", UI_MODAL_BUTTON_PRIMARY},
+            {"Skip them", UI_MODAL_BUTTON_NORMAL},
+        };
+        s_dialog = ui_modal_choice("Community firmware", s_message, buttons, 2, 0, queue_community_cb, nullptr,
+                                   live(group));
         return;
     }
     if (queue_loses_other()) {
