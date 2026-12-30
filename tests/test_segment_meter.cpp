@@ -108,6 +108,64 @@ TEST_CASE("segment meter: the loudest since the last tick, then the fall", "[seg
     CHECK(lit(well, 1, kArrangeSegments) == 0);
 }
 
+/* LVGL keeps 32 changed areas a frame and redraws the whole screen for one
+ * more. A tall well has more segments than that. */
+TEST_CASE("segment meter: a tick asks for one redraw, around the segments it changed", "[segment_meter]")
+{
+    guitest::GuiFixture f;
+    drain_peaks();
+    constexpr int32_t kSamplerHeight = 108;
+    lv_obj_t* well = crosspad_gui::create_segment_meter(f.screen, kSamplerHeight);
+    REQUIRE(well);
+    const int n = static_cast<int>(lv_obj_get_child_count(well)) / 2;
+    REQUIRE(2 * n > 32);
+    f.advance(kTickMs);
+    lv_refr_now(nullptr);
+
+    struct Seen { int count; lv_area_t last; } seen = {};
+    lv_display_t* disp = lv_display_get_default();
+    const lv_event_cb_t count = [](lv_event_t* e) {
+        const lv_area_t* a = static_cast<const lv_area_t*>(lv_event_get_param(e));
+        if (a->x1 == 0 && a->x2 == 0) return;   // the renderer rounding its rows, not a change
+        auto* s = static_cast<Seen*>(lv_event_get_user_data(e));
+        ++s->count;
+        s->last = *a;
+    };
+    lv_display_add_event_cb(disp, count, LV_EVENT_INVALIDATE_AREA, &seen);
+    const auto covers = [&](int c, int i) {
+        lv_area_t a;
+        lv_obj_get_coords(segment(well, c, i, n), &a);
+        return a.x1 >= seen.last.x1 && a.x2 <= seen.last.x2 && a.y1 >= seen.last.y1 && a.y2 <= seen.last.y2;
+    };
+
+    crosspad_gui::vu_set_levels(kFullScale, kFullScale);
+    f.advance(kTickMs);
+    REQUIRE(lit(well, 0, n) == n);
+    CHECK(seen.count == 1);
+    for (int c = 0; c < 2; ++c) {
+        CHECK(covers(c, 0));
+        CHECK(covers(c, n - 1));
+    }
+
+    // One column a little lower: only the part that went dark.
+    seen = {};
+    crosspad_gui::vu_set_levels(0, kFullScale);
+    f.advance(kTickMs);
+    const int left = lit(well, 0, n);
+    REQUIRE(left < n);
+    CHECK(seen.count == 1);
+    CHECK(covers(0, left));
+    CHECK_FALSE(covers(0, left - 1));
+
+    // Nothing changed: nothing to redraw.
+    for (int t = 0; t < 60; ++t) f.advance(kTickMs);
+    seen = {};
+    f.advance(kTickMs);
+    CHECK(seen.count == 0);
+
+    lv_display_remove_event_cb_with_user_data(disp, count, &seen);
+}
+
 TEST_CASE("segment meter: its timer goes with the well", "[segment_meter]")
 {
     guitest::GuiFixture f;

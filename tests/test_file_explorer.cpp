@@ -5,6 +5,7 @@
 #include "crosspad-gui/styles/styles.h"
 #include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad/platform/PosixFileSystem.hpp"
+#include "crosspad/util/HeapRoom.hpp"
 #include "gui_test_platform.h"
 
 #include <cstdio>
@@ -184,6 +185,34 @@ TEST_CASE("file explorer: a big folder is listed by name, forty rows a page", "[
     settle(f);
     CHECK(row_text(left, 2) == "rec_040.wav");
 
+    lv_obj_delete(explorer);
+    f.advance(10);
+}
+
+TEST_CASE("file explorer: a folder too big for the memory left is an empty one", "[file_explorer]") {
+    guitest::GuiFixture f;
+    initStyles();
+    BigFolderFs card;
+    card.dir = "/card/crosspad/recordings";
+    card.prefix = "rec_";
+    card.ext = ".wav";
+    card.count = 100;
+    crosspad::getPlatformServices().setFileSystem(&card);
+    f.gui.storageRoot = "/card";
+
+    /* Room for the first names, not for the thirty-third: the listing stops
+     * halfway, and half a folder must not pass for all of it. */
+    static int asked;
+    asked = 0;
+    crosspad::heapRoomForTest() = [](size_t) { return ++asked <= 2; };
+    lv_obj_t* explorer = lv_CreateFileExplorer(f.screen, FILTER_AUDIO, "/crosspad/recordings", on_load);
+    settle(f);
+    crosspad::heapRoomForTest() = nullptr;
+    CHECK(asked > 2);
+    REQUIRE(explorer);
+    for (lv_obj_t* pane : panes(explorer)) {
+        for (uint32_t i = 0; i < lv_obj_get_child_count(pane); ++i) CHECK(row_text(pane, i).rfind("rec_", 0) != 0);
+    }
     lv_obj_delete(explorer);
     f.advance(10);
 }

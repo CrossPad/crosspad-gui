@@ -76,6 +76,7 @@ struct UpdateQueue {
     uint8_t next;
     uint8_t done;
     uint8_t failed;
+    bool asking;   // a question about the batch is still to be answered: nothing starts
     char lastError[kFwuErrorMax];
     QueueItem items[crosspad::kFwCatalogKits];
 };
@@ -416,11 +417,67 @@ static void drop_community_from_queue(void) {
     s_queue.count = n;
 }
 
-static void queue_community_cb(bool yes, void*) {
+static bool queue_loses_other(void) {
+    for (uint8_t i = 0; i < s_queue.count; ++i)
+        if (s_queue.items[i].install && replace_loses_other(s_queue.items[i].kit)) return true;
+    return false;
+}
+
+static void drop_installs_from_queue(void) {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < s_queue.count; ++i)
+        if (!s_queue.items[i].install) s_queue.items[n++] = s_queue.items[i];
+    s_queue.count = n;
+}
+
+static void queue_go(void) {
+    s_queue.asking = false;
+    if (s_queue.count > 0) queue_start_next();
+}
+
+/* From the next LVGL cycle, as download_and_install_async(). */
+static void queue_go_async(void* user) {
+    if (still_asked(user)) queue_go();
+}
+
+/* Buttons: 0 replace, 1 keep; -1 the dialog was closed, which drops the batch. */
+static void queue_replace_cb(int index, void*) {
     s_dialog = nullptr;
-    if (!yes) drop_community_from_queue();
-    if (s_queue.count == 0) return;
-    queue_start_next();
+    if (index < 0) {
+        s_queue.count = 0;
+        return;
+    }
+    if (index == 1) drop_installs_from_queue();
+    lv_async_call(queue_go_async, queued(0));
+}
+
+/* Asked once for the whole batch, before anything starts. A choice, not a
+ * confirm: "Keep it" goes on with the downloads, closing the dialog does not. */
+static void queue_ask_replace(void) {
+    static const ui_modal_button_t buttons[] = {
+        {"Replace", UI_MODAL_BUTTON_PRIMARY},
+        {"Keep it", UI_MODAL_BUTTON_NORMAL},
+    };
+    s_message[0] = '\0';
+    replace_note(0);
+    s_dialog = ui_modal_choice("Replace the other firmware?", s_message, buttons, 2, 0, queue_replace_cb, nullptr,
+                               live(s_group));
+}
+
+static void queue_ask_replace_async(void* user) {
+    if (still_asked(user)) queue_ask_replace();
+}
+
+/* Buttons: 0 update all, 1 skip the community ones; -1 as in queue_replace_cb(). */
+static void queue_community_cb(int index, void*) {
+    s_dialog = nullptr;
+    if (index < 0) {
+        s_queue.count = 0;
+        return;
+    }
+    if (index == 1) drop_community_from_queue();
+    if (s_queue.count > 0 && queue_loses_other()) lv_async_call(queue_ask_replace_async, queued(0));
+    else queue_go();
 }
 
 void fw_actions_update_all(const FwUpdateAllItem* items, size_t n, FwNetTab tab, lv_group_t* group) {
@@ -446,11 +503,22 @@ void fw_actions_update_all(const FwUpdateAllItem* items, size_t n, FwNetTab tab,
     }
     if (s_queue.count == 0) return;
     if (community > 0) {
+        s_queue.asking = true;
         snprintf(s_message, sizeof s_message,
                  "%u of these updates %s community firmware. CrossPad CI built it from community code; the "
                  "CrossPad team has not tested it. Update %s too?",
                  community, community == 1 ? "is" : "are", community == 1 ? "it" : "them");
-        ask("Community firmware", s_message, "Update all", "Skip them", queue_community_cb, nullptr, live(group));
+        static const ui_modal_button_t buttons[] = {
+            {"Update all", UI_MODAL_BUTTON_PRIMARY},
+            {"Skip them", UI_MODAL_BUTTON_NORMAL},
+        };
+        s_dialog = ui_modal_choice("Community firmware", s_message, buttons, 2, 0, queue_community_cb, nullptr,
+                                   live(group));
+        return;
+    }
+    if (queue_loses_other()) {
+        s_queue.asking = true;
+        queue_ask_replace();
         return;
     }
     queue_start_next();
@@ -464,7 +532,7 @@ bool fw_actions_update_all_running(void) { return s_queue.count > 0; }
 void fw_actions_tick(void) {
     if (s_dialog) return;   // asked once the user has answered ours
     if (s_pending.kind == Pending::None) {
-        if (s_queue.count > 0 && s_queue.next < s_queue.count && !fwViewService().updaterBusy()) queue_start_next();
+        if (!s_queue.asking && s_queue.next < s_queue.count && !fwViewService().updaterBusy()) queue_start_next();
         return;
     }
     if (fwViewService().updaterBusy()) return;
