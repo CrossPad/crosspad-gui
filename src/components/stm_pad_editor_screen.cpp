@@ -412,7 +412,7 @@ lv_obj_t* stm_pad_editor_create(lv_obj_t* parent) {
     lv_chart_set_axis_range(s_chart, LV_CHART_AXIS_PRIMARY_Y, 0, 127);
     s_curveSer = lv_chart_add_series(s_chart, lv_palette_main(LV_PALETTE_CYAN), LV_CHART_AXIS_PRIMARY_Y);
     s_markSer  = lv_chart_add_series(s_chart, lv_palette_main(LV_PALETTE_RED),  LV_CHART_AXIS_PRIMARY_Y);
-    lv_obj_set_style_size(s_chart, 6, 6, LV_PART_INDICATOR);
+    lv_obj_set_style_size(s_chart, CP_S(6), CP_S(6), LV_PART_INDICATOR);
 
     // Crosshair tracking current pressure on the curve.
     s_liveCursor = lv_chart_add_cursor(s_chart, lv_palette_main(LV_PALETTE_AMBER),
