@@ -60,7 +60,6 @@ MainScreenResult build_main_screen(
     lv_obj_set_style_bg_opa(app_c, LV_OPA_COVER, 0);
     lv_obj_remove_flag(app_c, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(app_c, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_set_style_clip_corner(app_c, true, 0);
     lv_obj_update_layout(app_c);
     result.app_container = app_c;
 
