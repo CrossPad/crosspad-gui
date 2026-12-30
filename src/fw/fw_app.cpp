@@ -158,7 +158,7 @@ lv_obj_t * fw_app_create(lv_obj_t * parent, App * a, const FwAppHooks & hooks) {
 
     s_group = nav_group_open();
     s_tabs = lv_tabview_create(container);
-    lv_tabview_set_tab_bar_size(s_tabs, kTabBarH);
+    lv_tabview_set_tab_bar_size(s_tabs, CP_S(kTabBarH));
     lv_obj_set_size(s_tabs, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s_tabs, kFwBg, 0);
     // Tabs change by the tab bar only: a swipe would show a page that is not built yet.

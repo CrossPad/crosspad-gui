@@ -6,6 +6,11 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.31.1 — 2026-12-30
+
+- Firmware app: the Store / Updates tab bar has its height at every UI scale; above 1 it was cut to a strip.
+  The pad curve editor's marker follows the scale too. Nothing changes on the board.
+
 ## 2.31.0 — 2026-12-30
 
 - Requires crosspad-core 2.67: the file explorer asks for memory before it lists a folder, where it caught
