@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "crosspad-gui/components/status_bar.h"
+#include "crosspad-gui/components/sound_panel.h"
 #include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/kit_loader.h"
 #include "crosspad-gui/components/ui_wifi_bars.h"
@@ -34,7 +35,7 @@
 using namespace crosspad;
 
 // Maximum drawer height = parent content height minus the row it hangs from (cap so it doesn't exceed screen)
-#define LV_DRAWER_MAX_HEIGHT (int32_t)(cp_unscale(lv_obj_get_content_height(lv_obj_get_parent(drawer_anchor()))) - cp_unscale(lv_obj_get_height(drawer_anchor())))
+#define LV_DRAWER_MAX_HEIGHT (int32_t)(cp_unscale(lv_obj_get_content_height(lv_obj_get_parent(drawer_anchor()))) - (anchor_shown() ? cp_unscale(lv_obj_get_height(drawer_anchor())) : 0))
 
 using crosspad_gui::platformSettings;
 using crosspad_gui::platformStatus;
@@ -63,6 +64,9 @@ static void (*s_arrow_handler)() = NULL;
  * page of two and may be scrolled off screen when the drawer opens. */
 static lv_obj_t * s_drawer_anchor = NULL;
 static lv_obj_t * drawer_anchor() { return s_drawer_anchor ? s_drawer_anchor : status_c; }
+/* A kit without a top bar keeps the status bar, hidden: the drawer then comes
+ * down from the screen's own edge. */
+static bool anchor_shown() { return !lv_obj_has_flag(drawer_anchor(), LV_OBJ_FLAG_HIDDEN); }
 
 // subjects
 static lv_subject_t s_loading;
@@ -178,6 +182,7 @@ static void drawer_close();
 static void drawer_open_end_cb(lv_anim_t * a);
 static void drawer_open_button_anim_end_cb(lv_anim_t * a);
 static void drawer_close_end_cb(lv_anim_t * a);
+static void sound_panel_pages_gone();
 
 static lv_obj_t * lv_CreateStatusBarTop(lv_obj_t * parent);
 static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont);
@@ -765,7 +770,8 @@ static void drawer_open() {
     lv_obj_set_height(s_drawer_overlay, 0);
 
     // Position directly below the bar's row (relative alignment)
-    lv_obj_align_to(s_drawer_overlay, anchor, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 0);
+    if (anchor_shown()) lv_obj_align_to(s_drawer_overlay, anchor, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 0);
+    else lv_obj_set_pos(s_drawer_overlay, 0, 0);
 
     // Ensure drawn on top of siblings
     lv_obj_move_to_index(s_drawer_overlay, -1);
@@ -848,6 +854,7 @@ static void drawer_close() {
 
 static void drawer_close_end_cb(lv_anim_t * a) {
     quickSettingsPanelVisible = false;
+    sound_panel_pages_gone();
     if (t_ramUpdate) {
         lv_timer_delete(t_ramUpdate);
         t_ramUpdate = NULL;
@@ -950,6 +957,7 @@ lv_obj_t * lv_CreateStatusBar(lv_obj_t * parent) {
     openButton = NULL;
     closeButton = NULL;
     s_drawer_anchor = NULL;
+    sound_panel_pages_gone();
     /* The drawer is not in that tree: it lives on the overlay layer, and an
      * open one would outlive the bar it hangs from. */
     if (s_drawer_overlay && lv_obj_is_valid(s_drawer_overlay)) lv_obj_delete(s_drawer_overlay);
@@ -1309,7 +1317,7 @@ static lv_obj_t * lv_create_my_slider(lv_obj_t * parent, const char * icon, cons
 
     lv_obj_t * slider = lv_slider_create(row);
     lv_obj_remove_style_all(slider);
-    lv_obj_set_height(slider, CP_S(6));
+    lv_obj_set_height(slider, CP_S(8));
     lv_obj_set_flex_grow(slider, 1);
     lv_slider_set_range(slider, min, max);
 
@@ -1454,6 +1462,83 @@ static void initSliderStyle() {
 static constexpr int kDrawerMaxOutputs = 4;
 static uint8_t s_drawer_levels[kDrawerMaxOutputs];
 
+/* With a sound panel (ISoundPanel) the drawer has three pages between its edge
+ * and its footer, and the footer has their tabs where the memory figures were. */
+static constexpr int32_t kTabsH = 34;
+static lv_obj_t * s_page_body = NULL;
+static lv_obj_t * s_tabs[3] = {};
+static crosspad_gui::PanelTab s_tab = crosspad_gui::PanelTab::Sound;
+static lv_timer_t * t_rec_tab = NULL;
+
+static void build_sound_rows(lv_obj_t * cont, int32_t room);
+static void show_tab(crosspad_gui::PanelTab tab);
+
+static void sound_panel_pages_gone() {
+    crosspad_gui::sound_panel_close_page();
+    if (t_rec_tab) { lv_timer_delete(t_rec_tab); t_rec_tab = NULL; }
+    s_page_body = NULL;
+    for (auto & t : s_tabs) t = NULL;
+}
+
+static void paint_tabs() {
+    for (int i = 0; i < 3; i++) {
+        const bool on = i == (int)s_tab;
+        lv_obj_set_style_bg_color(s_tabs[i], on ? CROSSPAD_THEME_PRIMARY : lv_color_make(45, 45, 45), 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(s_tabs[i], 0), on ? lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY)
+                                    : i == 2 ? lv_color_hex(0xFF8080) : lv_color_white(), 0);
+    }
+}
+
+static void rec_tab_timer_cb(lv_timer_t *) {
+    char t[24];
+    crosspad_gui::sound_panel_rec_text(t, sizeof(t));
+    lv_obj_t * l = lv_obj_get_child(s_tabs[2], 0);
+    if (strcmp(lv_label_get_text(l), t) != 0) lv_label_set_text(l, t);
+}
+
+static int32_t page_height() { return LV_DRAWER_MAX_HEIGHT - kTabsH - 2 * 4 - 2; }
+
+static void show_tab(crosspad_gui::PanelTab tab) {
+    crosspad_gui::sound_panel_close_page();
+    s_tab = tab;
+    if (s_drawer_group) lv_group_remove_all_objs(s_drawer_group);
+    lv_obj_clean(s_page_body);
+    if (tab == crosspad_gui::PanelTab::Sound) build_sound_rows(s_page_body, page_height());
+    else crosspad_gui::sound_panel_open_page(s_page_body, s_drawer_group, tab, page_height());
+    if (s_drawer_group) {
+        for (lv_obj_t * t : s_tabs) lv_group_add_obj(s_drawer_group, t);
+        lv_group_add_obj(s_drawer_group, closeButton);
+    }
+    paint_tabs();
+}
+
+static void tab_event_cb(lv_event_t * e) {
+    const auto tab = (crosspad_gui::PanelTab)(uintptr_t)lv_event_get_user_data(e);
+    if (tab != s_tab) show_tab(tab);
+    if (s_drawer_group) lv_group_focus_obj(s_tabs[(int)tab]);
+}
+
+static void create_tabs(lv_obj_t * footer) {
+    static const char * const kNames[] = {"SOUND", "USB", "REC"};
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t * t = lv_button_create(footer);
+        lv_obj_remove_style_all(t);
+        lv_obj_set_size(t, CP_S(10), CP_S(kTabsH - 4));
+        lv_obj_set_flex_grow(t, 1);
+        lv_obj_set_style_radius(t, CP_S(8), 0);
+        lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+        lv_obj_t * l = lv_label_create(t);
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+        lv_label_set_text(l, kNames[i]);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(t, tab_event_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+        crosspad_gui::nav_focus_ring(t);
+        s_tabs[i] = t;
+    }
+    t_rec_tab = lv_timer_create(rec_tab_timer_cb, 250, NULL);
+    rec_tab_timer_cb(NULL);
+}
+
 static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
     lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(cont, 0, 0);
@@ -1466,6 +1551,71 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
      * them without aiming. */
     s_drawer_group = crosspad_gui::nav_group_open();
 
+    const bool tabs = crosspad_gui::sound_panel_available();
+    if (tabs) {
+        /* On the outputs, as ever; on the take while one is being made. */
+        s_tab = crosspad_gui::sound_panel_recording() ? crosspad_gui::PanelTab::Rec : crosspad_gui::PanelTab::Sound;
+        lv_obj_set_style_pad_ver(cont, CP_S(4), 0);
+        s_page_body = lv_obj_create(cont);
+        lv_obj_remove_style_all(s_page_body);
+        lv_obj_set_size(s_page_body, LV_PCT(100), CP_S(page_height()));
+        lv_obj_set_flex_flow(s_page_body, LV_FLEX_FLOW_COLUMN);
+        lv_obj_remove_flag(s_page_body, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(s_page_body, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    } else {
+        build_sound_rows(cont, LV_DRAWER_MAX_HEIGHT - 30 - 2 * 6 - 2);
+    }
+    /* The tabs, or memory small and dim, and the way back up. */
+    lv_obj_t * footer = lv_obj_create(cont);
+    lv_obj_remove_style_all(footer);
+    lv_obj_set_size(footer, LV_PCT(100), CP_S(tabs ? kTabsH : 30));
+    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(footer, CP_S(tabs ? 6 : 14), 0);
+    lv_obj_remove_flag(footer, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(footer, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // the close button's ring
+
+    if (tabs) {
+        create_tabs(footer);
+    } else {
+        lv_obj_t * ram = lv_label_create(footer);
+        lv_obj_t * psRam = lv_label_create(footer);
+        for (lv_obj_t * l : {ram, psRam}) {
+            lv_obj_set_style_text_font(l, &lv_font_montserrat_10, 0);
+            lv_obj_set_style_text_color(l, kDrawerDim, 0);
+        }
+        lv_label_bind_text(ram, &s_ramUsage, "RAM %d%%");
+        lv_label_bind_text(psRam, &s_psRamUsage, "PSRAM %d%%");
+        lv_obj_set_flex_grow(psRam, 1);
+
+        t_ramUpdate = lv_timer_create(check_ram_timer_cb, 1000, NULL);
+    }
+
+    closeButton = lv_button_create(footer);
+    lv_obj_remove_style_all(closeButton);
+    lv_obj_set_size(closeButton, CP_S(44), CP_S(tabs ? kTabsH - 4 : 24));
+    lv_obj_set_style_radius(closeButton, CP_S(8), 0);
+    lv_obj_set_style_bg_color(closeButton, lv_color_make(45, 45, 45), 0);
+    lv_obj_set_style_bg_opa(closeButton, LV_OPA_COVER, 0);
+    lv_obj_t * img_close = create_drawer_chevron(closeButton, false, CROSSPAD_THEME_PRIMARY);
+    lv_obj_set_style_image_recolor(img_close, CROSSPAD_THEME_PRIMARY, 0);
+    lv_obj_set_style_image_recolor_opa(img_close, LV_OPA_COVER, 0);
+    lv_obj_center(img_close);
+    lv_obj_add_event_cb(closeButton, drawer_close_event_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_flag(closeButton, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_ext_click_area(closeButton, CP_S(20));
+    lv_obj_set_style_outline_color(closeButton, lv_color_white(), LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(closeButton, CP_S(2), LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_pad(closeButton, CP_S(2), LV_STATE_FOCUSED);
+
+    if (tabs) show_tab(s_tab);
+    if (s_drawer_group) {
+        if (!tabs) lv_group_add_obj(s_drawer_group, closeButton);
+        lv_group_focus_obj(lv_group_get_obj_by_index(s_drawer_group, 0));
+    }
+}
+
+static void build_sound_rows(lv_obj_t * cont, const int32_t room) {
     /* The outputs, by the names the board gives them (IOutputLevels) --
      * "Speakers", "Phones", "Line out", the names Settings and the Mixer show
      * -- one slider each. The labels used to be "Out 1" and "Out 2" over
@@ -1480,9 +1630,8 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
 
     /* Rows, outputs + the speakers' switch + Pads + Screen, and what is left
      * of the screen under the bar for them beside the footer and the panel's
-     * padding and border. */
+     * padding and border (@p room). */
     const int32_t rows = outputs + 3;
-    const int32_t room = LV_DRAWER_MAX_HEIGHT - 30 - 2 * 6 - 2;
     s_drawer_row_h = room / rows < 34 ? room / rows : 34;
     if (s_drawer_row_h < 24) s_drawer_row_h = 24;
 
@@ -1533,48 +1682,4 @@ static void lv_CreateStatusBarQuickSettings(lv_obj_t * cont) {
     lv_create_my_slider(cont, LV_SYMBOL_KEYBOARD, "Pads", 0, 255, &(platformSettings().RGBbrightness), rgb_apply);
     lv_create_my_slider(cont, LV_SYMBOL_EYE_OPEN, "Screen", crosspad::kLcdBrightnessMinPct, crosspad::kLcdBrightnessMaxPct,
                         &(platformSettings().LCDbrightness), lcd_apply);
-
-    /* Memory, small and dim, and the way back up. */
-    lv_obj_t * footer = lv_obj_create(cont);
-    lv_obj_remove_style_all(footer);
-    lv_obj_set_size(footer, LV_PCT(100), CP_S(30));
-    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(footer, CP_S(14), 0);
-    lv_obj_remove_flag(footer, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(footer, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // the close button's ring
-
-    lv_obj_t * ram = lv_label_create(footer);
-    lv_obj_t * psRam = lv_label_create(footer);
-    for (lv_obj_t * l : {ram, psRam}) {
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_10, 0);
-        lv_obj_set_style_text_color(l, kDrawerDim, 0);
-    }
-    lv_label_bind_text(ram, &s_ramUsage, "RAM %d%%");
-    lv_label_bind_text(psRam, &s_psRamUsage, "PSRAM %d%%");
-    lv_obj_set_flex_grow(psRam, 1);
-
-    t_ramUpdate = lv_timer_create(check_ram_timer_cb, 1000, NULL);
-
-    closeButton = lv_button_create(footer);
-    lv_obj_remove_style_all(closeButton);
-    lv_obj_set_size(closeButton, CP_S(44), CP_S(24));
-    lv_obj_set_style_radius(closeButton, CP_S(8), 0);
-    lv_obj_set_style_bg_color(closeButton, lv_color_make(45, 45, 45), 0);
-    lv_obj_set_style_bg_opa(closeButton, LV_OPA_COVER, 0);
-    lv_obj_t * img_close = create_drawer_chevron(closeButton, false, CROSSPAD_THEME_PRIMARY);
-    lv_obj_set_style_image_recolor(img_close, CROSSPAD_THEME_PRIMARY, 0);
-    lv_obj_set_style_image_recolor_opa(img_close, LV_OPA_COVER, 0);
-    lv_obj_center(img_close);
-    lv_obj_add_event_cb(closeButton, drawer_close_event_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_add_flag(closeButton, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_ext_click_area(closeButton, CP_S(20));
-    lv_obj_set_style_outline_color(closeButton, lv_color_white(), LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_width(closeButton, CP_S(2), LV_STATE_FOCUSED);
-    lv_obj_set_style_outline_pad(closeButton, CP_S(2), LV_STATE_FOCUSED);
-
-    if (s_drawer_group) {
-        lv_group_add_obj(s_drawer_group, closeButton);
-        lv_group_focus_obj(lv_group_get_obj_by_index(s_drawer_group, 0));
-    }
 }
