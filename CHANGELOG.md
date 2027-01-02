@@ -6,6 +6,14 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.34.0 — 2027-01-02
+
+- The drawer under the top bar has three tabs in its footer: SOUND (the levels there were), USB (the USB mode, what the
+  computer hears, how loud) and REC (a take of the app, the microphones, a line or the computer onto the card, and the
+  takes to hear, rename and delete). They need core's `ISoundPanel`; a platform without one shows SOUND alone.
+- A swipe from the top edge opens the drawer in an app that hides the top row too; a red pill counts a take while the
+  drawer is closed.
+
 ## 2.33.0 — 2027-01-02
 
 - The launcher's shelf draws a kit's icon at 96x96 from a file of that size (`IFwViewService::requestLargeIcon()`,
