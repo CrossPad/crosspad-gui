@@ -102,25 +102,16 @@ static int compare(const LauncherFw& a, const LauncherFw& b) {
 
 // ── The rows ────────────────────────────────────────────────────────────────
 
-void LauncherList::set(const LauncherModel& m, int lastUsed) {
+void LauncherList::set(const LauncherModel& m) {
     count_ = std::min(m.count, kLauncherFwMax);
-    recent_ = 0;
-    if (lastUsed >= 0 && static_cast<size_t>(lastUsed) < count_) recentFw_[recent_++] = static_cast<uint8_t>(lastUsed);
-    for (uint8_t which = 1; which <= kLauncherRecent; ++which)
-        for (size_t i = 0; i < count_ && recent_ < kLauncherRecent; ++i)
-            if (m.fw[i].recent == which && static_cast<int>(i) != lastUsed) {
-                recentFw_[recent_++] = static_cast<uint8_t>(i);
-                break;
-            }
-
-    size_t n = 0;
-    for (size_t i = 0; i < count_; ++i)
-        if (parts() || std::find(recentFw_, recentFw_ + recent_, i) == recentFw_ + recent_) byName_[n++] = static_cast<uint8_t>(i);
-    std::sort(byName_, byName_ + n, [&m](uint8_t a, uint8_t b) { return compare(m.fw[a], m.fw[b]) < 0; });
+    for (size_t i = 0; i < count_; ++i) byName_[i] = static_cast<uint8_t>(i);
+    std::sort(byName_, byName_ + count_, [&m](uint8_t a, uint8_t b) { return compare(m.fw[a], m.fw[b]) < 0; });
 }
 
-int LauncherList::fwAt(size_t row) const {
-    return row >= rows() ? -1 : row < recent_ ? recentFw_[row] : byName_[row - recent_];
+size_t LauncherList::rowOf(int fw) const {
+    for (size_t row = 0; row < count_; ++row)
+        if (byName_[row] == fw) return row;
+    return 0;
 }
 
 bool LauncherList::sameName(const LauncherFw* fw, size_t row) const {
@@ -132,7 +123,7 @@ bool LauncherList::sameName(const LauncherFw* fw, size_t row) const {
 }
 
 char LauncherList::letterAt(const LauncherFw* fw, size_t row) const {
-    if (!parts() || row < recent_ || row >= rows()) return 0;
+    if (!letters() || row >= rows()) return 0;
     char name[crosspad::kFwDisplayNameMax];
     launcherShownName(fw[fwAt(row)], name, sizeof name, nullptr);
     return launcherLetter(name);
@@ -148,9 +139,7 @@ int LauncherList::jump(const LauncherFw* fw, int row, int dir) const {
 }
 
 void LauncherList::position(size_t row, char* out, size_t n) const {
-    const auto all = static_cast<unsigned>(count_);
-    if (parts() && row < recent_) snprintf(out, n, "%u apps", all);
-    else snprintf(out, n, "%u / %u", static_cast<unsigned>(parts() ? row - recent_ + 1 : row + 1), all);
+    snprintf(out, n, "%u / %u", static_cast<unsigned>(row + 1), static_cast<unsigned>(count_));
 }
 
 // ── What is quick ───────────────────────────────────────────────────────────

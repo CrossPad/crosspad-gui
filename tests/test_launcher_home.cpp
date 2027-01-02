@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The launcher's home on a screen: both views with few and many firmwares,
 // driven by the pads, the encoder, a finger and the power button.
+#include <map>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -506,6 +507,39 @@ TEST_CASE("launcher home: the shelf holds only the icons it shows", "[launcher_h
     CHECK(r.svc.iconsHeld == 3);
 }
 
+/* The pictures on the screen, by their x. */
+static std::map<int32_t, const lv_image_dsc_t*> pictures(lv_obj_t* o)
+{
+    std::map<int32_t, const lv_image_dsc_t*> out;
+    if (lv_obj_check_type(o, &lv_image_class) && !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
+        lv_area_t a;
+        lv_obj_get_coords(o, &a);
+        out[a.x1] = static_cast<const lv_image_dsc_t*>(lv_image_get_src(o));
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); ++i) out.merge(pictures(lv_obj_get_child(o, i)));
+    return out;
+}
+
+TEST_CASE("launcher home: the middle of the shelf is drawn from a large icon, pixel for pixel", "[launcher_home]")
+{
+    Rig r(5, kShelf);
+    launcher_home_input();
+    r.run(300);
+    r.turn(1);
+    auto now = pictures(r.screen);
+    REQUIRE(now.size() == 3);                      // at once: a neighbour's small one stands in
+    r.run(300);
+    now = pictures(r.screen);
+    REQUIRE(now.size() == 3);
+    auto it = now.begin();
+    CHECK((it++)->second->header.w == 48);
+    CHECK(it->second->header.w == 96);
+    CHECK(it->second->data_size == 96u * 96 * 3);
+    CHECK((++it)->second->header.w == 48);
+    fw_icons_trim();
+    CHECK(r.svc.iconsHeld == 3);                   // the stand-in was let go
+}
+
 TEST_CASE("launcher home: a finger moves the shelf", "[launcher_home]")
 {
     Rig r(5, kShelf);
@@ -531,7 +565,10 @@ TEST_CASE("launcher home: with 13 firmwares pad 12 of the map opens the list, on
     check_layout(r.screen);
     SECTION("the power button goes back") { CHECK(powerBack() == BackResult::Overlay); }
     SECTION("the encoder goes back") {
-        r.turn(-1);
+        for (int i = 0; i < 13; ++i) {             // up to the corner, and it stays there
+            s_turn = -1;
+            r.run(200);
+        }
         r.press();
     }
     SECTION("a finger goes back") { r.tap(12, 12); }
@@ -966,30 +1003,37 @@ void mark_drawn(lv_event_t* e) {
     for (int32_t y = LV_MAX(a->y1, 0); y <= LV_MIN(a->y2, 239); ++y)
         for (int32_t x = LV_MAX(a->x1, 0); x <= LV_MIN(a->x2, 319); ++x) s_drawn[y * 320 + x] = true;
 }
+/// To the list's first row, a step at a time.
+void to_first(Rig& r) {
+    while (chosen(r).find("Menu") == std::string::npos) {
+        s_turn = -1;
+        r.run(200);
+    }
+    s_turn = 1;
+    r.run(200);
+}
+
 size_t drawn() { return static_cast<size_t>(std::count(s_drawn.begin(), s_drawn.end(), true)); }
 
 }  // namespace
 
-TEST_CASE("launcher list: up to 8 one list, the last used first; from 9 on two parts", "[launcher_home]")
+TEST_CASE("launcher list: one list by name, the last used chosen where it is", "[launcher_home]")
 {
     Rig r(GENERATE(8u, 9u), kList, opened(LauncherOpened::FromFirmware));
     r.list[2].recent = 2;
     r.list[3].recent = 3;
     launcher_home_update(r.model);
     r.run(60);
-    const bool parts = r.list.size() == 9;
-    CHECK(shows(r.screen, "Recent") == parts);
-    CHECK(shows(r.screen, "All A-Z") == parts);
+    const bool nine = r.list.size() == 9;
+    CHECK_FALSE(shows(r.screen, "Recent"));
+    CHECK_FALSE(shows(r.screen, "All A-Z"));
     CHECK(chosen(r) == "CrossPad Studio|1.0.0|");
-    CHECK(shows(r.screen, parts ? "9 apps" : "1 / 8"));
+    CHECK(shows(r.screen, nine ? "4 / 9" : "3 / 8"));
     r.turn(1);
-    CHECK(chosen(r) == "REPS|1.2.0  -  on card|");
-    r.turn(1);
-    CHECK(chosen(r) == "Pong|1.3.0  -  on card|");
-    r.run(300);                                    // three so quickly would be a quick turn
-    r.turn(1);
+    CHECK(chosen(r).find("DOOM|") == 0);
+    to_first(r);
     CHECK(chosen(r).find("A name that is") == 0);
-    CHECK(shows(r.screen, parts ? "1 / 9" : "4 / 8"));
+    CHECK(shows(r.screen, nine ? "1 / 9" : "1 / 8"));
     check_layout(r.screen);
 }
 
@@ -998,6 +1042,8 @@ TEST_CASE("launcher list: every row by single turns, and the corner before the f
     const size_t n = GENERATE(1u, 8u, 23u, 120u);
     Rig r(n, kList, opened(LauncherOpened::FromFirmware));
     r.run(100);
+    to_first(r);
+    const std::string first = chosen(r);
     std::set<std::string> seen;
     size_t steps = 0;
     for (;; ++steps) {
@@ -1009,13 +1055,13 @@ TEST_CASE("launcher list: every row by single turns, and the corner before the f
         if (chosen(r) == now && list_scroll(r) == at) break;
         REQUIRE(steps < n + 5);
     }
-    CHECK(steps == (n > 8 ? n : n - 1));           // "Recent" has one here
+    CHECK(steps == n - 1);
     CHECK(seen.size() == n);
     for (size_t i = 0; i < steps; ++i) {
         s_turn = -1;
         r.run(200);
     }
-    CHECK(chosen(r).find("CrossPad Studio") == 0);
+    CHECK(chosen(r) == first);
     CHECK(list_scroll(r) == 0);
     s_turn = -1;
     r.run(200);
@@ -1033,6 +1079,8 @@ TEST_CASE("launcher list: a quick turn goes by first letters and says which", "[
 {
     Rig r(23, kList, opened(LauncherOpened::FromFirmware));
     use_odd_names(r);
+    to_first(r);
+    r.run(500);
     r.turn(3);                                     // one, two, then a letter with each
     CHECK(chosen(r).find("Community 10") == 0);
     r.turn(1);
@@ -1045,7 +1093,7 @@ TEST_CASE("launcher list: a quick turn goes by first letters and says which", "[
     CHECK(shows(r.screen, "23 / 23"));
     CHECK(chosen(r).find("Zither") == 0);
     r.turn(-40);                                   // stops at the first, not in the corner
-    CHECK(chosen(r).find("CrossPad Studio") == 0);
+    CHECK(chosen(r).find("808 Kit") == 0);
     r.run(500);
     r.turn(-1);
     CHECK(chosen(r).find("Menu") != std::string::npos);
@@ -1055,11 +1103,12 @@ TEST_CASE("launcher list: names in other letters, and two the same", "[launcher_
 {
     Rig r(10, kList, opened(LauncherOpened::FromFirmware));
     use_odd_names(r);
+    to_first(r);
     std::vector<std::string> names;
     for (int i = 0; i < 10; ++i) {
+        names.push_back(chosen(r));
         s_turn = 1;
         r.run(200);
-        names.push_back(chosen(r));
     }
     CHECK(names == std::vector<std::string>{"808 Kit|1.5.0  -  on card|", "ACID|fw3  -  1.3.0  -  on card|", "acid|fw4  -  1.4.0  -  on card|",
                                             "CrossPad Studio|1.0.0|", "Echo|1.8.0  -  on card|", "Echo|1.9.0  -  on card|",
@@ -1122,6 +1171,7 @@ TEST_CASE("launcher list: a finger scrolls, and the encoder goes on from there",
 {
     Rig r(60, kList, opened(LauncherOpened::FromFirmware));
     r.run(100);
+    to_first(r);
     const auto drag = [&r](int32_t from, int32_t to, uint32_t ms) {
         s_at = {160, from};
         s_finger = true;
@@ -1202,6 +1252,8 @@ TEST_CASE("launcher list: new data keeps the chosen firmware chosen, where it is
 TEST_CASE("launcher list: what one step of the encoder draws", "[launcher_home]")
 {
     Rig r(60, kList, opened(LauncherOpened::FromFirmware));
+    r.run(400);
+    to_first(r);
     r.run(400);
     lv_display_add_event_cb(lv_display_get_default(), mark_drawn, LV_EVENT_INVALIDATE_AREA, &r);
     const auto step = [&r](const char* what, int by) {
@@ -1349,6 +1401,8 @@ TEST_CASE("launcher home: an equal list at another address, and the first one is
     r.run(1000);
     if (view == kList) {
         CHECK(chosen(r) == "CrossPad Studio|1.0.0|");
+        to_first(r);
+        r.run(500);
         r.turn(3);
         CHECK(chosen(r).find("Community 10|") == 0);   // 808 Kit, ACID, then by letters: C
         r.turn(1);
@@ -1356,7 +1410,7 @@ TEST_CASE("launcher home: an equal list at another address, and the first one is
         CHECK(shows(r.screen, "7 / 12"));
         r.turn(-20);
         r.run(300);
-        r.turn(2);
+        r.turn(1);
         CHECK(chosen(r) == "ACID|fw3  -  1.3.0  -  on card|");   // the id: two are called so
     } else {
         r.turn(1);

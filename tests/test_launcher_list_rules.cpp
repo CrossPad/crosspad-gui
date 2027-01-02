@@ -28,11 +28,11 @@ std::string plain(const char* name, size_t n = 32) {
 struct Of {
     std::vector<LauncherFw> fws;
     LauncherList list;
-    explicit Of(std::vector<LauncherFw> v, int last = -1) : fws(std::move(v)) {
+    explicit Of(std::vector<LauncherFw> v) : fws(std::move(v)) {
         LauncherModel m;
         m.fw = fws.data();
         m.count = fws.size();
-        list.set(m, last);
+        list.set(m);
     }
     bool sameName(size_t row) const { return list.sameName(fws.data(), row); }
     char letterAt(size_t row) const { return list.letterAt(fws.data(), row); }
@@ -85,26 +85,26 @@ TEST_CASE("launcher list: names in the letters the fonts have", "[launcher_home]
     CHECK(launcherLetter("") == '#');
 }
 
-TEST_CASE("launcher list: the order of a short and of a long list", "[launcher_home]")
+TEST_CASE("launcher list: each firmware once, by name, whenever it was used", "[launcher_home]")
 {
     auto v = many(8);
     v[5].recent = 2;
-    v[7].recent = 3;
-    CHECK(Of(v, 6).ids() == "k6 k5 k7 k0 k1 k2 k3 k4 ");
-    CHECK(Of(v).ids() == "k5 k7 k0 k1 k2 k3 k4 k6 ");
+    v[7].recent = 1;
+    CHECK(Of(v).ids() == "k0 k1 k2 k3 k4 k5 k6 k7 ");
     v.push_back(fw("last", "A0"));
-    v[8].recent = 1;
-    const Of nine(v, 6);                           // the countdown's comes first whatever else is said
-    CHECK(nine.ids() == "k6 last k5 last k0 k1 k2 k3 k4 k5 k6 k7 ");
-    CHECK(nine.list.recent() == 3);
+    v[8].recent = 3;
+    const Of nine(v);
+    CHECK(nine.ids() == "last k0 k1 k2 k3 k4 k5 k6 k7 ");
+    CHECK(nine.list.rowOf(8) == 0);
+    CHECK(nine.list.rowOf(6) == 7);
+    CHECK(nine.list.rowOf(-1) == 0);
     char text[24];
-    nine.list.position(1, text, sizeof text);
-    CHECK(std::string(text) == "9 apps");
-    nine.list.position(3, text, sizeof text);
+    nine.list.position(0, text, sizeof text);
     CHECK(std::string(text) == "1 / 9");
+    nine.list.position(8, text, sizeof text);
+    CHECK(std::string(text) == "9 / 9");
     CHECK(Of({}).list.rows() == 0);
-    CHECK(Of(many(9)).list.rows() == 9);           // none is known to be recent
-    CHECK(Of(many(200), 0).list.rows() == kLauncherFwMax + 1);
+    CHECK(Of(many(200)).list.rows() == kLauncherFwMax);
 }
 
 TEST_CASE("launcher list: two of one name keep their places", "[launcher_home]")
@@ -117,18 +117,15 @@ TEST_CASE("launcher list: two of one name keep their places", "[launcher_home]")
 
 TEST_CASE("launcher list: from first letter to first letter", "[launcher_home]")
 {
-    auto v = many(52);                             // two of each
-    v[0].recent = 1;
-    const Of o(v, 0);
-    CHECK(o.letterAt(0) == 0);
-    CHECK(o.letterAt(1) == 'A');
-    CHECK(o.jump(0, 1) == 1);
-    CHECK(o.jump(1, 1) == 3);
-    CHECK(o.jump(4, -1) == 3);                // to its own letter's first, then to the one before
-    CHECK(o.jump(3, -1) == 1);
-    CHECK(o.jump(1, -1) == -1);
+    const Of o(many(52));                          // two of each
+    CHECK(o.letterAt(0) == 'A');
+    CHECK(o.letterAt(2) == 'B');
+    CHECK(o.jump(0, 1) == 2);
+    CHECK(o.jump(3, -1) == 2);                // to its own letter's first, then to the one before
+    CHECK(o.jump(2, -1) == 0);
+    CHECK(o.jump(0, -1) == -1);
+    CHECK(o.jump(50, 1) == -1);
     CHECK(o.jump(51, 1) == -1);
-    CHECK(o.jump(52, 1) == -1);
     CHECK(Of(many(8)).jump(0, 1) == -1);
 }
 

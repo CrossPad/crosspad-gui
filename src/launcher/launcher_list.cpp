@@ -103,7 +103,8 @@ struct BigLetter {
     }
 };
 
-uint32_t hash_of(const char* text, uint32_t h) {
+uint32_t hash_of(const char* text) {
+    uint32_t h = 2166136261u;
     for (; *text; ++text) h = (h ^ static_cast<uint8_t>(*text)) * 16777619u;
     return h;
 }
@@ -144,15 +145,9 @@ struct ListHome final : ListSource {
         out.icon = &fw;
     }
 
-    const char* heading(size_t row) const override {
-        if (!order.parts()) return nullptr;
-        return row == order.firstByName() ? "All A-Z" : row == 0 ? "Recent" : nullptr;
-    }
-
     uint32_t key(size_t row) const override {
         const int i = order.fwAt(row);
-        const bool recent = order.parts() && row < order.recent();
-        return i < 0 ? 0 : hash_of(model().fw[i].id, recent ? 2166136261u : 2166136299u);
+        return i < 0 ? 0 : hash_of(model().fw[i].id);
     }
 
     void pressed(size_t row) override {
@@ -175,7 +170,7 @@ struct ListHome final : ListSource {
 
     bool click_counts() override { return click_ok(); }
     void chose() override { list_refresh(); }
-    bool letters() const override { return order.parts(); }
+    bool letters() const override { return order.letters(); }
     int jump(int row, int dir) const override { return order.jump(model().fw, row, dir); }
     void jumped(size_t row) override {
         if (const char c = order.letterAt(model().fw, row)) big.show(c);
@@ -194,7 +189,7 @@ bool fits(const char* text, int32_t w) {
 void list_build(lv_obj_t* root, int32_t w, int32_t h) {
     s = new ListHome{};
     lv_obj_set_style_bg_color(root, kListBg, 0);
-    s->order.set(model(), rules().lastUsed());
+    s->order.set(model());
     s->frame.create(root, w, h);
     const bool once = rules().listOnce();
     s->frame.set_head(once ? LV_SYMBOL_LEFT : LV_SYMBOL_BARS, once ? "Pads" : "Menu");
@@ -203,14 +198,16 @@ void list_build(lv_obj_t* root, int32_t w, int32_t h) {
     lv_obj_move_foreground(s->frame.barBack);
     lv_obj_move_foreground(s->frame.bar);
     s->big.create(root, w, h);
-    s->list.show(*s, 0);
+    s->list.show(*s, static_cast<int>(s->order.rowOf(rules().lastUsed())));
 }
 
 void list_update() {
     if (!s) return;
-    s->order.set(model(), rules().lastUsed());
-    // Until a person has moved it, at the first: the countdown's.
-    s->list.update(!touched() || rules().counting());
+    s->order.set(model());
+    s->list.update(false);
+    // Until a person has moved it, at the one used last: the countdown's.
+    const int last = static_cast<int>(s->order.rowOf(rules().lastUsed()));
+    if ((!touched() || rules().counting()) && s->list.chosen() != last) s->list.choose(last);
 }
 
 void list_choose(int fw) {

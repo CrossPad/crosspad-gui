@@ -27,6 +27,7 @@ struct Key {
     char pkg[crosspad::kFwPackageNameMax];
     char kit[crosspad::kFwKitMax];
     char version[crosspad::kFwPkgVersionMax];
+    bool large;
 };
 
 struct Entry {
@@ -60,14 +61,15 @@ static uint32_t fnv1a(const uint8_t* p, size_t n) {
     return h;
 }
 
-static void key_set(Key& k, const char* pkg, const char* kit, const char* version) {
+static void key_set(Key& k, const char* pkg, const char* kit, const char* version, bool large) {
+    k.large = large;
     crosspad_gui::fw_text::copy(k.pkg, pkg ? pkg : "", sizeof k.pkg);
     crosspad_gui::fw_text::copy(k.kit, kit ? kit : "", sizeof k.kit);
     crosspad_gui::fw_text::copy(k.version, version ? version : "", sizeof k.version);
 }
 
 static bool key_eq(const Key& a, const Key& b) {
-    return strcmp(a.pkg, b.pkg) == 0 && strcmp(a.kit, b.kit) == 0 && strcmp(a.version, b.version) == 0;
+    return a.large == b.large && strcmp(a.pkg, b.pkg) == 0 && strcmp(a.kit, b.kit) == 0 && strcmp(a.version, b.version) == 0;
 }
 
 static void entry_free(Entry& e) {
@@ -83,9 +85,9 @@ static Pending* find_pending(uint32_t ticket) {
     return nullptr;
 }
 
-const lv_image_dsc_t* fw_icons_acquire(const char* pkg, const char* kit, const char* version) {
+const lv_image_dsc_t* fw_icons_acquire(const char* pkg, const char* kit, const char* version, bool large) {
     Key k;
-    key_set(k, pkg, kit, version);
+    key_set(k, pkg, kit, version, large);
     for (Entry& e : s_icons) {
         if (!e.buf || !key_eq(e.key, k)) continue;
         ++e.refs;
@@ -94,7 +96,8 @@ const lv_image_dsc_t* fw_icons_acquire(const char* pkg, const char* kit, const c
     return nullptr;
 }
 
-uint32_t fw_icons_request(const char* pkg, const char* kit, const char* version, FwIconDone done, void* user) {
+uint32_t fw_icons_request(const char* pkg, const char* kit, const char* version, FwIconDone done, void* user,
+                          bool large) {
     Pending* slot = nullptr;
     for (Pending& p : s_pending) {
         if (!p.ticket) {
@@ -105,11 +108,12 @@ uint32_t fw_icons_request(const char* pkg, const char* kit, const char* version,
     if (!slot || !done) return 0;
     uint32_t ticket = s_nextTicket++;
     if (!ticket) ticket = s_nextTicket++;   // 0 means "none"
-    if (!crosspad_gui::fwViewService().requestIcon(ticket, pkg, kit, version)) return 0;
+    auto& service = crosspad_gui::fwViewService();
+    if (!(large ? service.requestLargeIcon(ticket, pkg, kit, version) : service.requestIcon(ticket, pkg, kit, version))) return 0;
     slot->ticket = ticket;   // answers arrive only through the poll, after this returns
     slot->done = done;
     slot->user = user;
-    key_set(slot->key, pkg, kit, version);
+    key_set(slot->key, pkg, kit, version, large);
     return ticket;
 }
 
@@ -153,9 +157,12 @@ void fw_icons_deliver(uint32_t ticket, uint8_t* buf) {
         done(nullptr, user);
         return;
     }
-    const uint32_t hash = fnv1a(buf, crosspad::kFwIconBytes);
+    lv_image_header_t header;
+    memcpy(&header, buf, sizeof header);
+    const uint32_t pixels = static_cast<uint32_t>(header.w) * header.h * 3;   // RGB565, then the alpha
+    const uint32_t hash = fnv1a(buf, sizeof header + pixels);
     for (Entry& e : s_icons) {
-        if (e.buf && e.hash == hash && memcmp(e.buf, buf, crosspad::kFwIconBytes) == 0) {
+        if (e.buf && e.hash == hash && e.dsc.data_size == pixels && memcmp(e.buf, buf, sizeof header + pixels) == 0) {
             crosspad_gui::fwViewService().freeIcon(buf);
             ++e.refs;
             done(&e.dsc, user);
@@ -186,9 +193,9 @@ void fw_icons_deliver(uint32_t ticket, uint8_t* buf) {
     slot->refs = 1;
     slot->key = key;
     slot->dsc = lv_image_dsc_t{};
-    memcpy(&slot->dsc.header, buf, sizeof slot->dsc.header);
+    slot->dsc.header = header;
     slot->dsc.data = buf + crosspad::kFwIconHeaderBytes;
-    slot->dsc.data_size = crosspad::kFwIconBytes - crosspad::kFwIconHeaderBytes;
+    slot->dsc.data_size = pixels;
     done(&slot->dsc, user);
 }
 

@@ -40,6 +40,8 @@ struct Icon {
     const lv_image_dsc_t* dsc = nullptr;
     uint32_t ticket = 0;
     bool missing = false;
+    bool large = false;   ///< wider than the usual icon: the package's large one
+    bool standIn = false; ///< shows the usual one until the large one is read
     uint32_t color = 0;   ///< for its pad, from the icon that is shown
     char pkg[crosspad::kFwPackageNameMax] = {};
     char id[crosspad::kFwKitMax] = {};
@@ -51,7 +53,7 @@ struct Icon {
     void show(const LauncherFw& fw, const char* name = nullptr, bool later = false);
     void clear();         ///< nothing in it; before its objects go, too
     void retry();         ///< a request the full queue refused
-    bool waiting() const { return id[0] && !dsc && !missing; }
+    bool waiting() const { return id[0] && (!dsc || standIn) && !missing; }
 };
 
 /// Wi-Fi bars and battery, top right of @p parent; corner_update() on a timer.
