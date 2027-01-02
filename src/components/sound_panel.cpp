@@ -6,6 +6,7 @@
 #include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/status_bar.h"
 #include "crosspad-gui/components/ui_text_prompt.h"
+#include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
@@ -26,6 +27,7 @@ namespace {
 
 using crosspad::ISampleTools;
 using crosspad::ISoundPanel;
+using crosspad::SoundCard;
 using crosspad::SoundSource;
 using crosspad::ToolJob;
 
@@ -178,6 +180,16 @@ void light(lv_obj_t* k, bool on)
     lv_obj_set_style_text_color(lv_obj_get_child(k, 0), on ? lv_color_bw_from_color(CROSSPAD_THEME_PRIMARY) : lv_color_white(), 0);
 }
 
+lv_obj_t* toggle(lv_obj_t* r, bool on)
+{
+    lv_obj_t* sw = lv_switch_create(r);
+    lv_obj_set_size(sw, CP_S(40), CP_S(20));
+    lv_obj_set_ext_click_area(sw, CP_S(10));
+    if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+    if (s.group) lv_group_add_obj(s.group, sw);
+    return sw;
+}
+
 /// Keys that switch sources, any number of them on at once.
 void sources(const char* icon, const char* name, bool rec)
 {
@@ -276,24 +288,64 @@ bool sure(lv_obj_t* k, lv_obj_t* label, const char* ask)
 
 const char* host_text()
 {
-    if (!panel()->hostConnected()) return "Not connected";
+    switch (panel()->soundCard()) {
+        case SoundCard::Unavailable: return "Not in this app";
+        case SoundCard::Off:         return "Off";
+        case SoundCard::On:          break;
+    }
+    if (!panel()->hostConnected()) return "No computer";
     const char* n = panel()->hostName();
     return n && *n ? n : "Connected";
+}
+
+/// Audio or serial: live, the board off USB for a moment.
+void mode_clicked(lv_event_t* e)
+{
+    static bool s_card;
+    s_card = lv_event_get_user_data(e) != nullptr;
+    if (s_card == (panel()->soundCard() == SoundCard::On)) return;
+    lv_label_set_text(s.hostText, "Switching");
+    /* After a frame that shows it. */
+    lv_timer_t* t = lv_timer_create([](lv_timer_t*) {
+        if (!panel()->setSoundCard(s_card)) ui_toast_show("USB switches at the next start", 3000, UI_TOAST_INFO);
+        if (s.body && s.tab == PanelTab::Usb) rebuild();
+    }, 80, nullptr);
+    lv_timer_set_repeat_count(t, 1);
+}
+
+/// The USB profiles as Settings has them, and the card as a drive.
+void build_modes()
+{
+    const SoundCard card = panel()->soundCard();
+    lv_obj_t* r = row(LV_SYMBOL_USB, "USB mode", 80);
+    auto add = [&](const char* name, lv_event_cb_t cb, void* user, bool on) {
+        lv_obj_t* k = key(r, name, cb, user);
+        lv_obj_set_flex_grow(k, 1);
+        lv_obj_set_height(k, CP_S(s.rowH - 5));
+        light(k, on);
+    };
+    if (card != SoundCard::Unavailable) add("Audio", mode_clicked, (void*)1, card == SoundCard::On);
+    add("Serial", mode_clicked, nullptr, card != SoundCard::On);
+    if (getGuiPlatform().usbTransferSupported()) {
+        add("Drive", [](lv_event_t* e) {
+            lv_obj_t* k = lv_event_get_target_obj(e);
+            if (sure(k, lv_obj_get_child(k, 0), "Sure?")) getGuiPlatform().requestUsbTransfer();
+        }, nullptr, false);
+    }
 }
 
 void build_usb()
 {
     s.rowH = std::min<int32_t>(34, s.height / 5);
-    s.hostText = value(row(LV_SYMBOL_USB, "USB audio", 80), host_text());
+    build_modes();
+    s.hostText = value(row(LV_SYMBOL_AUDIO, "Sound card", 90), host_text());
+    const uint32_t from = lv_obj_get_child_count(s.body);
     sources(LV_SYMBOL_UPLOAD, "Send", false);
     level(LV_SYMBOL_VOLUME_MID, "Level", kSend);
     level(LV_SYMBOL_DOWNLOAD, "From PC", kHost);
-    if (getGuiPlatform().usbTransferSupported()) {
-        link(LV_SYMBOL_SD_CARD, "Card as USB drive", "Restarts", [](lv_event_t* e) {
-            lv_obj_t* r = lv_event_get_current_target_obj(e);
-            if (sure(r, right_of(r), "Tap again")) getGuiPlatform().requestUsbTransfer();
-        });
-    }
+    if (panel()->soundCard() == SoundCard::On) return;
+    for (uint32_t i = from; i < lv_obj_get_child_count(s.body); ++i)     // set, but nothing hears it now
+        lv_obj_set_style_opa(lv_obj_get_child(s.body, (int32_t)i), LV_OPA_40, 0);
 }
 
 /* ── REC ────────────────────────────────────────────────────────────── */
@@ -381,14 +433,10 @@ void build_recorder()
 
     lv_obj_t* o = row(LV_SYMBOL_BELL, "Start on sound", 150);
     value(o, "");
-    lv_obj_t* sw = lv_switch_create(o);
-    lv_obj_set_size(sw, CP_S(40), CP_S(20));
-    lv_obj_set_ext_click_area(sw, CP_S(10));
-    if (panel()->recOnSound()) lv_obj_add_state(sw, LV_STATE_CHECKED);
+    lv_obj_t* sw = toggle(o, panel()->recOnSound());
     lv_obj_add_event_cb(sw, [](lv_event_t* e) {
         panel()->setRecOnSound(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
     }, LV_EVENT_VALUE_CHANGED, nullptr);
-    if (s.group) lv_group_add_obj(s.group, sw);
 
     s.takesText = right_of(link(LV_SYMBOL_LIST, "Takes", s.note.empty() ? LV_SYMBOL_RIGHT : s.note.c_str(), [](lv_event_t*) {
         if (panel()->takeOpen()) { lv_label_set_text(s.takesText, "Stop first"); return; }

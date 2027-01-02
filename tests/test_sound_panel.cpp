@@ -34,7 +34,9 @@ struct FakeLevels : crosspad::IOutputLevels {
 };
 
 struct FakePanel : crosspad::ISoundPanel {
-    bool hostConnected() const override { return true; }
+    crosspad::SoundCard soundCard() const override { return card ? crosspad::SoundCard::On : crosspad::SoundCard::Off; }
+    bool setSoundCard(bool on) override { if (!fails) card = on; return !fails; }
+    bool hostConnected() const override { return card; }
     const char* hostName() const override { return "Mac / iPhone"; }
     bool hostSend(SoundSource s) const override { return send[(int)s]; }
     void setHostSend(SoundSource s, bool on) override { send[(int)s] = on; }
@@ -56,7 +58,14 @@ struct FakePanel : crosspad::ISoundPanel {
 
     bool send[4] = {true, false, false, false}, rec[4] = {true, false, false, false};
     float sendLevel = 0.8f;
+    bool card = true, fails = false;
     bool onSound = false, listening = false, open = false;
+};
+
+struct UsbGui : guitest::TestGuiPlatform {
+    bool usbTransferSupported() override { return true; }
+    void requestUsbTransfer() override { ++drives; }
+    int drives = 0;
 };
 
 struct FakeTools : crosspad::ISampleTools {
@@ -208,6 +217,23 @@ TEST_CASE("Sound panel: USB switches what the computer gets", "[soundpanel]")
     CHECK(f.shows("Speakers"));
 }
 
+TEST_CASE("Sound panel: the board becomes a sound card from the USB tab", "[soundpanel]")
+{
+    PanelFixture f;
+    f.panel.card = false;
+    f.tap("USB");
+    CHECK(f.shows("Off"));
+    f.fits("usb_off");
+    f.tap("Audio");
+    CHECK(f.panel.card);
+    CHECK(f.shows("Mac / iPhone"));
+    f.panel.fails = true;               // it says so, and shows what is
+    f.tap("Serial");
+    CHECK(f.panel.card);
+    CHECK(f.shows("USB switches at the next start"));
+    CHECK(f.shows("Mac / iPhone"));
+}
+
 TEST_CASE("Sound panel: a take goes on with the drawer shut and ends in the takes", "[soundpanel]")
 {
     PanelFixture f;
@@ -270,4 +296,19 @@ TEST_CASE("Sound panel: in a kit without a top bar it comes down from the edge",
     f.tap("REC");
     f.fits("edge");
     lv_obj_remove_flag(lv_obj_get_child(f.bar, 0), LV_OBJ_FLAG_HIDDEN);
+}
+
+TEST_CASE("Sound panel: the card becomes a drive on the second tap only", "[soundpanel]")
+{
+    PanelFixture f;
+    UsbGui gui;
+    gui.encoder = f.gui.encoder;
+    setGuiPlatform(&gui);
+    f.tap("USB");
+    f.fits("usb_modes");
+    f.tap("Drive");
+    CHECK(gui.drives == 0);
+    f.tap("Sure?");
+    CHECK(gui.drives == 1);
+    setGuiPlatform(&f.gui);
 }
