@@ -6,6 +6,8 @@
 #include <cstdlib>
 
 #include "crosspad-gui/fw/fw_icons.h"
+
+#include <algorithm>
 #include "crosspad/app/AppVersions.hpp"
 
 /* The build-time app table (generated on every platform): two apps of this "firmware". */
@@ -110,13 +112,14 @@ void FakeFwService::dataPoll() {
     iconWanted_.clear();
     for (uint32_t t : tickets) {
         uint8_t* buf = nullptr;
+        const uint32_t side = std::count(large.begin(), large.end(), t) ? kFwIconLargeSide : crosspad::kFwIconSide;
         if (iconsValid) {
-            buf = static_cast<uint8_t*>(std::calloc(1, crosspad::kFwIconBytes));
+            buf = static_cast<uint8_t*>(std::calloc(1, crosspad::kFwIconHeaderBytes + side * side * 3));
             buf[0] = kLvImageMagic;
             buf[1] = kLvCfRgb565A8;
-            buf[4] = static_cast<uint8_t>(crosspad::kFwIconSide);
-            buf[6] = static_cast<uint8_t>(crosspad::kFwIconSide);
-            buf[8] = static_cast<uint8_t>(crosspad::kFwIconSide * 2);
+            buf[4] = static_cast<uint8_t>(side);
+            buf[6] = static_cast<uint8_t>(side);
+            buf[8] = static_cast<uint8_t>(side * 2);
             buf[crosspad::kFwIconHeaderBytes] = static_cast<uint8_t>(t);   // a distinct buffer per ticket
             ++iconsHeld;
         }

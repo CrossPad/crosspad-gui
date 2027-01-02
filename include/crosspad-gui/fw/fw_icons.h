@@ -7,7 +7,7 @@
 
 /**
  * @file fw_icons.h
- * @brief Kit icons as LVGL images: 6924-byte
+ * @brief Kit icons as LVGL images: 6924-byte (large: 27660)
  *        buffers the platform reads (IFwViewService::requestIcon), shown as variable
  *        lv_image_dsc_t sources. LVGL draws an uncompressed RGB565A8 variable
  *        source in place and never puts it in its shared image cache. Files
@@ -15,17 +15,23 @@
  *        (fw_icons.cpp), past that a tile keeps its letter. LVGL thread only.
  */
 
+/** The large icon, <pkg>/icon96.bin: the same format, for a view that shows one
+ *  at 96 pixels (the launcher's shelf). */
+constexpr uint32_t kFwIconLargeSide = 96;
+
 /** `icon` nullptr: neither file held a valid icon. */
 using FwIconDone = void (*)(const lv_image_dsc_t *icon, void *user);
 
 /** A reference to the icon already held for these files (a tile that showed
  *  them a moment ago), with no card read; nullptr when there is none. */
-const lv_image_dsc_t *fw_icons_acquire(const char *pkg, const char *kit, const char *version);
+const lv_image_dsc_t *fw_icons_acquire(const char *pkg, const char *kit, const char *version, bool large = false);
 
 /** <pkg>/icon.bin, else the card cache's <kit>-<version>.bin (either may be
  *  ""). `done` runs later from the service's dataPoll() with a reference the caller
- *  owns. 0 when it could not be queued: `done` is never called then. */
-uint32_t fw_icons_request(const char *pkg, const char *kit, const char *version, FwIconDone done, void *user);
+ *  owns. @p large: the large icon, and the one above where a package has none.
+ *  0 when it could not be queued: `done` is never called then. */
+uint32_t fw_icons_request(const char *pkg, const char *kit, const char *version, FwIconDone done, void *user,
+                          bool large = false);
 
 /** `done` will not be called for this ticket, and a request not read yet never is. */
 void fw_icons_cancel(uint32_t ticket);

@@ -205,6 +205,9 @@ struct RowsPage final : ListPage {
         char text[64];
         char sub[64];
         char value[40];
+        char heading[24];
+        char hint[40];
+        LauncherFw fw;                   ///< whose icon; none without an id
         LauncherSwitch toggle;
         bool badge;
         void (*pressed)(void*);
@@ -221,6 +224,9 @@ struct RowsPage final : ListPage {
             shown_text(rows[i].text ? rows[i].text : "", r.text, sizeof r.text);
             shown_text(rows[i].sub ? rows[i].sub : "", r.sub, sizeof r.sub);
             shown_text(rows[i].value ? rows[i].value : "", r.value, sizeof r.value);
+            shown_text(rows[i].heading ? rows[i].heading : "", r.heading, sizeof r.heading);
+            shown_text(rows[i].hint ? rows[i].hint : "", r.hint, sizeof r.hint);
+            if (rows[i].icon) r.fw = *rows[i].icon;
             r.toggle = rows[i].toggle;
             r.badge = rows[i].badge;
             r.pressed = rows[i].pressed;
@@ -245,8 +251,18 @@ struct RowsPage final : ListPage {
         fw_text::copy(out.text, r.text, sizeof out.text);
         fw_text::copy(out.sub, r.sub, sizeof out.sub);
         fw_text::copy(out.right, r.value, sizeof out.right);
+        if (r.fw.id[0]) out.icon = &r.fw;
         out.rightIs = r.toggle != LauncherSwitch::None ? (r.toggle == LauncherSwitch::On ? RowLook::Right::On : RowLook::Right::Off)
                     : !r.value[0] ? RowLook::Right::None : r.badge ? RowLook::Right::Badge : RowLook::Right::Text;
+    }
+    const char* heading(size_t row) const override {
+        if (settings && row == 0) return nullptr;
+        const Row& r = own[row - (settings ? 1 : 0)];
+        return r.heading[0] ? r.heading : nullptr;
+    }
+    const char* hint(int row) const override {
+        const int i = row - (settings ? 1 : 0);
+        return row >= 0 && i >= 0 && own[i].hint[0] ? own[i].hint : ListPage::hint(row);
     }
     void pressed(size_t row) override {
         if (settings && row == 0) {
@@ -358,7 +374,10 @@ void pages_refresh() {
 
 bool pages_icons_retry() {
     if (!p) return false;
-    if (ListPage* top = p->top()) return top->icons_retry();
+    if (ListPage* top = p->top()) {
+        const bool rows = p->rows() && p->list.icons_retry();
+        return top->icons_retry() || rows;
+    }
     p->icon.retry();
     return p->icon.waiting();
 }

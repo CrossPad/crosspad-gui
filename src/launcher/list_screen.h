@@ -22,6 +22,11 @@ inline const lv_color_t kKeyDark  = LV_COLOR_MAKE(0x06, 0x12, 0x0C);   ///< on t
 /// own, not a border: that would push the content aside.
 void chosen_look(lv_obj_t* obj);
 
+/// Something runs and cannot say how far it is: a ring that turns.
+inline constexpr int32_t kWaitRing = 22;
+lv_obj_t* ring_make(lv_obj_t* parent, int32_t x, int32_t y);
+void ring_turn(lv_obj_t* ring, bool on);   ///< off: hidden
+
 struct RowLook {
     enum class Right : uint8_t { None, Text, Badge, On, Off, Busy };   ///< Busy: something runs, a ring turns
     char text[64] = {};
@@ -132,7 +137,6 @@ private:
     void make_line(Line& l);
     void fill(Line& l, int row);
     void make_switch(Line& l);
-    void make_ring(Line& l);
     void measure();
     void place(bool all);
     void apply();

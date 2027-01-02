@@ -88,6 +88,11 @@ public:
     void ackCommunity(const char* kit) override;
     bool communityOk(const char* kit) override;
     bool requestIcon(uint32_t ticket, const char*, const char*, const char*) override;
+    bool requestLargeIcon(uint32_t ticket, const char* pkg, const char* kit, const char* version) override {
+        large.push_back(ticket);
+        return requestIcon(ticket, pkg, kit, version);
+    }
+    std::vector<uint32_t> large;   // the tickets answered with 96x96
     void cancelIcon(uint32_t ticket) override;
     void freeIcon(uint8_t* buf) override;
     uint32_t libraryLimitMb() override { return 512; }

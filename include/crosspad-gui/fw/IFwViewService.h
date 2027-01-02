@@ -124,6 +124,10 @@ public:
     /// RGB565A8 48x48 LVGL image file, handed to fw_icons_deliver(ticket, buf)
     /// from dataPoll(). False when it could not be queued.
     virtual bool requestIcon(uint32_t ticket, const char* pkg, const char* kit, const char* version) = 0;
+    /// The same with <pkg>/icon96.bin first, 96x96 (kFwIconLargeSide).
+    virtual bool requestLargeIcon(uint32_t ticket, const char* pkg, const char* kit, const char* version) {
+        return requestIcon(ticket, pkg, kit, version);
+    }
     /// A request still queued for `ticket` is dropped unread.
     virtual void cancelIcon(uint32_t ticket) = 0;
     /// A buffer the platform handed to fw_icons_deliver() goes back.

@@ -52,6 +52,10 @@ bool launcher_home_is_open();
 /// Something of the model changed. A countdown goes on.
 void launcher_home_update(const LauncherModel& m);
 
+/// The encoder goes to this firmware, in any view: what was installed just now,
+/// so that one press starts it. A countdown ends. Not one of the model's: nothing.
+void launcher_home_choose(const char* id);
+
 /// The launcher's own screen over the home has gone, or a start came to nothing.
 void launcher_home_resume();
 
@@ -79,6 +83,9 @@ struct LauncherRow {
     const char* sub = nullptr;        ///< under the text, dim
     LauncherSwitch toggle = LauncherSwitch::None;   ///< a switch at the right, in place of the value
     bool badge = false;               ///< the value in orange: something new
+    const LauncherFw* icon = nullptr; ///< whose icon is before the text (id, pkg, version)
+    const char* heading = nullptr;    ///< over this row: the first of its part
+    const char* hint = nullptr;       ///< what the footer says while it is chosen; nullptr: "Press: choose"
 };
 
 /// The Settings page: "Home screen" (list / shelf / pads), then the launcher's own rows.

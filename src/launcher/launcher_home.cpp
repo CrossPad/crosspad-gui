@@ -436,6 +436,7 @@ const lv_font_t* font_for(const char* text, int32_t w, const lv_font_t* big, con
 // ── Icons ───────────────────────────────────────────────────────────────────
 
 void Icon::create(lv_obj_t* parent, int32_t x, int32_t y, int32_t side, const lv_font_t* font) {
+    large = side > static_cast<int32_t>(crosspad::kFwIconSide);
     img = lv_image_create(parent);
     letter = lv_label_create(parent);
     for (lv_obj_t* o : {img, letter}) {
@@ -483,12 +484,15 @@ static void icon_done(const lv_image_dsc_t* dsc, void* user) {
     auto* i = static_cast<Icon*>(user);
     i->ticket = 0;
     i->missing = dsc == nullptr;
+    const lv_image_dsc_t* before = i->standIn ? i->dsc : nullptr;
+    i->standIn = false;
+    if (!dsc) return;   // a stand-in stays
     i->dsc = dsc;
-    if (!dsc) return;
     i->color = icon_color(dsc);
     lv_image_set_src(i->img, dsc);
     lv_obj_remove_flag(i->img, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(i->letter, LV_OBJ_FLAG_HIDDEN);
+    if (before) fw_icons_release(before);
 }
 
 void Icon::show(const LauncherFw& fw, const char* name, bool later) {
@@ -502,14 +506,20 @@ void Icon::show(const LauncherFw& fw, const char* name, bool later) {
     lv_label_set_text(letter, text);
     lv_obj_remove_flag(letter, LV_OBJ_FLAG_HIDDEN);
     s->iconsWaiting = true;
-    if (!later) return retry();
-    if (const lv_image_dsc_t* there = fw_icons_acquire(pkg, id, version)) icon_done(there, this);
+    const lv_image_dsc_t* there = fw_icons_acquire(pkg, id, version, large);
+    const bool whole = there != nullptr;
+    if (!there && large) there = fw_icons_acquire(pkg, id, version);   // a neighbour's: no letter flashes by
+    if (there) {
+        icon_done(there, this);
+        standIn = !whole;
+    }
+    if (!later) retry();
 }
 
 void Icon::retry() {
     if (!waiting() || ticket) return;
-    if (const lv_image_dsc_t* there = fw_icons_acquire(pkg, id, version)) icon_done(there, this);
-    else ticket = fw_icons_request(pkg, id, version, icon_done, this);
+    if (const lv_image_dsc_t* there = fw_icons_acquire(pkg, id, version, large)) icon_done(there, this);
+    else ticket = fw_icons_request(pkg, id, version, icon_done, this, large);
 }
 
 void Icon::clear() {
@@ -520,7 +530,7 @@ void Icon::clear() {
         fw_icons_release(dsc);
         dsc = nullptr;
     }
-    missing = false;
+    missing = standIn = false;
     id[0] = '\0';
     if (!img) return;
     lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
@@ -620,6 +630,20 @@ void launcher_home_update(const LauncherModel& m) {
     if (!s->down) return view_build();
     s->rebuildDue = true;
     refresh_view();
+}
+
+void launcher_home_choose(const char* id) {
+    if (!s) return;
+    for (size_t i = 0; i < s->rules.count(); ++i) {
+        if (strcmp(s->model.fw[i].id, id) != 0) continue;
+        s->touched = true;   // it stays there when the list changes
+        s->rules.otherInput();
+        const int fw = static_cast<int>(i);
+        if (s->built == LauncherView::List) list_choose(fw);
+        else if (s->built == LauncherView::Shelf) shelf_choose(fw);
+        else pads_choose(fw);
+        return refresh_view();
+    }
 }
 
 void launcher_home_resume() {

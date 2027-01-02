@@ -165,6 +165,15 @@ void pads_build(lv_obj_t* root, int32_t w, int32_t h, int focusPad) {
     pads_refresh();
 }
 
+void pads_choose(int fw) {
+    if (!s) return;
+    Quiet quiet;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(home_root()); ++i) {
+        lv_obj_t* cell = lv_obj_get_child(home_root(), static_cast<int32_t>(i));
+        if (lv_obj_get_group(cell) && pads_fw_at(cell) == fw) return lv_group_focus_obj(cell);   // not on a pad: it stays
+    }
+}
+
 void pads_refresh() {
     if (!s) return;
     const uint32_t now = lv_tick_get();

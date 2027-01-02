@@ -6,6 +6,20 @@ Notable changes to crosspad-gui. The version is the triple in
 by `scripts/check_manifest.py`). This file starts at 2.0.0; earlier releases
 are described in their commits.
 
+## 2.33.0 — 2027-01-02
+
+- The launcher's shelf draws a kit's icon at 96x96 from a file of that size (`IFwViewService::requestLargeIcon()`,
+  `kFwIconLargeSide`), where it stretched the 48x48 one. A platform without large icons changes nothing.
+- The launcher's list names each firmware once, by name: the "Recent" part is gone.
+
+## 2.32.0 — 2026-12-30
+
+- A `LauncherRow` may have a firmware's icon, a heading over it and words of its own in the footer, for a list of
+  apps to get.
+- `launcher_home_choose()`: the encoder on a firmware, for the one just installed.
+- `LauncherDownload::note`: what to know of a firmware before it starts, such as how to come back from it. The page
+  turns a ring while there is no percent.
+
 ## 2.31.1 — 2026-12-30
 
 - Firmware app: the Store / Updates tab bar has its height at every UI scale; above 1 it was cut to a strip.
